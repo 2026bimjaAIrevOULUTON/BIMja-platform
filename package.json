@@ -2,7 +2,35 @@
   "name": "bimja-platform",
   "version": "1.2.0",
   "description": "",
-  "main": "index.js",
+  "keywords": [
+    "bim",
+    "ifc",
+    "openbim",
+    "mcp",
+    "ai-agents",
+    "bim-authoring",
+    "iso-19650",
+    "cobie",
+    "bcf",
+    "digital-twin",
+    "4d",
+    "5d",
+    "construction-drawings"
+  ],
+  "homepage": "https://2026bimjaairevouluton.github.io/BIMja-platform/",
+  "bugs": {
+    "url": "https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2026bimjaAIrevOULUTON/BIMja-platform.git"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "BIMja",
+  "type": "module",
+  "bin": {
+    "bimja-mcp": "mcp/bimja-mcp.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -13,9 +41,6 @@
     "test:clash": "node tests/clash.mjs",
     "test:ref": "node tests/clash.mjs && node tests/geo.mjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "delaunator": "5.1.0",
     "manifold-3d": "3.5.5",
@@ -27,10 +52,6 @@
   "devDependencies": {
     "aedes": "1.2.0",
     "vite": "^8.3.8"
-  },
-  "type": "module",
-  "bin": {
-    "bimja-mcp": "mcp/bimja-mcp.mjs"
   },
   "private": true
 }

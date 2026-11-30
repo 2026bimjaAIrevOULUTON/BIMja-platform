@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest a capability, drawing type or workflow
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What project task are you trying to finish?
+      description: For example "issue a coordinated plant room drawing at RIBA Stage 4".
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Delivery stage
+      options: [Brief, Site, Design, Coordinate, Document, Construct, Handover, Agents / MCP, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you would like BIMja to do it, and any standard it should follow (ISO 19650, US NCS, IS/NBC, COBie...).
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do this today?
+      description: Optional. The software or manual steps you use now.
