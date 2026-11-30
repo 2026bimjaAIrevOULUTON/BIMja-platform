@@ -1,58 +1,93 @@
 # BIMja: BIM in your browser
 
-**Run:** locally on your PC (`npm run dev` → http://localhost:5173, see [docs/SETUP.md](docs/SETUP.md)) · Status: [docs/STATUS.md](docs/STATUS.md) · Handover: [docs/HANDOVER.md](docs/HANDOVER.md)
+**[Open the live app](https://2026bimjaairevouluton.github.io/BIMja-platform/)** · [Run it on your PC](#run-it-on-your-pc) · [Connect an AI agent](BOOTSTRAP.md) · [What's new](docs/STATUS.md) · [Report a problem](https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues/new/choose)
 
-BIMja is a static web app for BIM on open standards (IFC): model, coordinate, schedule (4D), cost (5D) and run a georeferenced digital twin, all in the browser. Your model is never uploaded. Every capability is one command, reachable from the UI, from `window.bimja`, and from AI agents over MCP (`node mcp/bimja-mcp.mjs`); agents propose changes and a person applies them.
+BIMja is a BIM platform that runs entirely in your browser. It models, coordinates, schedules (4D), costs (5D), draws and hands over a building on open standards (IFC), and runs a georeferenced digital twin. Your model is never uploaded.
 
-| Area | What works | Checked against |
-|---|---|---|
-| Model | Open IFC, 3D view, storey/class tree, properties, x-ray, section, PNG, first-person walkthrough | |
-| Create | Levels, walls (butt joins), doors, windows, floors, roofs, rooms, free-form masses (taper, setback, twist, lean) and revolved solids (domes, minarets); plan drawing tools; schedules; IFC4 and GLB export | IFC round-trip gate; IfcOpenShell validation and geometry build |
-| Landmark samples | Pisa, Taj Mahal, Fallingwater, Burj Khalifa, Vitra Fire Station: simplified massing studies built only from commands, credited to their architects | Valid IFC, key dimensions asserted |
-| Handover check | 9 rules, score, issues, HTML report | Same score after export → reopen |
-| Coordination | Federate models, clash (hard/soft, worker), issues, viewpoints, BCF 2.1 in/out | IfcOpenShell clash; BCF XSD |
-| 4D | Activities, link by element or rule, P6 XML + MS Project XML import, auto sequence, timeline, play, Gantt | ifc4d task counts |
-| 5D | Unit rates on quantities, estimate + CSV, asset register, COBie 2.4 .xlsx | ifc5d quantities (0.5%); COBie structure check |
-| Geo + twin | EPSG CRS, IfcMapConversion, basemap/GeoJSON overlays; sensors bound to GlobalIds, simulated/WebSocket/MQTT feeds, alerts that select the element, history kept in IndexedDB | PROJ (pyproj) within 0.74 mm; real MQTT broker |
-| Agents | 66 commands with args, refusals and UI paths; log, undo, replay, attribution, stale-rev, locks, pause | Parity test |
+People and AI agents use the same 105 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
 
-## Set up on a Windows PC and connect an agent
-See [docs/SETUP.md](docs/SETUP.md): run the app locally, connect Claude Code, Codex, Cursor, VS Code (Copilot) or Claude Desktop over MCP, and replicate the repo into a private enterprise organisation.
+![BIMja showing an IFC house model, with the seven delivery stages across the top](docs/images/bimja-app.png)
 
-## Run locally
+## Try it in one minute
+1. Open the [live app](https://2026bimjaairevouluton.github.io/BIMja-platform/).
+2. Pick a model from **Samples**, or drop your own `.ifc` file on the page (from Revit, use *Export → IFC*).
+3. Work through the stages along the top: **Brief → Site → Design → Coordinate → Document → Construct → Handover**.
+4. Press `Ctrl+K` (`⌘K` on Mac) to search and run any command.
+
+## What it does
+
+| Stage | What BIMja does |
+|---|---|
+| Brief | Project type, delivery stages and an agent team per discipline (Planner, Surveyor, Architect, Coordinator, Draftsman, Estimator, Asset Manager) |
+| Site | Geolocation, survey import, OpenStreetMap context, grading and earthworks, sun and solar studies |
+| Design | Levels, grids, walls, doors, windows, floors, roofs, rooms, free-form masses, sweeps, booleans, parametric families |
+| Coordinate | Federated discipline models, hard and clearance clashes, issues, viewpoints, BCF 2.1 in and out |
+| Document | Drawing sets (plans, sections, elevations, isometrics, schedules, single-line diagrams) with ISO 19650, US NCS or IS/NBC numbering and overlap QA; PDF, DXF and Excel |
+| Construct | 4D activities, P6 and MS Project import, auto-sequencing, timeline; 5D rates, quantities and estimates |
+| Handover | Asset register, COBie 2.4, handover checks; digital twin with sensors and live feeds |
+
+Each capability is tested against an independent reference (IfcOpenShell, PROJ, BCF schema, real MQTT broker). The largest test builds a 120 MW data centre: 8 discipline models, about 5,800 elements and 34 drawing sheets with zero label overlaps.
+
+## Run it on your PC
+You need [Node.js](https://nodejs.org) 20 or newer and [Git](https://git-scm.com).
+
 ```bash
+git clone https://github.com/2026bimjaAIrevOULUTON/BIMja-platform.git
+cd BIMja-platform
 npm ci
-npm run dev      # http://localhost:5173
-npm test         # all gates (reference gates need Python: see .github/workflows/deploy.yml)
-npm run budget   # after build: first-load size gate (600 KB gz)
-npm run build    # static site in dist/
+npm run dev      # open http://localhost:5173
 ```
-Open your own model with the **Open IFC** button or by dropping a file on the page. You can also pass one in the link: `?model=https://…/file.ifc` (the server must allow CORS).
 
-## Deploy
-Each push to `main` runs the tests, builds the site, and publishes it to **GitHub Pages**. Turn this on under Settings → Pages → Source: GitHub Actions.
+Windows step-by-step instructions are in [docs/SETUP.md](docs/SETUP.md).
 
-If the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, the workflow also deploys to **Cloudflare Pages** (project `bimja-platform`). The app uses single-threaded web-ifc, so no special headers are needed.
+You can open a model straight from a link: `?model=https://…/file.ifc` (the server hosting the file must allow CORS).
 
-## Agent example
+## Use it from an AI agent
+Add BIMja to any MCP client (Claude Code, Claude Desktop, Codex, Cursor, VS Code):
+
+```json
+{ "mcpServers": { "bimja": { "command": "node", "args": ["mcp/bimja-mcp.mjs", "--open"] } } }
+```
+
+The agent then shares your browser tab: its changes arrive as proposals you apply or reject, and you can pause all agents at once. Use `--headless` instead of `--open` for batch runs without a browser. Full guide: [BOOTSTRAP.md](BOOTSTRAP.md). Agents should read the operating skill in [`skills/bimja/SKILL.md`](skills/bimja/SKILL.md).
+
+In the browser console, the same commands are on `window.bimja`:
+
 ```js
-bimja.commands();                 // what this app can do
+bimja.commands();                              // everything BIMja can do
 await bimja.load("models/AC20-FZK-Haus.ifc.txt");
-const r = bimja.check_handover();          // { score, high, medium, low, byRule, issues[] }
+const r = bimja.check_handover();              // { score, issues[], ... }
 bimja.select(r.issues[0].globalId);
-const qto = bimja.quantity();
-bimja.describe();                 // counts, storeys, issues, bbox
+bimja.describe();                              // counts, storeys, issues, bounding box
 ```
 
-## Stack and licences
-- [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (MPL-2.0): parses IFC and generates geometry, in WASM.
-- [three.js](https://threejs.org) (MIT): rendering.
-- BIMja code: proprietary, all rights reserved (see [LICENSE](LICENSE)). Versions published before the licence change remain under MIT for those who received them.
+## Known limits
+- Ordinary walls are not yet solids in clash checks, so some wall clashes are missed.
+- COBie export does not yet include systems or equipment spaces.
+- PDF fonts are not embedded; some viewers show "m²" as "m".
+- Tested in Chrome. Firefox and Safari are not yet verified.
+- Landmark samples are simplified studies, not survey-accurate models.
 
-This is a clean-room project built on open standards (IFC). It contains no Autodesk code or formats. To bring in Revit projects, export IFC from Revit.
+Drawings and models made with BIMja must be checked by a qualified professional before they are used for design, construction or permit submission.
 
-Sample models are for testing only:
-- *AC20-FZK-Haus*: Karlsruhe Institute of Technology (KIT) IFC sample, taken from the web-ifc test files.
-- *Ifc4_SampleHouse*: from the [youshengCode/IfcSampleFiles](https://github.com/youshengCode/IfcSampleFiles) collection.
+## Questions, bugs and ideas
+- **Found a bug or want a feature?** [Open an issue](https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues/new/choose).
+- **Security problem?** Follow [SECURITY.md](SECURITY.md); please don't post it publicly.
+- **Want to contribute?** Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
-The sample files keep their original terms.
+## Licence
+BIMja is free to use, including for paid project work, and everything you create with it is yours. The source code is public so you can see how it works, but it is **not open source**: you may not copy, modify, redistribute, host or build a competing product from it without written permission. See [LICENSE](LICENSE). Versions published before the licence change remain under MIT for those who received them.
+
+Third-party components keep their own licences ([NOTICE](NOTICE)): [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (MPL-2.0) for IFC parsing, [three.js](https://threejs.org) (MIT) for rendering, and others listed there.
+
+BIMja is a clean-room project on open standards. It contains no Autodesk code or file formats.
+
+Sample models are for testing only and keep their original terms: *AC20-FZK-Haus* (Karlsruhe Institute of Technology, from the web-ifc test files) and *Ifc4_SampleHouse* (from [youshengCode/IfcSampleFiles](https://github.com/youshengCode/IfcSampleFiles)).
+
+## For maintainers
+```bash
+npm test         # all gates (reference gates need Python; see .github/workflows/deploy.yml)
+npm run build    # static site in dist/
+npm run budget   # first-load size gate (600 KB gzipped)
+```
+Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages. If the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, it also deploys to Cloudflare Pages (project `bimja-platform`). Handover notes for developers: [docs/HANDOVER.md](docs/HANDOVER.md).
