@@ -30,7 +30,7 @@ assert.ok(st.requirements >= 12, "starter requirements incl. heritage and twin")
 const audit0 = ok(run(b, "im_audit")); assert.ok(audit0.findings.some((f) => f.area === "BEP") && audit0.findings.some((f) => f.area === "LOIN"));
 assert.equal(refusal(run(b, "im_requirement", { kind: "XIR", text: "x" })), "bad_arg");
 const req = ok(run(b, "im_requirement", { kind: "EIR", id: "EIR-DOORS", text: "Door schedule with fire ratings at M2", milestone: "M2" })); assert.equal(req.id, "EIR-DOORS");
-ok(run(b, "im_standard", { field: "functional", codes: { OLT: "Old lighthouse", NLT: "New lighthouse" } }));
+ok(run(b, "im_standard", { field: "functional", codes: { BLA: "Block A", BLB: "Block B" } }));
 assert.equal(refusal(run(b, "im_standard", { field: "nope" })), "bad_arg");
 
 // --- teams, matrix, TIDP, MIDP
