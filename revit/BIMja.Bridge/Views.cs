@@ -84,6 +84,7 @@ namespace BIMja.Bridge
                 if (v.CanCategoryBeHidden(id)) v.SetCategoryHidden(id, true);
             }
             foreach (var f in (J.Arr(op, "filters") ?? new JsonArray()).OfType<JsonObject>()) Filter(doc, v, f, w);
+            Ids.Set(v, J.Str(op, "bimja_id")); // so sheets can place it and a resend replaces it
             return v;
         }
 

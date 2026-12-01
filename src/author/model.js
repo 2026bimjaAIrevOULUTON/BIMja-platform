@@ -270,7 +270,7 @@ def("opening", "Cut an arched or square opening through a solid: {target, at:[x,
 });
 def("array", "Copy a solid: {source, count, step:[dx,dy,dz] mm} or {source, polar:{center:[x,y], count, angle_deg?}}; returns the new ids", (m, c) => {
   const src = m.el(c.source); if (src.kind !== "mass") fail("array works on solids (mass, revolve, sweep, boolean, family instances)"); const ids = []; const g = geomOf(src);
-  const mk = (tr, i) => { const id = m.newId("M"); m.data.elements[id] = { ...clone(src), ...transformSpec(g, tr), id, name: `${src.name} ${i + 1}`, ...(src.mark ? { mark: `${src.mark}.${i + 1}` } : {}) }; ids.push(id); };
+  const mk = (tr, i) => { const id = m.newId("M"); m.data.elements[id] = { ...clone(src), ...transformSpec(g, tr), ...(tr.rot_deg && src.family ? { rot: (((src.rot || 0) + tr.rot_deg) % 360 + 360) % 360 } : {}), id, name: `${src.name} ${i + 1}`, ...(src.mark ? { mark: `${src.mark}.${i + 1}` } : {}) }; ids.push(id); };
   if (c.polar) { const n = Math.round(num(c.polar.count, "polar.count", { min: 2, max: 2000 })); const A = num(c.polar.angle_deg ?? 360, "angle_deg"); const [cx, cy] = pt(c.polar.center, "polar.center"); const stepA = A >= 360 ? A / n : A / (n - 1);
     for (let i = 1; i < n; i++) mk({ rot_deg: stepA * i, cx, cy }, i); }
   else { const n = Math.round(num(c.count, "count", { min: 2, max: 2000 })); const st = c.step; if (!Array.isArray(st) || st.length < 2) fail("step must be [dx, dy, dz] mm");
