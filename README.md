@@ -4,7 +4,7 @@
 
 BIMja is a BIM platform that runs entirely in your browser. It models, coordinates, schedules (4D), costs (5D), draws and hands over a building on open standards (IFC), and runs a georeferenced digital twin. Your model is never uploaded.
 
-People and AI agents use the same 105 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
+People and AI agents use the same 152 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
 
 ![BIMja showing an IFC house model, with the seven delivery stages across the top](docs/images/bimja-app.png)
 
@@ -25,6 +25,9 @@ People and AI agents use the same 105 commands. A person clicks in the app; an a
 | Document | Drawing sets (plans, sections, elevations, isometrics, schedules, single-line diagrams) with ISO 19650, US NCS or IS/NBC numbering and overlap QA; PDF, DXF and Excel |
 | Construct | 4D activities, P6 and MS Project import, auto-sequencing, timeline; 5D rates, quantities and estimates |
 | Handover | Asset register, COBie 2.4, handover checks; digital twin with sensors and live feeds |
+| Information management | ISO 19650 end to end: OIR/PIR/AIR/EIR, information standard (naming, picklists, status and revision codes), BEP, responsibility matrix, TIDP/MIDP, CDE workflow, level of information need (ISO 7817-1) exported as buildingSMART IDS and checked on the model, security triage (ISO 19650-5), H&S register (ISO 19650-6), Revit shared parameters, a scored audit for projects you take over |
+| Scan to BIM | Point clouds in E57, LAS, LAZ, PLY, PTS, PTX, XYZ/CSV (Autodesk RCP/RCS through Revit); detects levels, slabs, walls with thickness, columns and pipes, models them with provenance and fit, and sends them to Revit |
+| Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
 
 Each capability is tested against an independent reference (IfcOpenShell, PROJ, BCF schema, real MQTT broker). The largest test builds a 120 MW data centre: 8 discipline models, about 5,800 elements and 34 drawing sheets with zero label overlaps.
 

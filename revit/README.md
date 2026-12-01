@@ -109,3 +109,11 @@ JSON text frames over `ws://127.0.0.1:<port>/<token>`. The add-in listens on 127
 | Bridge | `hello {protocol, revit, document, catalogue}` · `ack {batch, results: [{seq, ok, bimja_id, unique_id, element_id, warnings, error}]}` · `mirror {document, elements}` · `change {changes: [{bimja_id, kind, start, end, at_point, name, mark, at}]}` · `status {paused, queue, busy}` |
 
 Operation kinds: `upsert`, `build_family`, `modify`, `param`, `family`, `view`, `sheet`, `system`, `call`, `api` (steps, optional `scope`; its ack result carries `value`, one entry per step). Units are millimetres; the bridge converts to Revit's feet.
+
+## Point clouds (RCP / RCS)
+
+Autodesk ReCap formats can only be read by Autodesk software, so BIMja reads them through Revit:
+
+- `revit_pointcloud {action: "link", path: "D:/Scans/Site.rcp"}`: the add-in calls `PointCloudType.Create` and `PointCloudInstance.Create` (Revit's built-in rcp/rcs engines).
+- `revit_pointcloud {action: "sample", max_points, spacing, box?}`: `PointCloudInstance.GetPoints` with a box filter in model coordinates. The points (mm, model coordinates, colour) come back in the ack and arrive in BIMja as a `scan_import` to approve; then `scan_detect` and `scan_to_bim`.
+- The instance transform is applied to the returned points (`apply_transform: false` turns it off). Check the first sample against the point cloud in Revit, since this has not yet been tested in a live Revit session.
