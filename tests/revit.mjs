@@ -45,6 +45,9 @@ const door = ops.find((o) => o.category === "OST_Doors"); assert.ok(b.model.data
 const pump = ops.find((o) => o.bimja_id === pumpId); assert.equal(pump.category, "OST_MechanicalEquipment"); assert.deepEqual(pump.at, [2000, 2000, 0]);
 assert.ok(new Set(ops.map((o) => o.seq)).size === ops.length && ops.every((o, i) => o.seq === i + 1), "sequence numbers are unique and ordered");
 
+// a polar array of a placed family keeps each copy's orientation
+const pa = run(b, "array", { source: pumpId, polar: { center: [0, 0], count: 4 } }); assert.ok(pa.ok, JSON.stringify(pa.refusals));
+const rots = pa.data.ids.map((id) => b.model.data.elements[id].rot); assert.deepEqual(rots, [90, 180, 270], "copies rotate with the array");
 // family plans: one box flexes, a revolve is native, a csg is freeform; type values must name real parameters
 const fb = run(b, "revit_family_build", { family: "Pump 50", types: { "Pump 50": {}, "Pump 80": { Width: 800, Height: 650 } }, connectors: [{ domain: "pipe", at: [300, 0, 250], dir: [1, 0, 0], size: { diameter: 80 } }] });
 assert.ok(fb.ok, JSON.stringify(fb.refusals)); assert.equal(fb.data.report.flexes, true); assert.deepEqual(fb.data.types, ["Pump 50", "Pump 80"]);

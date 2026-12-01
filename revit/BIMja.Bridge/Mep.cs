@@ -88,6 +88,7 @@ namespace BIMja.Bridge
             Connect(doc, J.Str(op, "from"), segs.First(), pts.First(), w);
             Connect(doc, J.Str(op, "to"), segs.Last(), pts.Last(), w);
             // the run is tagged on its first segment; the rest carry the same id with a suffix
+            Ids.Set(segs[0], J.Str(op, "bimja_id"));
             for (int i = 1; i < segs.Count; i++) Ids.Set(segs[i], $"{J.Str(op, "bimja_id")}#{i}");
             return segs.First();
         }
