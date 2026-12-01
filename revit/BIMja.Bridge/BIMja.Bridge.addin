@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copy this file and the BIMja.Bridge folder to %AppData%\Autodesk\Revit\Addins\<version>\ (scripts/install.ps1 does it). -->
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>BIMja Bridge</Name>
+    <Assembly>BIMja.Bridge\BIMja.Bridge.dll</Assembly>
+    <AddInId>6f1d2c9e-4b7a-4f3e-9a51-2b8e7c0d4a13</AddInId>
+    <FullClassName>BIMja.Bridge.App</FullClassName>
+    <VendorId>BIMJA</VendorId>
+    <VendorDescription>BIMja, https://github.com/2026bimjaAIrevOULUTON/BIMja-platform</VendorDescription>
+  </AddIn>
+</RevitAddIns>

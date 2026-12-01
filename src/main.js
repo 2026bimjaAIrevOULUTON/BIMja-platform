@@ -9,6 +9,7 @@ import { siteForIfc } from "./site/commands.js";
 import { installSiteUI } from "./app/site-ui.js";
 import { installSimUI } from "./app/sim-ui.js";
 import { installTeamUI } from "./app/team-ui.js";
+import { installRevitUI } from "./app/revit-ui.js";
 import { DEFAULT_RULES, runCheck, quantities, toCSV } from "./rules.js";
 import { Viewer } from "./viewer.js";
 import { REGISTRY } from "./commands/registry.js";
@@ -363,6 +364,7 @@ $("#clashModel").onclick = async () => { $("#cmSummary").textContent = "Intersec
   $("#cmList").onclick = (e) => { const row = e.target.closest("[data-cm]"); if (!row) return; const c = d.clashes[+row.dataset.cm]; selectAuthored(c.a, true); }; };
 const simUI = installSimUI({ bus, viewer, run, toast, rebuild: () => refreshAuthored() }); window.__bimjaSim = simUI;
 const teamUI = installTeamUI({ bus, run, toast, sim: simUI }); window.__bimjaTeam = teamUI;
+installRevitUI({ bus, run, toast });
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
 for (const r of REGISTRY) window.bimja[r.name] = (args = {}, opts = {}) => window.bimja.run(r.name, args, opts);

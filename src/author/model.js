@@ -270,7 +270,7 @@ def("opening", "Cut an arched or square opening through a solid: {target, at:[x,
 });
 def("array", "Copy a solid: {source, count, step:[dx,dy,dz] mm} or {source, polar:{center:[x,y], count, angle_deg?}}; returns the new ids", (m, c) => {
   const src = m.el(c.source); if (src.kind !== "mass") fail("array works on solids (mass, revolve, sweep, boolean, family instances)"); const ids = []; const g = geomOf(src);
-  const mk = (tr, i) => { const id = m.newId("M"); m.data.elements[id] = { ...clone(src), ...transformSpec(g, tr), id, name: `${src.name} ${i + 1}`, ...(src.mark ? { mark: `${src.mark}.${i + 1}` } : {}) }; ids.push(id); };
+  const mk = (tr, i) => { const id = m.newId("M"); m.data.elements[id] = { ...clone(src), ...transformSpec(g, tr), ...(tr.rot_deg && src.family ? { rot: (((src.rot || 0) + tr.rot_deg) % 360 + 360) % 360 } : {}), id, name: `${src.name} ${i + 1}`, ...(src.mark ? { mark: `${src.mark}.${i + 1}` } : {}) }; ids.push(id); };
   if (c.polar) { const n = Math.round(num(c.polar.count, "polar.count", { min: 2, max: 2000 })); const A = num(c.polar.angle_deg ?? 360, "angle_deg"); const [cx, cy] = pt(c.polar.center, "polar.center"); const stepA = A >= 360 ? A / n : A / (n - 1);
     for (let i = 1; i < n; i++) mk({ rot_deg: stepA * i, cx, cy }, i); }
   else { const n = Math.round(num(c.count, "count", { min: 2, max: 2000 })); const st = c.step; if (!Array.isArray(st) || st.length < 2) fail("step must be [dx, dy, dz] mm");
@@ -312,7 +312,7 @@ def("place", "Place a family instance: {family, at:[x,y,z?] mm, rotation_deg?, l
   const fam = m.data.families?.[c.family] || fail(`no family ${c.family}. Families: ${Object.keys(m.data.families || {}).join(", ") || "none"}`, "no_such_element");
   const [x, y] = pt([c.at?.[0], c.at?.[1]], "at"); const z = num(c.at?.[2] ?? 0, "z"); const rot = num(c.rotation_deg ?? 0, "rotation_deg");
   const parts = fam.parts.map((p) => transformSpec(transformSpec(p, { rot_deg: rot }), { dx: x, dy: y, dz: z }));
-  const e = { kind: "mass", shape: "group", parts, family: fam.name, ...(rot ? { rot } : {}), ...(fam.uniclass ? { uniclass: fam.uniclass } : {}), ...(c.mark ? { mark: String(c.mark) } : {}) };
+  const e = { kind: "mass", shape: "group", parts, family: fam.name, at: [x, y, z], ...(rot ? { rot } : {}), ...(fam.uniclass ? { uniclass: fam.uniclass } : {}), ...(c.mark ? { mark: String(c.mark) } : {}) };
   const r = massCommon(m, { ...c, ifc_class: fam.ifc_class, material: c.material ?? fam.material, color: c.color ?? fam.color, discipline: c.discipline ?? fam.discipline, layer: c.layer ?? fam.layer, name: c.name || `${fam.name}` }, e);
   return { ...r, family: fam.name };
 });
