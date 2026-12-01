@@ -123,6 +123,11 @@ namespace BIMja.Bridge
                 // operations that manage their own documents or must run outside a transaction
                 if (kind == "build_family") { var fam = Families.Build(app.Application, doc, op, warnings); Applied++; return J.Result(seq, true, bimjaId, fam, warnings: warnings); }
                 if (kind == "call" && J.Str(op, "name") == "save") { Calls.Save(doc, op); Applied++; return J.Result(seq, true); }
+                if (kind == "api" && J.Obj(J.Obj(op, "scope"), "stairs") is JsonObject st)
+                {
+                    var extraS = new JsonObject(); var made = Api.RunStairs(app.Application, doc, op, st, warnings, extraS); Applied++;
+                    var rs = J.Result(seq, true, bimjaId, made, warnings: warnings); if (extraS["value"] != null) rs["value"] = extraS["value"].DeepClone(); return rs;
+                }
 
                 using var t = new Transaction(doc, $"BIMja: {Describe(op)}");
                 var opts = t.GetFailureHandlingOptions();
@@ -130,13 +135,15 @@ namespace BIMja.Bridge
                 opts.SetClearAfterRollback(true);
                 t.SetFailureHandlingOptions(opts);
                 t.Start();
-                Element el;
-                try { el = Dispatch(app, doc, op, warnings); }
+                Element el; var extra = new JsonObject();
+                try { el = kind == "api" ? Api.Run(app.Application, doc, op, warnings, extra) : Dispatch(app, doc, op, warnings); }
                 catch { t.RollBack(); throw; }
                 var status = t.Commit();
                 if (status != TransactionStatus.Committed) throw new BridgeException("Revit rolled the change back: " + (warnings.LastOrDefault() ?? status.ToString()));
                 Applied++;
-                return J.Result(seq, true, bimjaId, el != null && el.IsValidObject ? el : null, warnings: warnings);
+                var res = J.Result(seq, true, bimjaId, el != null && el.IsValidObject ? el : null, warnings: warnings);
+                if (extra["value"] != null) res["value"] = extra["value"].DeepClone();
+                return res;
             }
             catch (Exception e)
             {

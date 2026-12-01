@@ -5,6 +5,7 @@
 import { catalogueFrom, validate, combinations, PLACEMENTS, SCOPES, OPERATIONS } from "./catalogue.js";
 import { familyPlan } from "./family.js";
 import { mapModel } from "./mapping.js";
+import { loadApi, apiLoaded, checkStep, searchApi, apiStats } from "./api.js";
 
 const fail = (m, code = "bad_arg") => { throw Object.assign(new Error(m), { code }); };
 const num = (v, name, { min = -1e9, max = 1e9 } = {}) => { const x = Number(v); if (!Number.isFinite(x) || x < min || x > max) fail(`${name} must be a number between ${min} and ${max}`); return x; };
@@ -29,6 +30,9 @@ const needs = (args, placement) => { for (const k of PLACEMENTS[placement].needs
 const levelRef = (bus, v) => { if (v == null) return {}; const l = bus.model.level(v); return { level: `level:${l.id}`, level_name: l.name, level_elevation: l.elevation }; };
 
 export function installRevit(bus) {
+  // the 3 MB API catalogue: at once in Node (agents, tests); in the browser a few seconds after the page settles
+  const warm = () => loadApi().catch(() => { /* reported by revit_api when used */ });
+  if (typeof window === "undefined") warm(); else setTimeout(warm, 6000);
   bus.register("revit_create", (a) => {
     const cat = catalogueOf(bus);
     if (a.from != null) { // an existing BIMja element, mapped the same way revit_sync maps it
@@ -182,12 +186,34 @@ export function installRevit(bus) {
   bus.register("revit_bridge", (a) => {
     const s = bus.extra.revit || {}, link = bus.revitLink || {}, cat = catalogueOf(bus);
     const out = { connected: !!link.connected, revit: link.revit || cat.revit || null, document: link.document || s.mirror?.document || null, outbox: (s.outbox || []).length, sent: link.sentSeq || 0, applied: link.ackedSeq || 0,
-      failed: (link.errors || []).slice(-20), linked_elements: Object.keys(s.ids || {}).length, catalogue: { categories: Object.keys(cat.categories).length, calls: Object.keys(cat.calls).length, combinations: combinations(cat), scanned: !!s.catalogue }, changes_from_revit: (s.inbox || []).length };
+      failed: (link.errors || []).slice(-20), linked_elements: Object.keys(s.ids || {}).length, catalogue: { categories: Object.keys(cat.categories).length, calls: Object.keys(cat.calls).length, combinations: combinations(cat), scanned: !!s.catalogue }, changes_from_revit: (s.inbox || []).length, api: apiStats() };
+    if (a.results) out.results = (link.results || []).slice(-50);
     if (a.categories) out.categories = Object.fromEntries(Object.entries(cat.categories).map(([k, v]) => [k, { label: v.label, placements: v.placements, loadable: v.loadable }]));
     if (a.combinations) out.combinations = combinations(cat, { list: true, category: typeof a.combinations === "string" ? a.combinations : undefined }).slice(0, 2000);
     if (a.routes) out.routes = { placements: PLACEMENTS, scopes: SCOPES, operations: OPERATIONS, calls: cat.calls };
     if (a.outbox) out.pending = (s.outbox || []).filter((o) => o.seq > (link.ackedSeq || 0)).slice(0, 200).map(({ seq, op, bimja_id, category, name }) => ({ seq, op, bimja_id, category, name }));
     return out;
+  }, { kind: "read" });
+
+  // Any Revit API operation that changes the model, as a chain of steps run in one transaction (see src/revit/api.js).
+  bus.register("revit_api", (a) => {
+    const steps = Array.isArray(a.steps) ? a.steps : a.call || a.new || a.get || a.set ? [a] : fail("steps: a list of {call|get|set|new, on?, args?, value?, as?, tag?}");
+    if (!steps.length || steps.length > 200) fail("steps: 1 to 200");
+    if (!apiLoaded()) { loadApi().catch(() => {}); fail("the Revit API catalogue is still loading; try again in a moment", "unavailable"); }
+    const refs = new Set(a.scope?.stairs ? ["stairs"] : []); const routes = steps.map((st, i) => { const r = checkStep(st, `steps[${i}]`, refs); if (st.as) refs.add(st.as); return r; });
+    const clean = steps.map(({ call, get, set, new: nw, on, args, value, as, tag }) => ({ ...(call != null ? { call } : {}), ...(get != null ? { get } : {}), ...(set != null ? { set } : {}), ...(nw != null ? { new: nw } : {}), ...(on != null ? { on } : {}), ...(args ? { args } : {}), ...(value !== undefined ? { value } : {}), ...(as ? { as } : {}), ...(tag ? { tag } : {}) }));
+    const tag = clean.map((s) => s.tag).filter(Boolean).pop();
+    let scope; if (a.scope != null) { // stairs are built inside a StairsEditScope between two levels; steps see $stairs
+      if (!a.scope?.stairs) fail("scope: {stairs: {base: level, top: level}}"); const lv = (v, n) => `level:${bus.model.level(v ?? fail(`scope.stairs.${n} is required`)).id}`;
+      scope = { stairs: { base: lv(a.scope.stairs.base, "base"), top: lv(a.scope.stairs.top, "top") } }; }
+    const stairsTag = scope && a.tag ? target(a.tag, "tag") : null;
+    return { ...queue(bus, [{ op: "api", ...(stairsTag || tag ? { bimja_id: stairsTag || tag } : {}), ...(scope ? { scope } : {}), steps: clean, ...(a.label ? { name: txt(a.label, "label") } : {}) }]), routes };
+  });
+
+  bus.register("revit_api_search", (a) => {
+    if (!apiLoaded()) { loadApi().catch(() => {}); fail("the Revit API catalogue is still loading; try again in a moment", "unavailable"); }
+    const results = searchApi({ query: a.query || "", type: a.type, kind: a.kind, creates: !!a.creates, limit: +a.limit || 50 });
+    return { ...apiStats(), count: results.length, results };
   }, { kind: "read" });
 
   // Changes made by hand in Revit, sent by the bridge. They arrive as a proposal (actor agent:revit) a person applies.

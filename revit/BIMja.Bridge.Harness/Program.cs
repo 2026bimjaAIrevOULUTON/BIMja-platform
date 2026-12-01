@@ -23,6 +23,7 @@ server.Message += text =>
             var id = (string)op["bimja_id"]; var bad = (string)op["category"] == "OST_Roofs";
             var r = new JsonObject { ["seq"] = (long)op["seq"], ["ok"] = !bad, ["bimja_id"] = id };
             if (bad) r["error"] = "harness: roofs fail on purpose"; else r["unique_id"] = $"u-{unique++}";
+            if (!bad && (string)op["op"] == "api") r["value"] = new JsonArray(op["steps"].AsArray().Select(x => (JsonNode)JsonValue.Create((string)x["call"] ?? (string)x["get"] ?? (string)x["new"])).ToArray());
             results.Add(r);
             if (id != null && !bad) mirror.Add(new JsonObject { ["unique_id"] = r["unique_id"]?.ToString(), ["bimja_id"] = id, ["category"] = (string)op["category"] ?? (string)op["op"], ["name"] = (string)op["name"] ?? id });
             if ((string)op["category"] == "OST_Walls" && wall == null) wall = id;
