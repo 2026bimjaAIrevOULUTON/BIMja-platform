@@ -163,6 +163,12 @@
       <div id="fedModels"></div>
       <div class="row"><label class="btn" title="Add structure, MEP or other models">Federate IFC…<input type="file" id="fedFile" accept=".ifc" multiple hidden></label></div>
       <div class="row"><button class="btn" id="fedSplit" title="Split the authored model into one IFC per discipline (ISO 19650 containers)">Discipline models</button></div><div id="fedList" class="note"></div>
+      <h4 class="sec">Revit (BIMja Bridge add-in)</h4>
+      <div class="note">BIMja stays the source of truth. Approved changes are rebuilt natively in Revit by the BIMja Bridge add-in on this PC. In Revit: BIMja tab → Connect, then paste the pairing address here.</div>
+      <div class="row"><input id="revitPair" placeholder="ws://127.0.0.1:port/token" autocomplete="off" spellcheck="false"><button class="btn" id="revitConnect">Connect</button></div>
+      <div class="row"><button class="btn primary" id="revitSync" title="Send the model to Revit: levels, grids, families, walls, floors, roofs, doors, windows, rooms, instances, sheets">Send model to Revit</button><button class="btn" id="revitStatus" title="Bridge status and the Revit model as last reported">Status</button></div>
+      <div class="row"><select id="revitFamily"><option value="">Build a Revit family…</option></select><button class="btn" id="revitFamilyBuild">Build family</button></div>
+      <div class="note" id="revitInfo">Not connected.</div>
       <h4 class="sec">Authored model clash (by discipline)</h4>
       <div class="row"><select id="cmA"><option value="all">All</option><option value="A">A Architecture</option><option value="S" selected>S Structure</option><option value="M">M Mechanical</option><option value="E">E Electrical</option><option value="P">P Public health</option><option value="L">L Landscape</option></select><span class="note">vs</span><select id="cmB"><option value="all">All</option><option value="A" selected>A Architecture</option><option value="S">S Structure</option><option value="M">M Mechanical</option><option value="E">E Electrical</option><option value="P">P Public health</option><option value="L">L Landscape</option></select><button class="btn primary" id="clashModel">Clash</button></div>
       <div class="note" id="cmSummary"></div>

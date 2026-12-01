@@ -5,6 +5,7 @@
 //   --headless:         runs the same engine in Node, no browser (authoring, schedules, scripts).
 // Usage in an MCP client config:  { "command": "node", "args": ["mcp/bimja-mcp.mjs"] }
 // Options: --headless  --app <url>  --port <n>  --open  --apply (agent writes apply directly, for headless batch runs)
+//          --revit ws://127.0.0.1:<port>/<token>  (headless: drive Revit through the BIMja Bridge add-in; attached mode pairs in the tab)
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
@@ -29,6 +30,12 @@ if (HEADLESS) {
   for (const r of REGISTRY) if (r.needs === "viewer") bus.register(r.name, () => { throw Object.assign(new Error(`${r.name} needs the browser view; run attached (without --headless) and open the BIMja tab`), { code: "unavailable" }); }, { kind: "read" });
   try { await (await import("../src/author/kernel.js")).loadKernel(); } catch (e) { log(`geometry kernel unavailable: ${e.message}`); }
   log("headless mode: engine running in Node");
+  const revitUrl = opt("revit", process.env.BIMJA_REVIT || "");
+  if (revitUrl && revitUrl !== true) {
+    const { connectRevit } = await import("../src/revit/link.js"); const WS = globalThis.WebSocket || (await import("ws")).default;
+    try { connectRevit(bus, String(revitUrl), { WS, client: "bimja-mcp", onStatus: (l) => log(l.connected ? `Revit bridge: ${l.revit || "connected"}${l.document ? ` · ${l.document}` : ""}` : "Revit bridge disconnected") }); }
+    catch (e) { log(`Revit bridge: ${e.message}`); }
+  }
 } else {
   const { WebSocketServer } = await import("ws");
   const token = randomBytes(18).toString("base64url");

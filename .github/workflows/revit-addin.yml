@@ -1,0 +1,41 @@
+name: Revit add-in
+# Builds the BIMja Bridge for each supported Revit version against Revit's reference assemblies from NuGet
+# (compile-time only; nothing from Autodesk is shipped) and uploads a ready-to-install zip per version.
+on:
+  push: { branches: [main], paths: ["revit/**", ".github/workflows/revit-addin.yml"] }
+  pull_request: { paths: ["revit/**", "src/revit/**", ".github/workflows/revit-addin.yml"] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { revit: [2025, 2026, 2027] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x\n10.0.x" }
+      - name: Build for Revit ${{ matrix.revit }}
+        run: dotnet build revit/BIMja.Bridge -c Release -p:RevitVersion=${{ matrix.revit }} --nologo -warnaserror
+      - name: Package
+        run: |
+          out=revit/BIMja.Bridge/bin/Release/${{ matrix.revit }}
+          mkdir -p pkg/BIMja.Bridge
+          cp $out/BIMja.Bridge.dll pkg/BIMja.Bridge/
+          cp revit/BIMja.Bridge/BIMja.Bridge.addin pkg/
+          cp revit/scripts/install.ps1 revit/README.md pkg/
+          if ls pkg/BIMja.Bridge/RevitAPI*.dll 1>/dev/null 2>&1; then echo "Autodesk assemblies must never be packaged"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "BIMja.Bridge-Revit${{ matrix.revit }}", path: pkg }
+  wire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: npm ci
+      - run: dotnet build revit/BIMja.Bridge.Harness -c Release --nologo
+      - name: Bridge protocol end to end (Node link ↔ the add-in's C# WebSocket server)
+        run: node tests/revit.mjs
