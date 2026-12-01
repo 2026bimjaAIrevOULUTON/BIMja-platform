@@ -41,6 +41,7 @@ Commands marked *needs viewer* (render, camera, isolate, clash, BCF, sensors, ba
 - **Organisation**: `project_brief` (type sets the team and stages), `zone` (code = ISO 19650 volume; `parent` makes sheet parts), `grid` (with `zone`).
 - **Coordination**: `federation` (discipline models), `export_ifc {discipline}`, `clash_model {a, b}` headless; attached: `federate`, `clash`, `issue`, `viewpoint`, BCF import/export.
 - **Time (4D)**: `activity`, `link`, `auto_sequence`, `schedule_import` (P6/MSPDI), `timeline`, `animate`.
+- **Project controls**: `schedule_baseline`, `progress` (data date, % complete, actuals), `budget {from_estimate}` (cost-load from 5D), `cpm` (float, driving path), `schedule_check` (DCMA 14-point), `evm` (SPI/CPI, earned schedule, S-curve), `delay_risk` (Monte Carlo P50/P80, explainable scores), `controls_report {format: html|xlsx}`. Calendar days; results are for the planner to review.
 - **Cost (5D) and handover**: `cost {rates|sample}`, `estimate`, `asset`, `cobie`, `check_handover`, `quantity`.
 - **Place**: `geolocate`, `location`, `site_pin`, `survey_import`, `site_grade`, `site_report`, `city_plan` (OSM → layered commands), `sun`, `solar_study`, `live_data`; attached: `map_context`, `basemap`, `overlay`, `crs`, `anchor`.
 - **Digital twin** (attached): `sensor`, `bind`, `feed`, `history`.

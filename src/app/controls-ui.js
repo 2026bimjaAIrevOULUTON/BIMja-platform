@@ -1,0 +1,31 @@
+// Project controls section of the 4D pane: baseline, cost loading, progress, CPM, DCMA check, EVM, delay risk, dashboard.
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const n2 = (v) => (v == null ? "–" : (+v).toFixed(2));
+
+export function installControlsUI({ bus, run, download, downloadBlob }) {
+  const info = (h) => { $("#ctlInfo").innerHTML = h; };
+  const dd = () => $("#ctlDate").value || undefined;
+  if (!$("#ctlDate").value) $("#ctlDate").value = bus.extra.controls?.data_date || new Date().toISOString().slice(0, 10);
+  $("#ctlBaseline").onclick = async () => { const r = await run("schedule_baseline", { replace: true, name: "BL1" }); if (r.ok) info(`Baseline <b>${esc(r.data.baseline)}</b>: ${r.data.activities} activities, finish ${esc(r.data.finish)}`); };
+  $("#ctlBudget").onclick = async () => { const r = await run("budget", { from_estimate: true }); if (r.ok) info(`Budget ${Number(r.data.budget).toLocaleString()} ${esc(r.data.currency || "")} on ${r.data.activities_loaded} activities · ${esc(r.data.note)}`); };
+  $("#ctlProgress").onclick = async () => {
+    const id = $("#actPick")?.value; const u = { activity: id };
+    if ($("#ctlPct").value !== "") u.percent = +$("#ctlPct").value; if ($("#ctlCost").value !== "") u.actual_cost = +$("#ctlCost").value;
+    const r = await run("progress", { data_date: dd(), ...(id && (u.percent != null || u.actual_cost != null) ? { updates: [u] } : {}) });
+    if (r.ok) info(`Data date ${esc(r.data.data_date)}${r.data.updated.length ? ` · ${esc(r.data.updated[0].activity)} at ${r.data.updated[0].percent}%` : ""}${r.data.period ? ` · EV ${Math.round(r.data.period.EV).toLocaleString()} / PV ${Math.round(r.data.period.PV).toLocaleString()}` : ""}`);
+  };
+  $("#ctlCpm").onclick = async () => { const r = await run("cpm", { data_date: dd() }, { quiet: true }); if (!r.ok) return; const d = r.data; const by = new Map(d.activities.map((a) => [a.id, a]));
+    info(`Forecast finish <b>${esc(d.finish)}</b> · ${d.critical.length} critical ${d.critical.length === 1 ? "activity" : "activities"}<div class="note">Driving path: ${d.driving_path.map((id) => esc(by.get(id).name || id)).join(" → ")}</div>`);
+    const els = d.critical.flatMap((id) => bus.extra.time.activities[id]?.elements || []); if (els.length) await run("isolate", { ids: els }, { quiet: true }); };
+  $("#ctlCheck").onclick = async () => { const r = await run("schedule_check", { data_date: dd() }, { quiet: true }); if (!r.ok) return; const d = r.data;
+    info(`DCMA 14-point: <b>${d.passed}/${d.assessed}</b> passed` + d.checks.filter((c) => c.pass === false).map((c) => `<div class="note">✕ ${c.n}. ${esc(c.check)}: ${c.value != null ? n2(c.value) : `${c.count}${c.total ? "/" + c.total : ""}`} (${esc(c.threshold)})</div>`).join("")); };
+  $("#ctlEvm").onclick = async () => { const r = await run("evm", { data_date: dd() }, { quiet: true }); if (!r.ok) return; const d = r.data;
+    info(`SPI <b>${n2(d.SPI)}</b> · CPI <b>${n2(d.CPI)}</b> · SPI(t) ${n2(d.earned_schedule.SPI_t)}<div class="note">EV ${Math.round(d.EV).toLocaleString()} · PV ${Math.round(d.PV).toLocaleString()} · AC ${Math.round(d.AC).toLocaleString()} · EAC ${d.EAC == null ? "–" : Math.round(d.EAC).toLocaleString()} ${esc(d.currency || "")}</div>${d.warnings.map((w) => `<div class="note">${esc(w)}</div>`).join("")}`); };
+  $("#ctlRisk").onclick = async () => { const r = await run("delay_risk", { data_date: dd() }, { quiet: true }); if (!r.ok) return; const d = r.data;
+    info(`Finish P50 ${esc(d.p50)} · P80 <b>${esc(d.p80)}</b> · P90 ${esc(d.p90)}${d.probability_on_time != null ? ` · ${Math.round(d.probability_on_time * 100)}% chance of the baseline finish` : ""}` + d.activities.slice(0, 5).map((a) => `<div class="note">${a.score} · ${esc(a.name || a.id)}: ${esc(a.reasons.slice(0, 2).join("; "))}</div>`).join("")); };
+  $("#ctlReport").onclick = async () => { const r = await run("controls_report", { format: "html", data_date: dd() }, { quiet: true }); if (r.ok) download(r.data.file, r.data.html, "text/html"); };
+  $("#ctlXlsx").onclick = async () => { const r = await run("controls_report", { format: "xlsx", data_date: dd() }, { quiet: true }); if (r.ok) downloadBlob(r.data.file, new Blob([b64(r.data.base64)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); };
+  return { info };
+}

@@ -33,6 +33,17 @@ export function validateRates(rates) {
   return rates.map((r, i) => ({ code: String(r.code || `R${i + 1}`), description: String(r.description || ""), match: r.match || {}, basis: String(r.basis), unit: String(r.unit || (r.basis === "count" ? "no." : "")), rate: +r.rate, factor: r.factor != null ? +r.factor : 1 }));
 }
 
+/** Cost of each priced element (same matching as estimate): Map(id and globalId -> amount). Used to cost-load the schedule. */
+export function elementCosts(records, cost) {
+  const rates = cost?.rates || []; const out = new Map();
+  for (const e of records.values()) {
+    if (e.isPart || /Opening|Annotation|Grid|VirtualElement/i.test(e.ifcClass)) continue;
+    const r = rates.find((x) => matches(e, x.match)); if (!r) continue; const q = qOf(e, r.basis); if (q == null) continue;
+    const amt = r2(q * (r.factor ?? 1) * r.rate); out.set(e.id, amt); if (e.globalId) out.set(e.globalId, amt);
+  }
+  return out;
+}
+
 /** First matching rate wins for each element (put specific rates before general ones). */
 export function estimate(records, cost) {
   const rates = cost?.rates || []; const lines = rates.map((r) => ({ ...r, qty: 0, elements: [], missing: [] }));
