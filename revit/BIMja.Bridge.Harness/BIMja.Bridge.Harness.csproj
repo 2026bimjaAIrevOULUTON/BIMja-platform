@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test harness: the add-in's real WebSocket server (WsServer.cs) without Revit. It answers like the bridge
+       (hello, ack, mirror, change) so tests/revit-wire.mjs can check BIMja's link end to end on any OS. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../BIMja.Bridge/WsServer.cs" Link="WsServer.cs" />
+  </ItemGroup>
+</Project>
