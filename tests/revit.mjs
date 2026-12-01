@@ -12,6 +12,7 @@ import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
 import { CATEGORIES, catalogueFrom, combinations, validate } from "../src/revit/catalogue.js";
 import { formsOf } from "../src/revit/family.js";
 import { connectRevit } from "../src/revit/link.js";
+import { loadApi, searchApi, apiStats } from "../src/revit/api.js";
 
 const mk = () => { const b = installCore(new Bus()); b.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human" }); return b; };
 const run = (b, n, a, actor = "human") => b.execute({ name: n, args: a, actor });
@@ -79,6 +80,23 @@ assert.equal(refusal(run(b, "revit_call", { name: "format_c_drive" })), "invalid
 assert.ok(run(b, "revit_call", { name: "set_project_info", args: { name: "Project Number", value: "SHD-120" } }).ok);
 assert.equal(refusal(run(b, "revit_call", { name: "set_project_info", args: {} })), "bad_arg");
 
+// revit_api: the scanned Revit API (2025–2027) as steps; members, argument counts, versions and the blocklist are checked
+await loadApi(); const st0 = apiStats(); assert.ok(st0.types > 2000 && st0.members > 25000 && st0.element_classes > 300, JSON.stringify(st0));
+const okApi = (steps, extra = {}) => { const r = run(b, "revit_api", { steps, ...extra }); assert.ok(r.ok, JSON.stringify(r.refusals)); return r.data; };
+assert.deepEqual(okApi([{ call: "Architecture.Railing.Create", args: ["$doc", { loop: [[0, 0], [6000, 0], [6000, 4000]] }, { type: { class: "Architecture.RailingType", name: "1100mm" } }, { level: "L1" }], tag: "RAIL-01" }]).routes, ["Architecture.Railing.Create"]);
+okApi([{ call: "Wall.Create", args: ["$doc", { line: [[0, 0], [5000, 0]] }, { level: "L1" }, false], as: "w" }, { on: { ref: "w" }, call: "Flip" }, { on: "$w", get: "Width" }]);
+okApi([{ call: "Toposolid.Create", args: ["$doc", { points: [[0, 0, 0], [10000, 0, 500], [0, 10000, 0]] }, { type: { class: "ToposolidType", name: "Toposolid" } }, { level: "L1" }] }]);
+okApi([{ on: "doc.Create", call: "NewOpening", args: [{ id: "W1" }, { xyz: [500, 0, 0] }, { xyz: [1500, 0, 2100] }] }]);
+okApi([{ call: "Architecture.StairsRun.CreateStraightRun", args: ["$doc", "$stairs", { line: [[0, 0], [4000, 0]] }, { enum: "StairsRunJustification.Center" }] }], { scope: { stairs: { base: "L1", top: b.model.data.levels[1]?.id || "L1" } }, tag: "ST-01" });
+okApi([{ new: "XYZ", args: [0, 0, 1], as: "up" }, { call: "ElementTransformUtils.RotateElement", args: ["$doc", { id: "W1" }, { line: [[0, 0], [0, 0, 1000]] }, { deg: 15 }] }]);
+for (const [steps, why] of [
+  [[{ on: "doc", call: "Close", args: [false] }], "documents"], [[{ call: "Wall.Create", args: [1] }], "argument count"], [[{ call: "Nope.Create" }], "unknown type"],
+  [[{ on: "W1", call: "Explode" }], "unknown member"], [[{ call: "ExtensibleStorage.Schema.EraseSchemaAndAllEntities", args: [] }], "storage blocked"],
+  [[{ call: "Wall.Create", args: [{ banana: 1 }, 2, 3] }], "unknown argument form"], [[{ on: { ref: "nope" }, call: "Flip" }], "unknown ref"]])
+  assert.equal(run(b, "revit_api", { steps }).ok, false, why);
+const found = searchApi({ query: "Rebar CreateFromCurves" }); assert.ok(found.length >= 2 && found.every((f) => f.route.includes("Rebar")));
+const creates = run(b, "revit_api_search", { query: "create", creates: true, limit: 500 }).data; assert.ok(creates.count >= 100, `element-creating routes: ${creates.count}`);
+
 // agents propose; nothing reaches the outbox until a person applies
 const before = b.extra.revit.outbox.length;
 const prop = run(b, "revit_create", { category: "OST_DuctCurves", level: "L1", system_type: "Supply Air", start: [0, 0, 2800], end: [1000, 0, 2800] }, "agent:hvac_consultant");
@@ -110,10 +128,12 @@ async function wire(label, start) {
   const p = [...bus.proposals.values()].find((x) => x.cmd.name === "revit_change"); assert.ok(p, `${label}: change proposal`);
   const wallId = p.cmd.args.changes[0].bimja_id; assert.ok(bus.applyProposal(p.id).ok, `${label}: apply change`);
   assert.deepEqual(bus.model.data.elements[wallId].b, [7777, 0], `${label}: wall end moved after approval`);
-  // a new applied command flows straight through
+  // a new applied command flows straight through, and revit_api results come back
   run(bus, "revit_param", { scope: "global", name: "Floor to floor", spec: "length", value: 3500 });
+  assert.ok(run(bus, "revit_api", { steps: [{ on: "doc.ProjectInformation", get: "Name" }] }).ok);
   const t2 = Date.now() + 5000; while (Date.now() < t2 && bus.extra.revit.outbox.length) await new Promise((r) => setTimeout(r, 30));
   assert.equal(bus.extra.revit.outbox.length, 0, `${label}: later operations flow`);
+  const res = run(bus, "revit_bridge", { results: true }).data.results; assert.deepEqual(res[res.length - 1].value, ["Name"], `${label}: revit_api result returned`);
   link.close(); await stop();
   return total;
 }
@@ -128,7 +148,7 @@ const jsBridge = () => new Promise((resolve) => {
       const m = JSON.parse(String(d));
       if (m.type === "mirror") send({ type: "mirror", document: "Fake.rvt", elements: [] });
       if (m.type !== "ops") return;
-      const results = m.ops.map((o) => (o.category === "OST_Roofs" ? { seq: o.seq, ok: false, bimja_id: o.bimja_id, error: "fake: roofs fail" } : { seq: o.seq, ok: true, bimja_id: o.bimja_id, unique_id: `u-${u++}` }));
+      const results = m.ops.map((o) => (o.category === "OST_Roofs" ? { seq: o.seq, ok: false, bimja_id: o.bimja_id, error: "fake: roofs fail" } : { seq: o.seq, ok: true, bimja_id: o.bimja_id, unique_id: `u-${u++}`, ...(o.op === "api" ? { value: o.steps.map((x) => x.call || x.get || x.new) } : {}) }));
       send({ type: "ack", batch: m.batch, results }); send({ type: "mirror", document: "Fake.rvt", elements: results.filter((r) => r.ok && r.bimja_id).map((r) => ({ unique_id: r.unique_id, bimja_id: r.bimja_id })) });
       const wall = m.ops.find((o) => o.category === "OST_Walls"); if (wall && !changed) { changed = true; send({ type: "change", changes: [{ bimja_id: wall.bimja_id, kind: "modified", start: [0, 0, 0], end: [7777, 0, 0] }] }); }
     });
@@ -155,5 +175,5 @@ if (existsSync(dll)) {
   await stop();
   cs = `${n} operations through the C# server, token and origin checks`;
 }
-console.log(`ok revit: ${nCombos} valid combinations, house → ${ops.length} operations, family plans (flex, revolution, freeform), refusals, proposals, replay; wire: ${nJs} operations through a Node bridge; ${cs}`);
+console.log(`ok revit: ${nCombos} valid combinations, Revit API ${st0.members} members in ${st0.types} types (${creates.count}+ element-creating routes), house → ${ops.length} operations, family plans (flex, revolution, freeform), refusals, proposals, replay; wire: ${nJs} operations through a Node bridge; ${cs}`);
 process.exit(0);

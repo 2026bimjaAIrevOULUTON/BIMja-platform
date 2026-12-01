@@ -3,7 +3,7 @@ name: Revit add-in
 # (compile-time only; nothing from Autodesk is shipped) and uploads a ready-to-install zip per version.
 on:
   push: { branches: [main], paths: ["revit/**", ".github/workflows/revit-addin.yml"] }
-  pull_request: { paths: ["revit/**", "src/revit/**", ".github/workflows/revit-addin.yml"] }
+  pull_request: { paths: ["revit/**", "src/revit/**", "tests/revit.mjs", ".github/workflows/revit-addin.yml"] }
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
