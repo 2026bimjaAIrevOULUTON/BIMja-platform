@@ -209,6 +209,10 @@
       <h4 class="sec">Link elements</h4>
       <div class="row"><select id="actPick" style="flex:1"></select><button class="btn" id="linkSel" title="Link the element selected in the view">Link selected</button></div>
       <div class="row"><input id="linkRuleText" placeholder="Rule: wall@Level 1 · door · IfcWall@Level 2"><button class="btn" id="linkRule">Link by rule</button></div>
+      <h4 class="sec">Quantity surveying</h4>
+      <div class="row"><button class="btn" id="qsBoq" title="Bill of quantities in the NRM2 work-section breakdown, measured from the model">BOQ (NRM2)</button><button class="btn" id="qsBoqXlsx">BOQ (.xlsx)</button></div>
+      <div class="row"><input id="qsRet" type="number" min="0" max="20" step="0.5" value="5" title="Retention %" style="width:60px"><button class="btn" id="qsVal" title="Interim valuation at the data date, measured from schedule progress">Interim valuation</button><button class="btn" id="qsValXlsx">Last valuation (.xlsx)</button></div>
+      <div class="note" id="qsInfo"></div>
       <h4 class="sec">Project controls</h4>
       <div class="row"><button class="btn" id="ctlBaseline" title="Freeze the current dates and budgets as the baseline">Set baseline</button><button class="btn" id="ctlBudget" title="Budget each activity from the 5D estimate of its linked elements">Cost-load from estimate</button></div>
       <div class="row"><input id="ctlDate" type="date" title="Data date (status date)" style="width:140px"><input id="ctlPct" type="number" min="0" max="100" placeholder="%" title="Percent complete of the picked activity" style="width:60px"><input id="ctlCost" type="number" min="0" placeholder="Actual cost" title="Actual cost to date of the picked activity" style="width:100px"><button class="btn" id="ctlProgress" title="Record progress for the activity picked above at the data date">Update progress</button></div>

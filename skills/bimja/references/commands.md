@@ -1,11 +1,11 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-168 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+171 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
-Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [controls](#controls) · [revit](#revit) · [im](#im) · [scan](#scan)
+Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [qs](#qs) · [controls](#controls) · [revit](#revit) · [im](#im) · [scan](#scan)
 
 ## session
 
@@ -179,6 +179,14 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | `auto_sequence` | Build a construction sequence from the authored model: per level slab → walls → openings → fit-out, then roof; free-form solids by site works and rise (structure, then envelope); a finish date scales the programme to fit | `start`: date?; `finish`: date?; `keep`: boolean?<br>e.g. `{"start":"2026-01-05"}` | write |
 | `timeline` | Show the model at a date: built, active (orange), hidden, existing, removed; returns counts and a state hash | `date`: date?<br>e.g. `{"date":"2026-02-15"}` | view |
 | `animate` | Step through the schedule (from, to, step_days) and return each frame's state hash; play:true animates the view | `from`: date?; `to`: date?; `step_days`: number?; `play`: boolean?<br>e.g. `{"step_days":7}` | view |
+
+## qs
+
+| Command | What it does | Args | Kind |
+|---|---|---|---|
+| `boq` | Bill of quantities in the RICS NRM2 work-section breakdown, measured from the model (m³ concrete, m² masonry and finishes, nr doors and windows, m pipes, t steel) and priced at the 5D rates; JSON or XLSX with a summary and one sheet per work section | `format`: json\|xlsx?<br>e.g. `{"format":"xlsx"}` | read |
+| `valuation` | Interim valuation: work done per BOQ item from schedule progress (or item overrides), agreed variations from RFIs that changed the Scope, materials on site, retention with an optional limit, less previous certificates; stored as the next certificate | `date`: date?; `retention_percent`: number?; `retention_limit_percent`: number?; `materials_on_site`: number?; `overrides`: {itemRef: percent}?; `include_variations`: boolean?<br>e.g. `{"date":"2026-03-31","retention_percent":5}` | write |
+| `valuations` | Valuations issued so far with the certified total, or one valuation in full (XLSX with measured work) | `number`: number?; `format`: json\|xlsx?<br>e.g. `{}` | read |
 
 ## controls
 
