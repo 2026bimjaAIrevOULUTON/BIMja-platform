@@ -7,7 +7,7 @@ This guide covers three jobs:
 
 It is written so that an agent (for example Codex) can follow it step by step.
 
-BIMja is proprietary software (see [LICENSE](../LICENSE)). This repository is private. Do not publish or fork it outside the organisations BIMja has approved.
+BIMja is free to use, but its code is proprietary (see [LICENSE](../LICENSE)). The repository is public so you can run BIMja and see how it works. Copying, modifying or redistributing the code needs written permission from BIMja.
 
 ---
 
@@ -123,7 +123,7 @@ Restart Claude Desktop.
 Any agent that can run commands can use the runner: `node skills/bimja/scripts/bimja.mjs plan.json --out out/`. See `skills/bimja/SKILL.md`.
 
 ### Check the connection
-Ask the agent to call `commands`, then `describe`. It should list about 66 commands and the current model summary. In attached mode, the BIMja tab shows the agent as connected.
+Ask the agent to call `commands`, then `describe`. It should list about 105 commands and the current model summary. In attached mode, the BIMja tab shows the agent as connected.
 
 ---
 
