@@ -73,10 +73,11 @@ export function buildMatrix(s) {
 export function addTidpRow(s, row) {
   const std = s.standard; const name = row.name;
   const chk = checkName(std, name);
-  const r = { id: row.id || nid(s, "TIDP"), task_team: row.task_team, name, title: row.title || "", form: chk.fields.form || row.form || "", discipline: chk.fields.discipline || row.discipline || "",
+  const prev = s.tidp.find((x) => (row.id && x.id === row.id) || (!row.id && x.name === name));
+  const r = { id: row.id || prev?.id || nid(s, "TIDP"), task_team: row.task_team, name, title: row.title || "", form: chk.fields.form || row.form || "", discipline: chk.fields.discipline || row.discipline || "",
     milestone: row.milestone || null, due: row.due || null, loin: row.loin || null, requirement: row.requirement || null, status_target: row.status_target || "S2", hours: row.hours ?? null,
     predecessors: row.predecessors || [], name_ok: chk.ok };
-  const i = s.tidp.findIndex((x) => x.id === r.id || x.name === r.name); if (i >= 0) s.tidp[i] = { ...s.tidp[i], ...r }; else s.tidp.push(r);
+  const i = s.tidp.findIndex((x) => x.id === r.id); if (i >= 0) s.tidp[i] = { ...s.tidp[i], ...r }; else s.tidp.push(r);
   return r;
 }
 /** MIDP = the TIDPs combined, checked against milestones and each other. */
