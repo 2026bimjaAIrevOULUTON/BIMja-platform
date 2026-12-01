@@ -169,6 +169,16 @@
       <div class="row"><button class="btn primary" id="revitSync" title="Send the model to Revit: levels, grids, families, walls, floors, roofs, doors, windows, rooms, instances, sheets">Send model to Revit</button><button class="btn" id="revitStatus" title="Bridge status and the Revit model as last reported">Status</button></div>
       <div class="row"><select id="revitFamily"><option value="">Build a Revit family…</option></select><button class="btn" id="revitFamilyBuild">Build family</button></div>
       <div class="note" id="revitInfo">Not connected.</div>
+      <h4 class="sec">Information management (ISO 19650)</h4>
+      <div class="note">Requirements, BEP, responsibility matrix, TIDP/MIDP, naming and CDE status, level of information need with IDS checks, security triage and H&amp;S register. Every step is also a command (im_*) for agents.</div>
+      <div class="row"><button class="btn primary" id="imSetup" title="Start: information standard, starter OIR/PIR/AIR/EIR, task teams">Start ISO 19650</button><button class="btn" id="imAudit" title="Audit the project's information management and model data">Audit project</button></div>
+      <div class="row"><button class="btn" id="imBep">BEP</button><button class="btn" id="imExport" title="Requirements, matrix, MIDP, containers, LOIN, risks, picklists">Workbook</button><button class="btn" id="imIds" title="Level of information need as a buildingSMART IDS file">IDS</button><button class="btn" id="imParams" title="Revit shared parameter file">Shared parameters</button></div>
+      <div class="note" id="imInfo"></div>
+      <h4 class="sec">Scan to BIM (point clouds)</h4>
+      <div class="note">E57, LAS, LAZ, PLY, PTS, PTX, XYZ/TXT/CSV. Autodesk RCP/RCS: link them in Revit through the bridge, then sample them here.</div>
+      <div class="row"><label class="btn" title="Read a point cloud">Open point cloud…<input type="file" id="scanFile" accept=".e57,.las,.laz,.ply,.pts,.ptx,.xyz,.txt,.csv,.asc" hidden></label><button class="btn" id="scanDetect" title="Find floors, walls, columns and pipes">Detect</button><button class="btn primary" id="scanToBim" title="Model what was detected (a proposal you apply)">Model it</button></div>
+      <div class="row"><input id="scanRcp" placeholder="RCP/RCS path on the Revit PC" autocomplete="off" spellcheck="false"><button class="btn" id="scanRevit" title="Link in Revit and sample the points back">Via Revit</button></div>
+      <div class="note" id="scanInfo">No point cloud loaded.</div>
       <h4 class="sec">Authored model clash (by discipline)</h4>
       <div class="row"><select id="cmA"><option value="all">All</option><option value="A">A Architecture</option><option value="S" selected>S Structure</option><option value="M">M Mechanical</option><option value="E">E Electrical</option><option value="P">P Public health</option><option value="L">L Landscape</option></select><span class="note">vs</span><select id="cmB"><option value="all">All</option><option value="A" selected>A Architecture</option><option value="S">S Structure</option><option value="M">M Mechanical</option><option value="E">E Electrical</option><option value="P">P Public health</option><option value="L">L Landscape</option></select><button class="btn primary" id="clashModel">Clash</button></div>
       <div class="note" id="cmSummary"></div>
