@@ -69,17 +69,23 @@ export function installControls(bus) {
     if (!(+a.amount >= 0)) fail("amount must be ≥ 0"); const x = act(a.activity); x.budget = +a.amount; return { activity: x.id, budget: x.budget, currency: t.currency || null };
   });
 
+  // open RFIs, NCRs and submittals that touch an activity (directly or through its elements) feed its delay-risk score
+  const blockers = () => { const recs = Object.values(bus.extra.field?.records || {}).filter((r) => ["rfi", "ncr", "submittal"].includes(r.type) && !["draft", "closed", "void", "cancelled"].includes(r.status)); if (!recs.length) return {};
+    const t = K().data_date ? Date.parse(K().data_date) : Date.now(); const out = {};
+    for (const x of Object.values(T().activities)) { const els = new Set(x.elements || []); const hit = recs.filter((r) => r.activity === x.id || r.elements.some((e) => els.has(e)));
+      if (hit.length) out[x.id] = hit.map((r) => ({ id: r.id, overdue: ["open", "submitted", "under_review", "action_proposed"].includes(r.status) && Date.parse(r.due) < t })); }
+    return out; };
   const reads = { kind: "read" };
   bus.register("cpm", (a) => cpmPublic(T(), { data_date: dd(a) }), reads);
   bus.register("schedule_check", (a) => dcma14(T(), { data_date: dd(a), baseline: base(), high_days: a.high_days ?? 44 }), reads);
   bus.register("evm", (a) => { const d = dd(a); if (!d) fail("set a data date first: progress {data_date} or evm {data_date}"); return { ...evm(T(), { data_date: d, baseline: base(), history: K().history, by: a.by || "wbs" }), baseline: K().active }; }, reads);
-  bus.register("delay_risk", (a) => delayRisk(T(), { data_date: dd(a), baseline: base(), iterations: a.iterations ?? 500, seed: a.seed ?? 7, min: a.min ?? 0.9, max: a.max ?? 1.3 }), reads);
+  bus.register("delay_risk", (a) => delayRisk(T(), { data_date: dd(a), baseline: base(), iterations: a.iterations ?? 500, seed: a.seed ?? 7, min: a.min ?? 0.9, max: a.max ?? 1.3, blockers: blockers() }), reads);
 
   bus.register("controls_report", (a) => {
     const t = T(); const d = dd(a); const B = base();
     const C = cpmPublic(t, { data_date: d }); const Q = dcma14(t, { data_date: d, baseline: B });
     let E = null; try { if (d) E = evm(t, { data_date: d, baseline: B, history: K().history }); } catch (e) { E = { error: e.message }; }
-    const Rk = delayRisk(t, { data_date: d, baseline: B, iterations: a.iterations ?? 300, seed: a.seed ?? 7 });
+    const Rk = delayRisk(t, { data_date: d, baseline: B, iterations: a.iterations ?? 300, seed: a.seed ?? 7, blockers: blockers() });
     const data = { project: bus.model?.data?.name || t.name || "Project", schedule: t.name || "", data_date: d, baseline: K().active, cpm: C, dcma: Q, evm: E, risk: Rk, currency: t.currency || null };
     const f = a.format || "json";
     if (f === "json") return data;

@@ -217,7 +217,7 @@ const tri = (u, lo, mode, hi) => { const c = (mode - lo) / (hi - lo || 1); retur
  * 2) An explainable score 0-100 per incomplete activity from float, criticality, slip against the baseline, behind-plan
  *    progress, length and missing logic, with the reasons listed. Rules, not a trained model: it says why.
  */
-export function delayRisk(schedule, { data_date = null, baseline = null, iterations = 500, seed = 7, min = 0.9, max = 1.3 } = {}) {
+export function delayRisk(schedule, { data_date = null, baseline = null, iterations = 500, seed = 7, min = 0.9, max = 1.3, blockers = {} } = {}) {
   const C = cpm(schedule, { data_date }); const acts = Object.values(schedule.activities); const DD = data_date ? toMs(data_date) : NaN;
   const N = Math.max(50, Math.min(5000, +iterations || 500)); const R = rng(seed);
   const open = acts.filter((a) => !isDone(a)); const finishes = []; const critCount = new Map(open.map((a) => [a.id, 0]));
@@ -239,6 +239,7 @@ export function delayRisk(schedule, { data_date = null, baseline = null, iterati
     if (Number.isFinite(DD) && !isStarted(a) && toMs(bOf(a, baseline).start) < DD) { s += 10; why.push("should have started by the data date"); }
     if (d1(durOf(a)) > 44) { s += 5; why.push(`long activity (${d1(durOf(a))} d)`); }
     if (!C._preds.get(a.id).length || !C._succs.get(a.id).length) { s += 5; why.push("open-ended logic"); }
+    const bl = blockers[a.id] || []; if (bl.length) { const od = bl.filter((x) => x.overdue); s += Math.min(20, 6 * bl.length + 6 * od.length); why.push(`${bl.length} open site item${bl.length > 1 ? "s" : ""} on its work (${bl.slice(0, 3).map((x) => x.id + (x.overdue ? " overdue" : "")).join(", ")})`); }
     return { id: a.id, code: a.code || a.id, name: a.name || "", score: Math.min(100, Math.round(s)), level: s >= 50 ? "high" : s >= 25 ? "medium" : "low", criticality_index: ci, total_float_days: tf, forecast_finish: r.early_finish, reasons: why };
   }).sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
   return {
