@@ -53,6 +53,10 @@ export function connectRevit(bus, url, { WS = globalThis.WebSocket, onStatus = (
         if (r.ok && op?.bimja_id && r.unique_id) s.ids[op.bimja_id] = String(r.unique_id).slice(0, 80);
         if (r.ok && op?.op === "modify" && op.operation === "delete") for (const t of op.targets || []) delete s.ids[t];
         if (!r.ok) link.errors.push({ seq: r.seq, bimja_id: op?.bimja_id || null, op: op?.op || null, error: String(r.error || "failed").slice(0, 400) });
+        if (r.ok && op?.op === "pointcloud" && r.value?.kind === "points" && typeof r.value.points === "string") { // sampled RCP/RCS points: stage them, propose the import
+          const key = `revit:${r.seq}`; (bus.scanStage ||= new Map()).set(key, { data: r.value.points, colors: typeof r.value.colors === "string" ? r.value.colors : null });
+          bus.execute({ name: "scan_import", args: { stage: key, format: "points", units: "mm", name: String(op.name || r.value.name || "Revit point cloud").slice(0, 200) }, actor: "agent:revit", session: `revit-pc-${r.seq}` });
+          continue; }
         if (r.ok && r.value !== undefined) { (link.results ||= []).push({ seq: r.seq, bimja_id: op?.bimja_id || null, value: r.value }); if (link.results.length > 200) link.results.splice(0, link.results.length - 200); }
         if (r.warnings?.length) link.errors.push({ seq: r.seq, bimja_id: op?.bimja_id || null, warning: r.warnings.slice(0, 5).map((w) => String(w).slice(0, 200)) });
       }
