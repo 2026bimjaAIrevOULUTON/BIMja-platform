@@ -16,6 +16,7 @@ import { installSite, siteForIfc } from "../site/commands.js";
 import { installRevit } from "../revit/commands.js";
 import { installIM } from "../im/commands.js";
 import { installScan } from "../scan/commands.js";
+import { installControls } from "../controls/commands.js";
 
 const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "mass", "revolve", "sweep", "boolean", "opening", "array", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
 
@@ -74,6 +75,7 @@ export function installCore(bus) {
   installRevit(bus);
   installIM(bus);
   installScan(bus);
+  installControls(bus);
   return bus;
 }
 
