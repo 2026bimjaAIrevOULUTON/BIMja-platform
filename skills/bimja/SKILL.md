@@ -42,6 +42,7 @@ Commands marked *needs viewer* (render, camera, isolate, clash, BCF, sensors, ba
 - **Coordination**: `federation` (discipline models), `export_ifc {discipline}`, `clash_model {a, b}` headless; attached: `federate`, `clash`, `issue`, `viewpoint`, BCF import/export.
 - **Time (4D)**: `activity`, `link`, `auto_sequence`, `schedule_import` (P6/MSPDI), `timeline`, `animate`.
 - **Project controls**: `schedule_baseline`, `progress` (data date, % complete, actuals), `budget {from_estimate}` (cost-load from 5D), `cpm` (float, driving path), `schedule_check` (DCMA 14-point), `evm` (SPI/CPI, earned schedule, S-curve), `delay_risk` (Monte Carlo P50/P80, explainable scores), `controls_report {format: html|xlsx}`. Calendar days; results are for the planner to review.
+- **Site workflows**: `field_setup {contract: fidic2017|nec4}`, `field_record` (rfi, submittal, inspection, ncr, permit), `field_transition` (approvals by someone other than the raiser), `field_draft {from: clash|deviation|inspection|elements}`, `field_register` (KPIs, overdue, xlsx), `field_get`, `contract_refs`, `permit_check`. Pass `by` with the person's name or role.
 - **Cost (5D) and handover**: `cost {rates|sample}`, `estimate`, `asset`, `cobie`, `check_handover`, `quantity`.
 - **Place**: `geolocate`, `location`, `site_pin`, `survey_import`, `site_grade`, `site_report`, `city_plan` (OSM → layered commands), `sun`, `solar_study`, `live_data`; attached: `map_context`, `basemap`, `overlay`, `crs`, `anchor`.
 - **Digital twin** (attached): `sensor`, `bind`, `feed`, `history`.
