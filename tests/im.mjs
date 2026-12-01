@@ -76,7 +76,7 @@ const open = (ids.text.match(/<ids:[a-zA-Z]+[ >]/g) || []).length, close = (ids.
 // --- security, H&S, risks, BEP, shared parameters
 const sec = ok(run(b, "im_security", { answers: { public_function: true, commercial: true } })); assert.equal(sec.level, "ST3");
 assert.equal(ok(run(b, "im_security", { answers: { commercial: true } })).level, "ST2");
-ok(run(b, "im_hs", { hazard: "Work at height at the lantern gallery", treatment: "Guard rail" }));
+ok(run(b, "im_hs", { hazard: "Work at height at the roof edge", treatment: "Guard rail" }));
 ok(run(b, "im_risk", { text: "No measured survey; geometry approximate", mitigation: "Provenance on every element" }));
 const bep = ok(run(b, "im_bep", { stage: "pre" })); for (const h of ["## 1.", "## 5. Information standard", "## 7. Level of information need", "## 9. Security", "## 10. Health"]) assert.ok(bep.text.includes(h), h);
 assert.ok(bep.text.includes("GIL-BJA-ZZ-ZZ-"), "example name in BEP");
@@ -91,9 +91,9 @@ const sts = ok(run(b, "im_status")); assert.equal(sts.security, "ST2"); assert.e
 const ex = ok(run(b, "im_export")); assert.ok(ex.sheets.includes("MIDP") && ex.sheets.includes("Picklist form") && ex.sheets.includes("Status codes"));
 
 // --- agents propose, people apply; replay rebuilds the same state
-const r = run(b, "im_requirement", { kind: "AIR", text: "Lantern equipment register" }, "agent:asset_manager");
-assert.ok(r.ok && r.proposal, "agent write is a proposal"); assert.ok(!b.extra.im.requirements.some((x) => x.text === "Lantern equipment register"));
-b.applyProposal(r.proposal.id ?? r.proposal); assert.ok(b.extra.im.requirements.some((x) => x.text === "Lantern equipment register"));
+const r = run(b, "im_requirement", { kind: "AIR", text: "Plant equipment register" }, "agent:asset_manager");
+assert.ok(r.ok && r.proposal, "agent write is a proposal"); assert.ok(!b.extra.im.requirements.some((x) => x.text === "Plant equipment register"));
+b.applyProposal(r.proposal.id ?? r.proposal); assert.ok(b.extra.im.requirements.some((x) => x.text === "Plant equipment register"));
 const saved = ok(run(b, "save")); const b2 = installCore(new Bus()); ok(run(b2, "load_project", { project: saved }));
 assert.equal(ok(run(b2, "im_status")).tidp, 3, "state persists with the project");
 console.log(`ok im: naming check/fix, ${midp.issues.length} MIDP issues found, CDE C01->C02, IDS ${ids.specifications} spec, audit ${audit0.score}->${audit1.score}`);
