@@ -154,7 +154,8 @@ function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = nul
       { const proj = v.kind === "plan" || v.kind === "site" ? "plan" : v.kind === "elevation" ? v.dir : v.kind === "section" ? (v.axis === "y" ? "west" : "south") : v.kind === "site_section" ? "south" : null;
         const plane = v.kind === "plan" ? v.cut_z ?? 0 : v.kind === "site" ? 0 : v.kind === "elevation" ? v.plane : v.at;
         viewports.push(viewport({ id: `V${i + 1}`, title: v.title, kind: v.kind, proj: v.nts ? null : proj, plane, level: v.level || null,
-          depth: v.kind === "plan" && v.cut_z != null ? { bottom: v.z0, top: v.cut_z } : null, place: { ox, oy, x0: v.box.x0, y0: v.box.y0, scale }, paperBox: [ox, oy, ox + bw, oy + bh] })); }
+          depth: v.kind === "plan" && v.cut_z != null ? { bottom: v.z0, top: v.cut_z } : null,
+          cut: (v.kind === "section" || v.kind === "site_section") && Number.isFinite(v.at) ? { axis: v.axis === "y" ? "x" : "y", min: v.at } : null, place: { ox, oy, x0: v.box.x0, y0: v.box.y0, scale }, paperBox: [ox, oy, ox + bw, oy + bh] })); }
       const lay = (k) => L[k] || (/^[A-Z]-[A-Z0-9-]+$/.test(k) ? k : k ? `BJ-${String(k).toUpperCase()}` : L.text);
       for (const pl of v.prims.polys) { items.push({ t: "poly", pts: pl.pts.map(P), w: pl.w ?? 0.25, layer: lay(pl.layer), fill: pl.fill ? (pl.col && pl.layer !== "cut" ? pl.col : pl.layer === "cut" ? "#3a3a3a" : pl.layer === "cutmass" ? "#c9c9c9" : "#dddddd") : null, col: pl.col || null });
         if (pl.dash) for (let k = 0; k < pl.pts.length; k++) items.push({ t: "line", p: [P(pl.pts[k]), P(pl.pts[(k + 1) % pl.pts.length])], w: pl.w ?? 0.25, layer: lay(pl.layer), dash: true, col: pl.col || null }); }
