@@ -215,7 +215,8 @@ export function draftPlan(model, sh, area, { scale = 100, layers } = {}) {
   scaleBar(items, [area.x0 + 160, ty - 6], s, L("scalebar"));
   const band = { x0: area.x0, x1: area.x1, y0: area.y0, y1: ty - 14 };
   const has = { hac: masses.some((e) => /CONTAINMENT/.test(e.layer || "") && cin(e)), racks: fps.some((f) => isRack(f.e)), equip: fps.length > 0 };
-  return { items, scale: s, qa, band, disc, zone, ext, planBox, legendFor: disc, has };
+  const lv = model.level(level); const place = { ox, oy, x0: ext.x0, y0: ext.y0, scale: s }; // for the sheet-to-model transform
+  return { items, scale: s, qa, band, disc, zone, ext, planBox, legendFor: disc, has, place, level, cut_z: (lv?.elevation || 0) + cut, z0: lv?.elevation || 0 };
 }
 
 // ---------- small geometry helpers ----------

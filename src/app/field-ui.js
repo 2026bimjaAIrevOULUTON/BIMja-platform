@@ -59,5 +59,12 @@ export function installFieldUI({ bus, run, toast, downloadBlob }) {
       const t = await run("field_transition", a); if (t.ok) { if (t.data.next) toast(t.data.next); show(id); }
     }; });
   }
+  // code check
+  const ci = (h) => { $("#codeInfo").innerHTML = h; };
+  $("#codeRun").onclick = async () => { const r = await run("code_check", { code: $("#codeSel").value }, { quiet: true }); if (!r.ok) return; const d = r.data;
+    ci(`${esc(d.edition)}: <b>${d.pass} pass</b> · <b>${d.fail} fail</b> · ${d.cannot_check} cannot check` + d.results.filter((x) => x.status !== "pass").slice(0, 12).map((x) => `<div class="note">${x.status === "fail" ? "✕" : "?"} ${esc(x.clause)} ${esc(x.name || x.element)}: needs ${esc(x.required)}, has ${esc(x.found)}</div>`).join(""));
+    const ids = d.results.filter((x) => x.status === "fail" && x.element).map((x) => x.element); if (ids.length) await run("isolate", { ids }, { quiet: true }); };
+  $("#codeRaise").onclick = async () => { const r = await run("code_raise", { code: $("#codeSel").value, by: by() }); if (r.ok) { ci(`${r.data.raised} RFI${r.data.raised === 1 ? "" : "s"} raised for ${r.data.failed} failure${r.data.failed === 1 ? "" : "s"}${r.data.note ? ` (${esc(r.data.note)})` : ""}`); } };
+  $("#codeXlsx").onclick = async () => { const r = await run("code_check", { code: $("#codeSel").value, format: "xlsx" }, { quiet: true }); if (r.ok) downloadBlob(r.data.file, new Blob([b64(r.data.base64)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); };
   return { list, show };
 }

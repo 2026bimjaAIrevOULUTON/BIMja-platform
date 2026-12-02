@@ -163,7 +163,7 @@ export function planView(model, levelId, { cut = 1200, cut_z = null, rooms = tru
   }
   const box = bboxOf(P);
   if (dims && pieces.length) addPlanDims(P, pieces, box);
-  return { prims: P, box: bboxOf(P), title: title || (cut_z != null ? `Plan at +${(zc / 1000).toFixed(2)} m` : `${lv.name} plan`), kind: "plan", level: levelId };
+  return { prims: P, box: bboxOf(P), title: title || (cut_z != null ? `Plan at +${(zc / 1000).toFixed(2)} m` : `${lv.name} plan`), kind: "plan", level: levelId, cut_z: zc, z0 };
 }
 
 function addPlanDims(P, pieces, box) {
@@ -184,7 +184,10 @@ export function elevationView(model, dir = "south") {
   const els = modelTriangles(model); const r = projectHidden(els, { proj: PROJ[dir] });
   const b = r.box; r.prims.lines.push({ p: [[b.x0 - 3000, 0], [b.x1 + 3000, 0]], layer: "ground", w: 0.7 });
   levelMarks(model, r.prims, b.x0, b.x1);
-  return { prims: r.prims, box: bboxOf(r.prims), title: `${DIRS[dir]} elevation`, kind: "elevation", dir };
+  let lo = Infinity, hi = -Infinity; const ax = dir === "south" || dir === "north" ? 1 : 0;
+  for (const e of els) for (let i = ax; i < e.tris.length; i += 3) { lo = Math.min(lo, e.tris[i]); hi = Math.max(hi, e.tris[i]); }
+  const plane = dir === "south" ? lo : dir === "north" ? hi : dir === "east" ? hi : lo; // the facade nearest the viewer
+  return { prims: r.prims, box: bboxOf(r.prims), title: `${DIRS[dir]} elevation`, kind: "elevation", dir, plane };
 }
 /** Isometric view with hidden lines removed (true isometric: equal 0.816 foreshortening on all three axes; drawn true length as is conventional). */
 export function isoView(model, from = "sw") {
@@ -236,5 +239,5 @@ export function siteSectionView(model, site) {
   const prof = (grid, layer, dash, w) => { let prev = null; for (let i = 0; i < grid.nx; i++) { const z = grid.z[j * grid.nx + i]; const p = Number.isFinite(z) ? [(g.x0 + i * g.cell) * 1000, (z - ffl) * 1000] : null; if (p && prev) P.lines.push({ p: [prev, p], layer, w, dash }); prev = p; } };
   if (j >= 0 && j < g.ny) { prof(g, "ground", true, 0.35); if (v.proposed) prof(v.proposed, "grading", false, 0.5); }
   P.lines = P.lines.filter((l) => l.layer !== "ground" || l.dash); // the section's own flat ground line gives way to the survey
-  return { prims: P, box: bboxOf(P), title: "Site section S-S", kind: "site_section" };
+  return { prims: P, box: bboxOf(P), title: "Site section S-S", kind: "site_section", axis: sec.axis, at: sec.at };
 }

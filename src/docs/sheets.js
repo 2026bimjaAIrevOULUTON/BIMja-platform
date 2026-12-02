@@ -93,6 +93,8 @@ export function sheetViews(model, sh) {
 }
 
 // ---------- composition ----------
+import { viewport } from "./sheetxf.js";
+
 export function composeSheet(model, docs, sh, opts = {}) {
   const std = STANDARDS[docs.standard] || STANDARDS["iso19650-uk"];
   if (!sh.paper && !docs.paper && std.paper === "A1" && ["piping_iso", "spool", "sld"].includes(sh.kind)) return composeOn(model, docs, sh, opts, "A2"); // diagrams: not to scale
@@ -118,12 +120,14 @@ function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = nul
   // ---- drawing area
   const area = { x0: fx0 + 12, y0: fy0 + 12, x1: sx0 - 12, y1: fy1 - 12 };
   let scale = null, nts = false;
-  let qa = null;
+  let qa = null; const viewports = [];
   if (["block_sld", "hall_section", "site_plan"].includes(sh.kind)) { // drafted diagrams, sections and the site plan
     const d = sh.kind === "block_sld" ? draftBlockSLD(model, sh, area, docs) : sh.kind === "hall_section" ? (sh.cut ? draftSection(model, sh, area, docs) : { items: [], scale: 100, qa: null }) : draftSite(model, sh, area, docs);
     items.push(...d.items); if (d.nts) nts = true; else scale = d.scale; qa = d.qa ? { ...d.qa } : null;
   } else if (DRAFT_KINDS[sh.kind]) { // drafted plans: fixed scale, composed on paper with grids, dims, tags, legend, notes, key plan
     const d = draftPlan(model, sh, area, { scale: sh.scale || 100 }); items.push(...d.items); draftBand(model, d, items, docs); scale = d.scale; qa = d.qa;
+    if (d.place && Number.isFinite(d.ext?.x0)) viewports.push(viewport({ id: "V1", title: sh.title, kind: "plan", proj: "plan", plane: d.cut_z, depth: { bottom: d.z0, top: d.cut_z }, level: d.level, place: d.place,
+      paperBox: d.planBox ? [d.planBox.x0, d.planBox.y0, d.planBox.x1, d.planBox.y1] : [d.place.ox, d.place.oy, d.place.ox + (d.ext.x1 - d.ext.x0) / d.scale, d.place.oy + (d.ext.y1 - d.ext.y0) / d.scale] }));
   } else if (["plan", "elevations", "sections", "isometric", "site", "site_section", ...GRAPHIC].includes(sh.kind)) {
     const views = cachedViews || sheetViews(model, sh); const n = views.length;
     const pad = (v) => ({ x0: v.box.x0, y0: v.box.y0, x1: v.box.x1, y1: v.box.y1 });
@@ -147,6 +151,11 @@ function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = nul
       const bw = (v.box.x1 - v.box.x0) / scale, bh = (v.box.y1 - v.box.y0) / scale;
       const ox = cx0 + (cw - bw) / 2, oy = cy1 - ch + 42 + (ch - 42 - bh) / 2;
       const P = (q) => [ox + (q[0] - v.box.x0) / scale, oy + (q[1] - v.box.y0) / scale];
+      { const proj = v.kind === "plan" || v.kind === "site" ? "plan" : v.kind === "elevation" ? v.dir : v.kind === "section" ? (v.axis === "y" ? "west" : "south") : v.kind === "site_section" ? "south" : null;
+        const plane = v.kind === "plan" ? v.cut_z ?? 0 : v.kind === "site" ? 0 : v.kind === "elevation" ? v.plane : v.at;
+        viewports.push(viewport({ id: `V${i + 1}`, title: v.title, kind: v.kind, proj: v.nts ? null : proj, plane, level: v.level || null,
+          depth: v.kind === "plan" && v.cut_z != null ? { bottom: v.z0, top: v.cut_z } : null,
+          cut: (v.kind === "section" || v.kind === "site_section") && Number.isFinite(v.at) ? { axis: v.axis === "y" ? "x" : "y", min: v.at } : null, place: { ox, oy, x0: v.box.x0, y0: v.box.y0, scale }, paperBox: [ox, oy, ox + bw, oy + bh] })); }
       const lay = (k) => L[k] || (/^[A-Z]-[A-Z0-9-]+$/.test(k) ? k : k ? `BJ-${String(k).toUpperCase()}` : L.text);
       for (const pl of v.prims.polys) { items.push({ t: "poly", pts: pl.pts.map(P), w: pl.w ?? 0.25, layer: lay(pl.layer), fill: pl.fill ? (pl.col && pl.layer !== "cut" ? pl.col : pl.layer === "cut" ? "#3a3a3a" : pl.layer === "cutmass" ? "#c9c9c9" : "#dddddd") : null, col: pl.col || null });
         if (pl.dash) for (let k = 0; k < pl.pts.length; k++) items.push({ t: "line", p: [P(pl.pts[k]), P(pl.pts[(k + 1) % pl.pts.length])], w: pl.w ?? 0.25, layer: lay(pl.layer), dash: true, col: pl.col || null }); }
@@ -178,7 +187,7 @@ function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = nul
   }
   if (docs.standard === "is-nbc" && sh.kind === "plan") areaStatement(items, model, [area.x0, area.y0 + 60], L.text);
   titleBlock(items, docs, { ...sh, nts }, num, scale, { x0: sx0, y0: fy0, x1: fx1, y1: fy1 }, std, date, model);
-  return { w: W, h: H, items, number: num, scale: nts ? null : scale, nts, title: sh.title, paper: sh.paper || docs.paper || std.paper, layers: Object.values(L), ...(qa ? { qa } : {}) };
+  return { w: W, h: H, items, number: num, scale: nts ? null : scale, nts, title: sh.title, paper: sh.paper || docs.paper || std.paper, layers: Object.values(L), viewports, ...(qa ? { qa } : {}) };
 }
 
 function dimChain(items, d, P, scale, layer) {
