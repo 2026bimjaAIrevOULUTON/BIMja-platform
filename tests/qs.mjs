@@ -21,6 +21,11 @@ assert.equal(measure({ ifcClass: "IfcPipeSegment", name: "Soil stack", quantitie
 assert.equal(measure({ ifcClass: "IfcDuctSegment", quantities: { Q: { Length: 3 } } }).section, 38);
 assert.equal(measure({ ifcClass: "IfcLightFixture" }).section, 39);
 
+// earthworks and stabilisation; site context is not measured
+assert.deepEqual([measure({ ifcClass: "IfcBuildingElementProxy", name: "Lift 1 rock excavation", materials: ["Rock"], quantities: { Q: { NetVolume: 100 } } }).section, measure({ ifcClass: "IfcBuildingElementProxy", name: "Lift 1 rock excavation", quantities: { Q: { NetVolume: 100 } } }).unit], [5, "m³"]);
+assert.equal(measure({ ifcClass: "IfcMember", name: "Soil nail, lift 1", quantities: { Q: {} } }).section, 6);
+assert.equal(measure({ ifcClass: "IfcCovering", name: "Shotcrete face", materials: ["Shotcrete"], quantities: { Q: { NetVolume: 2 } } }).section, 6);
+assert.equal(measure({ ifcClass: "IfcGeographicElement", name: "Hillside (context, approximate)", quantities: { Q: { NetVolume: 9 } } }), null);
 // ---------- the sample house
 const b = installCore(new Bus()); b.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human" });
 ok(run(b, "cost", { sample: true }));
