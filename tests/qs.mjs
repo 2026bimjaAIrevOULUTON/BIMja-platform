@@ -65,6 +65,9 @@ const ov = ok(run(b2, "valuation", { date: "2026-01-31", overrides: { "11.A": 30
 { const bm = installCore(new Bus()); bm.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human" }); ok(run(bm, "cost", { sample: true }));
   const t0 = ok(run(bm, "boq")).total; const m = ok(run(bm, "mass", { outline: [[0, 6000], [5000, 6000], [5000, 6230], [0, 6230]], height: 3000, ifc_class: "IfcWall", material: "Brick", name: "Boundary wall" }));
   const bb = ok(run(bm, "boq")); assert.equal(bb.total, t0, "not silently priced"); assert.equal(bb.unmeasured.length, 1); assert.match(bb.unmeasured[0].needs, /NetSideArea/); assert.ok(bb.notes.some((n) => /lack the quantity/.test(n))); }
+// review fix: dates are validated and normalised before a certificate is stored
+{ const bd = installCore(new Bus()); bd.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human" }); ok(run(bd, "cost", { sample: true }));
+  no(run(bd, "valuation", { date: "tomorrow" }), "bad_arg", /YYYY-MM-DD/); assert.equal(ok(run(bd, "valuation", { date: "2026-02-28T15:00:00Z" })).date, "2026-02-28"); ok(run(bd, "valuation", { date: "2026-03-31" })); }
 const b3 = installCore(new Bus()); b3.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human" });
 no(run(b3, "valuation", { date: "2026-01-31" }), "no_such_element", /unpriced/);
 // list, XLSX, save/load

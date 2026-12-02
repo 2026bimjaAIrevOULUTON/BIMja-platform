@@ -25,7 +25,9 @@ export function installQS(bus) {
 
   bus.register("valuation", (a) => {
     const s = Q(); const b = boq(); if (!b.total) fail("the bill is unpriced: set rates with cost {rates|sample} so the valuation has values", "no_such_element");
-    const date = a.date || bus.extra.controls?.data_date || fail("give the valuation date (or set a data date with progress)");
+    const raw = a.date || bus.extra.controls?.data_date || fail("give the valuation date (or set a data date with progress)");
+    const t = Date.parse(String(raw).length === 10 ? `${raw}T00:00:00Z` : raw); if (!Number.isFinite(t)) fail(`date must be YYYY-MM-DD (got ${raw})`);
+    const date = new Date(t).toISOString().slice(0, 10); // normalised, so certificates order correctly
     if (s.valuations.length && date <= s.valuations.at(-1).date) fail(`valuation date must be after the last one (${s.valuations.at(-1).date})`);
     const v = valuate(b, elementProgress(bus.extra.time, bus.cost.elements()), { number: s.valuations.length + 1, date, retention_percent: a.retention_percent ?? 5, retention_limit_percent: a.retention_limit_percent ?? null,
       materials_on_site: a.materials_on_site || 0, overrides: a.overrides || {}, variations: a.include_variations === false ? [] : variations(), previous: s.valuations });
