@@ -4,7 +4,7 @@
 
 BIMja is a BIM platform that runs entirely in your browser. It models, coordinates, schedules (4D), costs (5D), draws and hands over a building on open standards (IFC), and runs a georeferenced digital twin. Your model is never uploaded.
 
-People and AI agents use the same 181 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
+People and AI agents use the same 187 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
 
 ![BIMja showing an IFC house model, with the seven delivery stages across the top](docs/images/bimja-app.png)
 
@@ -31,6 +31,8 @@ People and AI agents use the same 181 commands. A person clicks in the app; an a
 | Quantity surveying | Bill of quantities in the RICS NRM2 work-section breakdown measured from the model and priced at the 5D rates (agrees with the estimate), interim valuations from schedule progress with agreed variations, materials on site, retention (with limit) and previous certificates; XLSX |
 | Sheets in 3D | Every scaled viewport BIMja draws records its exact sheet-to-model transform; sheets overlay the 3D model at their cut planes; `sheet_locate` finds every sheet that shows an element (shared issue pins); Revit sheets anchor through the bridge (`revit_sheets`); PDFs from other tools are imported and aligned automatically from their grid bubbles (or picked points, with a residual) and shown in 3D |
 | Code check | Dubai Building Code 2021 rules measured from the model (room areas and least dimensions, clear heights, corridors, entry/exit and toilet doors, stairs, guards, ramps) with clause, required and found values; failures raised as RFIs; XLSX. UAE Fire Code egress rules wait for a licensed current edition |
+| On site | Installable app that keeps working offline ("Make available offline" downloads every file; projects and photos stay on the device); photos on site records taken with the phone camera, with GPS; QR codes for rooms, elements, records and sheets that open the open records and the current sheets, and warn when a printed sheet is superseded |
+| Analytics (Power BI) | Star-schema export (13 tables: project, level, zone, element, WBS, activities, progress periods, site records and status changes, cost lines, valuations) as CSV with a README of the relationships; full or delta (inserts, updates, deletions since the last export) for scheduled refresh |
 | Scan to BIM | Point clouds in E57, LAS, LAZ, PLY, PTS, PTX, XYZ/CSV (Autodesk RCP/RCS through Revit); detects levels, slabs, walls with thickness, columns and pipes, models them with provenance and fit, and sends them to Revit |
 | Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
 
