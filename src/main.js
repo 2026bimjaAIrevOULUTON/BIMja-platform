@@ -12,6 +12,7 @@ import { installTeamUI } from "./app/team-ui.js";
 import { installRevitUI } from "./app/revit-ui.js";
 import { installIMUI } from "./app/im-ui.js";
 import { installControlsUI } from "./app/controls-ui.js";
+import { installFieldUI } from "./app/field-ui.js";
 import { installScanUI } from "./app/scan-ui.js";
 import { DEFAULT_RULES, runCheck, quantities, toCSV } from "./rules.js";
 import { Viewer } from "./viewer.js";
@@ -370,6 +371,7 @@ const teamUI = installTeamUI({ bus, run, toast, sim: simUI }); window.__bimjaTea
 installRevitUI({ bus, run, toast });
 installIMUI({ bus, run, toast, download, downloadBlob });
 installControlsUI({ bus, run, toast, download, downloadBlob });
+installFieldUI({ bus, run, toast, downloadBlob });
 installScanUI({ bus, run, toast, viewer });
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
