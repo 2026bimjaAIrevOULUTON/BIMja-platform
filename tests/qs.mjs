@@ -59,6 +59,12 @@ near(iv3.percent_complete, 1, 0.001); near(iv1.amount_due + iv2.amount_due + iv3
 // overrides: QS measures 30% of the slab on site regardless of the schedule
 const b2 = installCore(new Bus()); b2.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human" }); ok(run(b2, "cost", { sample: true }));
 const ov = ok(run(b2, "valuation", { date: "2026-01-31", overrides: { "11.A": 30 } })); near(ov.work_done, 0.3 * item(11, /Slabs/).amount, 0.01);
+// review fixes: overrides are always percentages; elements missing their measured quantity are reported, not dropped
+{ const o1 = ok(run(b2, "valuation", { date: "2026-02-28", overrides: { "11.A": 1 } })); near(o1.work_done, 0.01 * item(11, /Slabs/).amount, 0.01, "1 means 1%");
+  no(run(b2, "valuation", { date: "2026-03-31", overrides: { "11.A": 150 } }), "bad_arg", /percentage 0-100/); }
+{ const bm = installCore(new Bus()); bm.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human" }); ok(run(bm, "cost", { sample: true }));
+  const t0 = ok(run(bm, "boq")).total; const m = ok(run(bm, "mass", { outline: [[0, 6000], [5000, 6000], [5000, 6230], [0, 6230]], height: 3000, ifc_class: "IfcWall", material: "Brick", name: "Boundary wall" }));
+  const bb = ok(run(bm, "boq")); assert.equal(bb.total, t0, "not silently priced"); assert.equal(bb.unmeasured.length, 1); assert.match(bb.unmeasured[0].needs, /NetSideArea/); assert.ok(bb.notes.some((n) => /lack the quantity/.test(n))); }
 const b3 = installCore(new Bus()); b3.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human" });
 no(run(b3, "valuation", { date: "2026-01-31" }), "no_such_element", /unpriced/);
 // list, XLSX, save/load

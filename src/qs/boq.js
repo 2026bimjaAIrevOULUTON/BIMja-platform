@@ -17,6 +17,7 @@ const q = (e, ...k) => { for (const b of k) { const v = qOf(e, b); if (v != null
 const mm = (m) => Math.round(m * 1000);
 const band = (t) => (t == null ? "" : t <= 0.15 ? "thickness ≤ 150 mm" : t <= 0.45 ? "thickness 150–450 mm" : "thickness > 450 mm");
 const thick = (e) => { const w = q(e, "Width", "Depth", "Thickness"); if (w != null) return w; const v = q(e, "NetVolume"), a = q(e, "NetArea", "NetSideArea"); return v && a ? v / a : null; };
+const miss = (section, need) => ({ section, unmeasured: need }); // recognised, but the model lacks the quantity this section is measured in
 const disc = (e) => String(e.discipline || e.psets?.BIMja?.Discipline || "").toUpperCase();
 
 /** NRM2 work section, unit, quantity and item description for one element; null when not measured. */
@@ -26,12 +27,12 @@ export function measure(e) {
   switch (c) {
     case "IfcSlab": case "IfcFooting": case "IfcColumn": case "IfcBeam": case "IfcWall": case "IfcStair": {
       if (c === "IfcWall" && !isConc(e)) {
-        if (isMas(e) || !isSteel(e)) { const a = q(e, "NetSideArea", "GrossSideArea"); return a == null ? null : { section: 14, unit: "m²", qty: a, desc: `Walls; ${t ? `${mm(t)} mm thick; ` : ""}${(e.materials || []).filter((m) => !/plaster/i.test(m)).join(", ") || "masonry"}${(e.materials || []).some((m) => /plaster/i.test(m)) ? "; including plaster finish (see notes)" : ""}` }; }
+        if (isMas(e) || !isSteel(e)) { const a = q(e, "NetSideArea", "GrossSideArea"); return a == null ? miss(14, "NetSideArea or GrossSideArea (m²)") : { section: 14, unit: "m²", qty: a, desc: `Walls; ${t ? `${mm(t)} mm thick; ` : ""}${(e.materials || []).filter((m) => !/plaster/i.test(m)).join(", ") || "masonry"}${(e.materials || []).some((m) => /plaster/i.test(m)) ? "; including plaster finish (see notes)" : ""}` }; }
       }
-      if ((c === "IfcColumn" || c === "IfcBeam") && isSteel(e)) { const v = q(e, "NetVolume"); return v == null ? null : { section: 15, unit: "t", qty: v * 7.85, desc: `${c === "IfcColumn" ? "Columns" : "Beams"}; structural steel; weight from model volume at 7.85 t/m³` }; }
-      if ((c === "IfcColumn" || c === "IfcBeam") && isTimber(e)) { const l = q(e, "Length", "Height"); return l == null ? null : { section: 16, unit: "m", qty: l, desc: `${c === "IfcColumn" ? "Posts" : "Beams"}; timber` }; }
+      if ((c === "IfcColumn" || c === "IfcBeam") && isSteel(e)) { const v = q(e, "NetVolume"); return v == null ? miss(15, "NetVolume (for weight)") : { section: 15, unit: "t", qty: v * 7.85, desc: `${c === "IfcColumn" ? "Columns" : "Beams"}; structural steel; weight from model volume at 7.85 t/m³` }; }
+      if ((c === "IfcColumn" || c === "IfcBeam") && isTimber(e)) { const l = q(e, "Length", "Height"); return l == null ? miss(16, "Length") : { section: 16, unit: "m", qty: l, desc: `${c === "IfcColumn" ? "Posts" : "Beams"}; timber` }; }
       if (c === "IfcStair") return { section: 25, unit: "nr", qty: 1, desc: `Stairs; ${e.type || e.name || "as drawn"}` };
-      const v = q(e, "NetVolume"); if (v == null) return null;
+      const v = q(e, "NetVolume"); if (v == null) return miss(11, "NetVolume (m³)");
       const what = { IfcSlab: "Slabs", IfcFooting: "Foundations", IfcColumn: "Columns", IfcBeam: "Beams", IfcWall: "Walls" }[c];
       return { section: 11, unit: "m³", qty: v, desc: `${what}; ${(e.materials || []).find((m) => /concrete|rcc/i.test(m)) || "concrete"}${c === "IfcSlab" || c === "IfcWall" ? `; ${band(t)}` : ""}` };
     }
@@ -39,14 +40,14 @@ export function measure(e) {
     case "IfcDoor": { const w = q(e, "Width"), h = q(e, "Height"); return { section: 24, unit: "nr", qty: 1, desc: `Doors; ${w && h ? `${mm(w)} × ${mm(h)} mm; ` : ""}${(e.materials || []).join(", ") || e.type || ""}`.replace(/; $/, "") }; }
     case "IfcRailing": { const l = q(e, "Length"); return { section: 25, unit: l != null ? "m" : "nr", qty: l ?? 1, desc: "Balustrades and handrails" }; }
     case "IfcRoof": case "IfcCovering": {
-      const a = q(e, "NetArea", "GrossArea", "Area"); if (a == null) return null; const kind = String(e.psets?.Pset_CoveringCommon?.PredefinedType || e.predefinedType || "").toUpperCase();
+      const a = q(e, "NetArea", "GrossArea", "Area"); if (a == null) return miss(c === "IfcRoof" ? 17 : 28, "NetArea or GrossArea (m²)"); const kind = String(e.psets?.Pset_CoveringCommon?.PredefinedType || e.predefinedType || "").toUpperCase();
       if (c === "IfcRoof" || kind === "ROOFING") return { section: /tile|slate/.test(matText(e)) ? 18 : 17, unit: "m²", qty: a, desc: `Roof coverings; ${(e.materials || []).join(", ") || "as specified"}` };
       if (kind === "CEILING") return { section: 30, unit: "m²", qty: a, desc: "Suspended ceilings" };
       return { section: 28, unit: "m²", qty: a, desc: `Finishings; ${(e.materials || []).join(", ") || kind.toLowerCase() || "as specified"}` };
     }
-    case "IfcSpace": { const a = q(e, "NetFloorArea"); return a == null ? null : { section: 28, unit: "m²", qty: a, desc: "Floor finishings to rooms (from room areas)" }; }
-    case "IfcCurtainWall": case "IfcPlate": { const a = q(e, "NetArea", "GrossArea", "Area"); return a == null ? null : { section: c === "IfcPlate" && /glass|glaz/.test(matText(e)) ? 27 : 21, unit: "m²", qty: a, desc: c === "IfcCurtainWall" ? "Curtain walling" : "Cladding panels" }; }
-    case "IfcMember": { const l = q(e, "Length"); return l == null ? null : { section: isTimber(e) ? 16 : isSteel(e) ? 15 : 26, unit: isSteel(e) ? "t" : "m", qty: isSteel(e) ? (q(e, "NetVolume") || 0) * 7.85 : l, desc: `Members; ${(e.materials || []).join(", ") || "as specified"}` }; }
+    case "IfcSpace": { const a = q(e, "NetFloorArea"); return a == null ? miss(28, "NetFloorArea (m²)") : { section: 28, unit: "m²", qty: a, desc: "Floor finishings to rooms (from room areas)" }; }
+    case "IfcCurtainWall": case "IfcPlate": { const a = q(e, "NetArea", "GrossArea", "Area"); return a == null ? miss(21, "NetArea or GrossArea (m²)") : { section: c === "IfcPlate" && /glass|glaz/.test(matText(e)) ? 27 : 21, unit: "m²", qty: a, desc: c === "IfcCurtainWall" ? "Curtain walling" : "Cladding panels" }; }
+    case "IfcMember": { const l = q(e, "Length"); return l == null ? miss(26, "Length") : { section: isTimber(e) ? 16 : isSteel(e) ? 15 : 26, unit: isSteel(e) ? "t" : "m", qty: isSteel(e) ? (q(e, "NetVolume") || 0) * 7.85 : l, desc: `Members; ${(e.materials || []).join(", ") || "as specified"}` }; }
     case "IfcPile": { return { section: 7, unit: "nr", qty: 1, desc: `Piles; ${e.type || "as designed"}` }; }
     case "IfcFurnishingElement": case "IfcFurniture": return { section: 32, unit: "nr", qty: 1, desc: `Furniture and fittings; ${e.type || e.name || ""}` };
     case "IfcTransportElement": return { section: 40, unit: "nr", qty: 1, desc: `Lifts and conveyors; ${e.type || e.name || ""}` };
@@ -64,9 +65,10 @@ export function measure(e) {
 /** Measure the model into NRM2 work-section bills; price items at the blended 5D rate of their elements. */
 export function buildBoq(records, cost, { currency = null } = {}) {
   const costs = cost?.rates?.length ? elementCosts(records, cost) : new Map();
-  const items = new Map(); const unclassified = [];
+  const items = new Map(); const unclassified = []; const unmeasured = [];
   for (const e of records.values()) {
     if (e.isPart) continue; const m = measure(e); if (!m) continue;
+    if (m.unmeasured) { unmeasured.push({ id: e.id, ifc_class: e.ifcClass, name: e.name || "", section: m.section, needs: m.unmeasured, priced_in_estimate: costs.get(e.id) ?? null }); continue; }
     if (m.section == null) { unclassified.push({ id: e.id, ifc_class: e.ifcClass, name: e.name || "" }); continue; }
     const key = `${m.section}|${m.desc}|${m.unit}`; const it = items.get(key) || { section: m.section, description: m.desc, unit: m.unit, qty: 0, elements: [], amount: 0, priced: 0 };
     it.qty += m.qty; it.elements.push({ id: e.id, qty: m.qty }); const c = costs.get(e.id); if (c != null) { it.amount += c; it.priced++; } items.set(key, it);
@@ -80,8 +82,9 @@ export function buildBoq(records, cost, { currency = null } = {}) {
   }
   const list = Object.values(bills); const total = r2(list.reduce((s, b) => s + b.total, 0));
   const unpriced = list.flatMap((b) => b.items.filter((i) => i.rate == null).map((i) => i.ref));
-  return { standard: "RICS NRM2, work-section breakdown", currency: currency || cost?.currency || null, items: n, bills: list, total, unpriced, unclassified,
+  return { standard: "RICS NRM2, work-section breakdown", currency: currency || cost?.currency || null, items: n, bills: list, total, unpriced, unclassified, unmeasured,
     notes: ["Measured from the model: descriptions and quantities are a draft for a quantity surveyor to check against NRM2 rules and the drawings.", "Prices are the 5D rates of the elements (blended per item); unpriced items are left blank for tendering.", ...(unclassified.length ? [`${unclassified.length} elements could not be placed in a work section: review them.`] : []),
+    ...(unmeasured.length ? [`${unmeasured.length} elements lack the quantity their work section is measured in and are not in the bill${unmeasured.some((u) => u.priced_in_estimate) ? ` (${r2(unmeasured.reduce((t, u) => t + (u.priced_in_estimate || 0), 0))} of the estimate)` : ""}: see unmeasured.`] : []),
     ...([...items.values()].some((i) => /including plaster/.test(i.description)) ? ["Some wall types include plaster in their build-up and rate. NRM2 measures plaster separately in work section 28: split it out when the bill is finalised."] : [])] };
 }
 
@@ -104,7 +107,8 @@ export function valuate(boq, prog, { number, date, retention_percent = 5, retent
   for (const B of boq.bills) for (const it of B.items) {
     const ov = overrides[it.ref];
     // fraction of the item done, so a finished item is valued at exactly its bill amount
-    const f = ov != null ? Math.min(1, +ov > 1 ? +ov / 100 : +ov) : it._q ? it._el.reduce((s, x) => s + x.qty * (prog.get(x.id) || 0), 0) / it._q : 0;
+    if (ov != null && !(+ov >= 0 && +ov <= 100)) throw Object.assign(new Error(`override ${it.ref}: give a percentage 0-100`), { code: "bad_arg" });
+    const f = ov != null ? +ov / 100 /* always a percentage 0-100 */ : it._q ? it._el.reduce((s, x) => s + x.qty * (prog.get(x.id) || 0), 0) / it._q : 0;
     const done = it.qty * f; const value = it.amount != null ? r2(it.amount * f) : 0; work += value;
     if (done > 0) lines.push({ ref: it.ref, description: it.description, unit: it.unit, contract_qty: it.qty, qty_done: r3(done), percent: r3(f), rate: it.rate, value });
   }
