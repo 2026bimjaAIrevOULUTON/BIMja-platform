@@ -136,7 +136,7 @@ namespace BIMja.Bridge
                 t.SetFailureHandlingOptions(opts);
                 t.Start();
                 Element el; var extra = new JsonObject();
-                try { el = kind == "api" ? Api.Run(app.Application, doc, op, warnings, extra) : kind == "pointcloud" ? PointClouds.Run(app.Application, doc, op, warnings, extra) : Dispatch(app, doc, op, warnings); }
+                try { el = kind == "api" ? Api.Run(app.Application, doc, op, warnings, extra) : kind == "pointcloud" ? PointClouds.Run(app.Application, doc, op, warnings, extra) : kind == "sheets" ? Sheets.Export(doc, op, warnings, extra) : Dispatch(app, doc, op, warnings); }
                 catch { t.RollBack(); throw; }
                 var status = t.Commit();
                 if (status != TransactionStatus.Committed) throw new BridgeException("Revit rolled the change back: " + (warnings.LastOrDefault() ?? status.ToString()));
