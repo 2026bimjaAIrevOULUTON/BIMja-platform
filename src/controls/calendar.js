@@ -20,7 +20,7 @@ export const PRESETS = {
 };
 
 /** UAE midday break for outdoor work (12:30-15:00, 15 June to 15 September), as hours for a 07:00-18:00 day. Check the year's Ministerial Resolution. */
-export function uaeMiddayBreak(year, day = [[7, 12.5], [15, 18]]) { return { from: `${year}-06-15`, to: `${year}-09-15`, hours: day, name: `UAE midday break ${year} (outdoor work)` }; }
+export function uaeMiddayBreak(year, day = [[7, 12.5], [15, 18]]) { return { from: `${year}-06-15`, to: `${year}-09-15`, hours: day, only_working_days: true, name: `UAE midday break ${year} (outdoor work)` }; }
 
 const normHours = (h, w) => {
   if (!Array.isArray(h) || !h.length) fail(`${w}: hours must be a list like [[8,12],[13,17]] (clock hours, decimals allowed)`);
@@ -44,7 +44,7 @@ export function normCalendar(c, id = "cal") {
   if (!week.some((h) => h.length)) fail(`calendar ${id}: no working time in the week`);
   const holidays = (c.holidays || []).map((h) => { const o = typeof h === "string" ? { date: h } : h; const f = dayOf(o.from || o.date), t = dayOf(o.to || o.date); if (t < f) fail(`calendar ${id}: holiday ${o.name || ""} ends before it starts`); return { from: f, to: t, name: o.name || "" }; });
   const exceptions = (c.exceptions || []).map((e, i) => { const f = dayOf(e.from || e.date), t = dayOf(e.to || e.date); if (t < f) fail(`calendar ${id}: exception ${i} ends before it starts`);
-    return { from: f, to: t, name: e.name || "", hours: e.hours === null || (Array.isArray(e.hours) && !e.hours.length) ? [] : normHours(e.hours, `calendar ${id} exception ${i}`), work_days: e.work_days ? e.work_days.map(dowOf) : null }; });
+    return { from: f, to: t, name: e.name || "", hours: e.hours === null || (Array.isArray(e.hours) && !e.hours.length) ? [] : normHours(e.hours, `calendar ${id} exception ${i}`), work_days: e.work_days ? e.work_days.map(dowOf) : null, only_working_days: !!e.only_working_days }; });
   const work_days = week.map((h, i) => (h.length ? i : -1)).filter((i) => i >= 0);
   return { id, name: c.name || base.name || id, work_days, week, hours: week.find((h) => h.length), holidays, exceptions };
 }
@@ -59,7 +59,10 @@ export function compile(cal) {
   const periods = (d) => { // working periods of day index d, in ms from the day start
     for (const h of cal.holidays) if (d >= h.from && d <= h.to) return [];
     const dow = (((d + 4) % 7) + 7) % 7; // 1970-01-01 was a Thursday
-    for (let i = cal.exceptions.length - 1; i >= 0; i--) { const e = cal.exceptions[i]; if (d >= e.from && d <= e.to) { if (e.work_days && !e.work_days.includes(dow)) return []; if (!e.work_days && !cal.week[dow].length) return []; return e.hours; } }
+    // a dated exception replaces the day's hours, also on a normally closed day (weekend overtime); a seasonal one marked
+    // only_working_days (e.g. the midday break) changes working days only, and work_days limits it to those weekdays
+    for (let i = cal.exceptions.length - 1; i >= 0; i--) { const e = cal.exceptions[i]; if (d >= e.from && d <= e.to) {
+      if (e.work_days ? !e.work_days.includes(dow) : e.only_working_days && !cal.week[dow].length) continue; return e.hours; } }
     return cal.week[dow];
   };
   const work = (d) => periods(d).reduce((s, [a, b]) => s + (b - a) * H, 0);
