@@ -42,3 +42,9 @@ const qs2 = ok(run(b, "qr", { action: "generate", target: { sheet: plan } })); a
 assert.equal(ok(run(b, "qr", { action: "resolve", code: qs2.code })).superseded, false); assert.equal(ok(run(b, "qr", { action: "resolve", code: qs.code })).superseded, true, "the P01 print stays superseded");
 no(run(b, "qr", { action: "resolve", code: "XX-Z9999" }), "no_such_element"); no(run(b, "qr", { action: "generate", target: { room: wall.id } }), "no_such_element");
 console.log(`ok media: photo metadata in the project and bytes on the device, QR for room/element/sheet resolves to open records and sheets, superseded print warns`);
+{ // reading photos or resolving a code changes nothing: no revision, no log entry, no agent proposal
+  const r0 = b.rev, l0 = b.log.length; ok(run(b, "photo", { action: "list" })); ok(run(b, "qr", { action: "resolve", code: qs.code }));
+  const ag = b.execute({ name: "photo", args: { action: "list" }, actor: "agent:x" }); assert.ok(ag.ok && !ag.proposal && ag.data.photos);
+  assert.equal(b.rev, r0); assert.equal(b.log.length, l0);
+  console.log("ok media: read actions leave the revision and log alone");
+}
