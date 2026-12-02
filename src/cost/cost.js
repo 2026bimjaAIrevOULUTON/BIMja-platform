@@ -20,7 +20,7 @@ export const SAMPLE_RATES = {
   ],
 };
 
-const qOf = (e, basis) => { if (basis === "count") return 1; for (const q of Object.values(e.quantities || {})) if (q[basis] != null && Number.isFinite(+q[basis])) return +q[basis]; return null; };
+export const qOf = (e, basis) => { if (basis === "count") return 1; for (const q of Object.values(e.quantities || {})) if (q[basis] != null && Number.isFinite(+q[basis])) return +q[basis]; return null; };
 const baseClass = (c) => String(c).toLowerCase().replace(/(standardcase|elementedcase)$/, "");
 export const matches = (e, m = {}) => (!m.ifc_class || [].concat(m.ifc_class).some((c) => baseClass(c) === baseClass(e.ifcClass)))
   && (!m.type || String(e.type || "").toLowerCase().includes(String(m.type).toLowerCase()))
