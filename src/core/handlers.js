@@ -18,8 +18,10 @@ import { installIM } from "../im/commands.js";
 import { installScan } from "../scan/commands.js";
 import { installControls } from "../controls/commands.js";
 import { installField } from "../field/commands.js";
+import { installMedia } from "../field/media.js";
 import { installQS } from "../qs/commands.js";
 import { installCode } from "../code/commands.js";
+import { installAnalytics } from "../analytics/commands.js";
 
 const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "mass", "revolve", "sweep", "boolean", "opening", "array", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
 
@@ -80,8 +82,10 @@ export function installCore(bus) {
   installScan(bus);
   installControls(bus);
   installField(bus);
+  installMedia(bus);
   installQS(bus);
   installCode(bus);
+  installAnalytics(bus);
   return bus;
 }
 

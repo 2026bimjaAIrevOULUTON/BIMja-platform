@@ -35,5 +35,10 @@ export function installControlsUI({ bus, run, download, downloadBlob }) {
   $("#qsVal").onclick = async () => { const r = await run("valuation", { date: dd(), retention_percent: +$("#qsRet").value }); if (!r.ok) return; const v = r.data;
     qi(`Valuation ${v.number} at ${esc(v.date)}: gross ${Number(v.gross).toLocaleString()} − retention ${Number(v.retention).toLocaleString()} − previous ${Number(v.previously_certified).toLocaleString()} = <b>${Number(v.amount_due).toLocaleString()} ${esc(v.currency || "")}</b> due · ${Math.round((v.percent_complete || 0) * 100)}% of the contract sum${v.variations.length ? ` · ${v.variations.length} variations` : ""}`); };
   $("#qsValXlsx").onclick = async () => { const l = await run("valuations", {}, { quiet: true }); const n = l.ok && l.data.valuations.at(-1)?.number; if (!n) { qi("No valuation yet."); return; } const r = await run("valuations", { number: n, format: "xlsx" }, { quiet: true }); if (r.ok) downloadBlob(r.data.file, new Blob([b64(r.data.base64)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); };
+  // analytics export
+  const ex = async (mode) => { const r = await run("analytics_export", { mode }); if (!r.ok) return; downloadBlob(r.data.filename, new Blob([b64(r.data.base64)], { type: "application/zip" }));
+    const ch = Object.entries(r.data.counts).map(([t, c]) => (mode === "full" ? (c.rows ? `${t} ${c.rows}` : "") : c.insert + c.update + c.delete ? `${t} +${c.insert} ~${c.update} −${c.delete}` : "")).filter(Boolean);
+    $("#anInfo").innerHTML = `${mode === "full" ? "Full" : "Delta"} export: ${ch.length ? esc(ch.join(" · ")) : "no changes"}`; };
+  $("#anFull").onclick = () => ex("full"); $("#anDelta").onclick = () => ex("delta");
   return { info };
 }
