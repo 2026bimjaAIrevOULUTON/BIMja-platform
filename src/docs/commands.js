@@ -11,6 +11,7 @@ import { xlsx, toBase64 } from "../cost/xlsx.js";
 import { zip } from "../coord/zip.js";
 import { schedule } from "../author/model.js";
 import { solidOf } from "../author/solids.js";
+import { modelTriangles } from "./mesh.js";
 
 const fail = (m, code = "bad_arg") => { throw Object.assign(new Error(m), { code }); };
 const KINDS = ["register", "ga", "elec", "mech", "roof", "fire_plan", "block_sld", "hall_section", "site_plan", "site", "site_section", "plan", "elevations", "sections", "isometric", "schedule", "service", "coordinated", "piping_iso", "spool", "bwic", "plant", "containment", "sld", "whitespace", "equipment", "fire"];
@@ -110,8 +111,17 @@ export function installDocs(bus) {
     return { sheet: s.id, number: c.number.container, source: s.external ? s.source : "bimja", paper: c.paper, size_mm: [c.w, c.h], scale: c.scale, viewports: vps, anchored: vps.filter((v) => v.anchored).length,
       note: "sheet_to_model is a 4x4 column-major matrix: paper [x, y, 0, 1] in mm to model [x, y, z, 1] in mm" };
   }, { kind: "read" });
+  // centre of any authored element: masses from their solid, walls/openings/floors/roofs from their mesh, rooms from
+  // their boundary at the plan cut height (1.2 m above the level)
+  const centreOf = (e) => {
+    const s0 = e.kind === "mass" ? solidOf(e) : null; if (s0) return [(s0.xmin + s0.xmax) / 2, (s0.ymin + s0.ymax) / 2, (s0.zmin + s0.zmax) / 2];
+    const t = modelTriangles(bus.model).find((x) => x.id === e.id);
+    if (t?.tris?.length) { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < t.tris.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], t.tris[i + k]); hi[k] = Math.max(hi[k], t.tris[i + k]); } return lo.map((v, k) => (v + hi[k]) / 2); }
+    const b = e.boundary || e.points; if (b?.length) { const z = (bus.model.level(e.level)?.elevation || 0) + 1200; return [b.reduce((q, v) => q + v[0], 0) / b.length, b.reduce((q, v) => q + v[1], 0) / b.length, z]; }
+    fail(`cannot place ${e.kind} ${e.id} in 3D: pass point [x, y, z] instead`);
+  };
   bus.register("sheet_locate", (a) => {
-    const p = a.point || (a.element ? (() => { const e = bus.model.elements.find((x) => x.id === a.element) || fail(`no element ${a.element}`, "no_such_element"); const b = solidOf(e); return [(b.xmin + b.xmax) / 2, (b.ymin + b.ymax) / 2, (b.zmin + b.zmax) / 2]; })() : fail("give point [x, y, z] (mm) or element"));
+    const p = a.point || (a.element ? centreOf(bus.model.elements.find((x) => x.id === a.element) || fail(`no element ${a.element}`, "no_such_element")) : fail("give point [x, y, z] (mm) or element"));
     if (!Array.isArray(p) || p.length !== 3 || p.some((v) => !Number.isFinite(+v))) fail("point must be [x, y, z] in mm");
     const hits = []; for (const s of [...D().sheets, ...Object.values(ext())]) { let c; try { c = compOf(s); } catch { continue; }
       for (const vp of c.viewports) if (shows(vp, p)) { const { xy, depth } = toPaper(vp, p); hits.push({ sheet: s.id, number: c.number.container, title: s.title, viewport: vp.id, view: vp.title, kind: vp.kind, at_mm: xy.map((v) => Math.round(v * 10) / 10), depth_mm: Math.round(depth) }); } }
