@@ -1,7 +1,10 @@
 // Digital twin engine (pure, no DOM): sensors bound to IFC GlobalIds, thresholds, alerts, a seeded simulated feed,
 // and a bounded history. The simulated feed is deterministic for a given seed and tick, so demos and tests repeat.
 const KINDS = { temperature: { unit: "°C", base: 22, amp: 3, min: 16, max: 27 }, humidity: { unit: "%", base: 45, amp: 10, min: 25, max: 65 },
-  co2: { unit: "ppm", base: 650, amp: 250, min: 0, max: 1000 }, occupancy: { unit: "people", base: 4, amp: 4, min: 0, max: 12 }, energy: { unit: "kW", base: 12, amp: 6, min: 0, max: 25 } };
+  co2: { unit: "ppm", base: 650, amp: 250, min: 0, max: 1000 }, occupancy: { unit: "people", base: 4, amp: 4, min: 0, max: 12 }, energy: { unit: "kW", base: 12, amp: 6, min: 0, max: 25 },
+  // geotechnical monitoring (illustrative defaults: set the alert and alarm levels from the project's monitoring plan)
+  displacement: { unit: "mm", base: 3, amp: 2, min: -20, max: 10 }, pore_pressure: { unit: "kPa", base: 40, amp: 15, min: 0, max: 80 },
+  vibration: { unit: "mm/s", base: 2, amp: 2.5, min: 0, max: 10 }, settlement: { unit: "mm", base: 1, amp: 1, min: -15, max: 15 }, rainfall: { unit: "mm/h", base: 1, amp: 2, min: 0, max: 20 } };
 export const SENSOR_KINDS = Object.keys(KINDS);
 
 function mulberry32(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
