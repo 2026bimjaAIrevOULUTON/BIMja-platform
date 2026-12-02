@@ -2,6 +2,7 @@
 // State: activity progress fields live on the 4D activities (bus.extra.time); baselines, data date and the period
 // history live in bus.extra.controls. Both are saved with the project, undoable and replayable.
 import { cpmPublic, dcma14, evm, delayRisk, frac, CONSTRAINTS } from "./controls.js";
+import { normCalendar, compile, hoursPerDay, PRESETS, uaeMiddayBreak } from "./calendar.js";
 import { controlsHtml, controlsSheets } from "./report.js";
 import { toMs, isoDate } from "../time/schedule.js";
 import { elementCosts } from "../cost/cost.js";
@@ -75,6 +76,39 @@ export function installControls(bus) {
     for (const x of Object.values(T().activities)) { const els = new Set(x.elements || []); const hit = recs.filter((r) => r.activity === x.id || r.elements.some((e) => els.has(e)));
       if (hit.length) out[x.id] = hit.map((r) => ({ id: r.id, overdue: ["open", "submitted", "under_review", "action_proposed"].includes(r.status) && Date.parse(r.due) < t })); }
     return out; };
+  // ---- working calendars: stored on the schedule (schedule.calendars, schedule.calendar = project default)
+  const calInfo = (t, id) => { const c = normCalendar(t.calendars[id], id); const k = compile(c); const n = Object.values(t.activities).filter((x) => (x.calendar || t.calendar) === id).length;
+    return { id, name: c.name, continuous: !!c.continuous, work_days: c.continuous ? "all" : c.work_days.map((d) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][d]), hours_per_day: hoursPerDay(c), holidays: c.continuous ? 0 : c.holidays.length, exceptions: c.continuous ? 0 : c.exceptions.map((e) => e.name || `${e.from}`), default: t.calendar === id, activities: n, _k: k }; };
+  bus.register("calendar", (a) => {
+    const t = T(); t.calendars ||= {}; const id = String(a.id || a.name || a.preset || "").trim().slice(0, 40); if (!id) fail("give the calendar an id (e.g. site-6day)");
+    if (a.delete) { if (!t.calendars[id]) fail(`no calendar ${id}`, "no_such_element"); if (t.calendar === id) t.calendar = null; for (const x of Object.values(t.activities)) if (x.calendar === id) delete x.calendar; delete t.calendars[id]; return { deleted: id }; }
+    const prev = t.calendars[id] || {}; const def = { ...prev, ...Object.fromEntries(["preset", "name", "work_days", "hours", "week", "holidays", "exceptions", "continuous"].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) };
+    if (a.add_holidays) def.holidays = [...(def.holidays || []), ...a.add_holidays];
+    if (a.uae_midday_break) { const yrs = [].concat(a.uae_midday_break); const day = a.hours || def.hours || PRESETS[def.preset]?.hours; const lo = Math.min(...(day || [[7, 18]]).map((h) => h[0])), hi = Math.max(...(day || [[7, 18]]).map((h) => h[1]));
+      const brk = [...(lo < 12.5 ? [[lo, 12.5]] : []), ...(hi > 15 ? [[15, hi]] : [])];
+      def.exceptions = [...(def.exceptions || []).filter((e) => !/^UAE midday break/.test(e.name || "")), ...yrs.map((y) => uaeMiddayBreak(+y, brk))]; }
+    const c = normCalendar(def, id); compile(c); // validates
+    t.calendars[id] = def; if (a.default) t.calendar = id;
+    const { _k, ...info } = calInfo(t, id); return { ...info, note: a.uae_midday_break ? "midday break 12:30-15:00 from 15 June to 15 September applied to outdoor work on this calendar; confirm against the current Ministerial Resolution" : undefined };
+  });
+  bus.register("calendar_assign", (a) => {
+    const t = T(); const id = a.calendar ?? null; if (id && !t.calendars?.[id]) fail(`no calendar ${id}: create it with calendar {id, preset|work_days, hours}`, "no_such_element");
+    let list = a.all ? Object.values(t.activities) : [];
+    if (a.activities) list = list.concat(a.activities.map(act)); if (a.wbs) list = list.concat(Object.values(t.activities).filter((x) => x.wbs === a.wbs || String(x.wbs || "").startsWith(a.wbs + ".")));
+    if (a.match) { const re = new RegExp(String(a.match).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); list = list.concat(Object.values(t.activities).filter((x) => re.test(x.name || ""))); }
+    if (!list.length && !a.default) fail("say which activities: activities [...], wbs, match (name text), all:true, or default:true for the project calendar");
+    const ids = [...new Set(list.map((x) => x.id))]; for (const i of ids) { if (id) t.activities[i].calendar = id; else delete t.activities[i].calendar; }
+    if (a.default) t.calendar = id;
+    return { calendar: id || "project default", assigned: ids.length, ids: ids.slice(0, 50), default: t.calendar || "24/7" };
+  });
+  bus.register("calendars", (a) => {
+    const t = T(); const cals = Object.keys(t.calendars || {}).map((id) => calInfo(t, id));
+    const out = { default: t.calendar || null, calendars: cals.map(({ _k, ...c }) => c), presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, v.name])), without_calendar: t.calendar ? 0 : Object.values(t.activities).filter((x) => !x.calendar).length };
+    if (a.id && a.from && a.to) { const c = cals.find((x) => x.id === a.id) || fail(`no calendar ${a.id}`, "no_such_element"); const s = toMs(a.from), e = toMs(a.to); if (!(e > s)) fail("to must be after from");
+      out.working = { calendar: a.id, from: day(a.from, "from"), to: day(a.to, "to"), hours: Math.round(((c._k.cum(e) - c._k.cum(s)) / 3600000) * 100) / 100, days: Math.round(((c._k.cum(e) - c._k.cum(s)) / c._k.dayMs) * 100) / 100 }; }
+    return out;
+  }, { kind: "read" });
+
   const reads = { kind: "read" };
   bus.register("cpm", (a) => cpmPublic(T(), { data_date: dd(a) }), reads);
   bus.register("schedule_check", (a) => dcma14(T(), { data_date: dd(a), baseline: base(), high_days: a.high_days ?? 44 }), reads);
