@@ -34,13 +34,14 @@ export function installMedia(bus) {
       (rec.photos ||= []).push(id); rec.history.push({ at, by: m.photos[id].by, action: "photo attached", note: id });
       return { ...m.photos[id], stored_on_device: blobs.has(hash) };
     }
+    if (action === "list" || action === "get") cmd.read_only = true;
     if (action === "list") return { photos: Object.values(m.photos).filter((p) => !a.record || p.record === a.record) };
     if (action === "get") { const p = m.photos[a.id] || fail(`no photo ${a.id}`, "no_such_element"); const d = blobs.get(p.hash); return { ...p, data: d || null, ...(d ? {} : { note: "the image is on the device that took it: sync or re-attach it" }) }; }
     fail("action must be attach, list or get");
   });
 
-  bus.register("qr", (a) => {
-    const m = M(); const action = a.action || "generate";
+  bus.register("qr", (a, cmd) => {
+    const m = M(); const action = a.action || "generate"; if (action === "resolve") cmd.read_only = true;
     if (action === "generate") {
       const t = a.target || fail("give target {room|element|record|sheet: id}"); const kind = ["room", "element", "record", "sheet"].find((k) => t[k] != null) || fail("target must name a room, element, record or sheet");
       const id = String(t[kind]);
