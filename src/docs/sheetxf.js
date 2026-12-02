@@ -17,15 +17,16 @@ const add = (a, b) => a.map((x, i) => x + b[i]), mul = (a, k) => a.map((x) => x 
  * place: { ox, oy, x0, y0, scale } where paper = [ox + (u - x0) / scale, oy + (v - y0) / scale].
  * plane: the model coordinate along the view normal where the view sits (cut height, section line, facade).
  */
-export function viewport({ id, title, kind, proj, plane, depth, place, paperBox, level = null }) {
+export function viewport({ id, title, kind, proj, plane, depth, cut = null, place, paperBox, level = null }) {
   const d = DIR[proj]; if (!d) return { id, title, kind, anchored: false, reason: `${kind} views are not to a single plane (no transform)` };
+  if (!Number.isFinite(plane)) return { id, title, kind, anchored: false, reason: "the view has no cut or projection plane" };
   const { ox, oy, x0, y0, scale } = place; const s = scale;
   // model = origin + U*u + V*v, with the plane offset along the normal axis
   const origin = [0, 0, 0]; const ax = d.N.findIndex((x) => x !== 0); origin[ax] = plane;
   const t = add(origin, add(mul(d.U, x0 - ox * s), mul(d.V, y0 - oy * s)));
   // 4x4 column-major (like three.js Matrix4.elements): paper [px, py, 0, 1] -> model [x, y, z, 1]
   const m = [...mul(d.U, s), 0, ...mul(d.V, s), 0, ...d.N, 0, ...t, 1];
-  return { id, title, kind, anchored: true, source: "bimja", projection: proj, scale, level, plane, depth: depth || null, paper_box: paperBox.map((v) => Math.round(v * 100) / 100),
+  return { id, title, kind, anchored: true, source: "bimja", projection: proj, scale, level, plane, depth: depth || null, cut: cut || null, paper_box: paperBox.map((v) => Math.round(v * 100) / 100),
     u_axis: d.U, v_axis: d.V, normal: d.N, sheet_to_model: m.map((x) => Math.round(x * 1e6) / 1e6), residual_mm: 0 };
 }
 
@@ -41,6 +42,8 @@ export function shows(vp, p) {
   if (!vp.anchored) return false; const { xy } = toPaper(vp, p); const [x0, y0, x1, y1] = vp.paper_box;
   if (xy[0] < x0 || xy[0] > x1 || xy[1] < y0 || xy[1] > y1) return false;
   if (vp.depth) { const along = dot(p, vp.normal.map(Math.abs)); if (along < vp.depth.bottom - 1 || along > vp.depth.top + 1) return false; }
+  // sections remove everything on the viewer's side of the cut: keep p[axis] >= min
+  if (vp.cut) { const k = { x: 0, y: 1, z: 2 }[vp.cut.axis]; if (p[k] < vp.cut.min - 1) return false; }
   return true;
 }
 

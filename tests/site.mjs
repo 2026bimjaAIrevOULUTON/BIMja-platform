@@ -59,6 +59,9 @@ catch (e) { if (process.env.CI) throw e; }
 run("drawing_setup", { project_code: "SIT" }); assert.equal(run("sheets_auto", {}).data.sheets, 8); // register, site, site section, plan, elevations, sections, isometric, schedules
 const sp = b.extra.docs.sheets.find((s) => s.kind === "site"); const svg = run("drawing", { sheet: sp.id, format: "svg" }).data.svg;
 assert.ok(svg.includes("FFL +") && svg.includes("Earthworks: cut") && svg.includes("E 482"), "site plan: FFL, earthworks, map grid");
+{ // review fix: the site section keeps its cut coordinate, so its sheet transform is finite
+  const ss = b.extra.docs.sheets.find((s) => s.kind === "site_section"); const t = run("sheet_transform", { sheet: ss.id }).data; const vp = t.viewports.find((v) => v.kind === "site_section");
+  assert.ok(vp.anchored && vp.sheet_to_model.every(Number.isFinite), "site section anchored with a finite matrix"); assert.ok(Number.isFinite(vp.plane)); }
 assert.ok(terrariumZ(128, 0, 0) === 0 && terrariumZ(130, 10, 128) === 522.5, "terrarium decoding");
 // replay
 const rb = Bus.replay(b.log, () => installCore(new Bus())); assert.deepEqual(rb.execute({ name: "site_report", args: {}, actor: "human" }).data, run("site_report", {}).data, "replay gives the same site");

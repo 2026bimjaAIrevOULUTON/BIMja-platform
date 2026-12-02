@@ -17,8 +17,10 @@ export function buildTables(bus) {
   add("dim_level", ["level_id"], "Building levels (storeys).", ["level_id", "name", "elevation_mm"], m.data.levels.map((l) => ({ level_id: l.id, name: l.name, elevation_mm: l.elevation })));
   add("dim_zone", ["zone_code"], "Zones / volumes (ISO 19650 volume codes).", ["zone_code", "name", "parent"], (m.data.zones || []).map((z) => ({ zone_code: z.code, name: z.name || "", parent: z.parent || "" })));
   const recs = [...bus.cost.elements().values()];
+  // authored records carry the storey name, not the level id: take the id from the element, else match the name
+  const lvByName = new Map(m.data.levels.map((l) => [l.name, l.id])); const levelOf = (e) => e.level || m.data.elements?.[e.id]?.level || lvByName.get(e.storey) || "";
   add("dim_element", ["element_id"], "Model elements with class, level and discipline.", ["element_id", "global_id", "ifc_class", "name", "type", "level_id", "discipline"],
-    recs.filter((e) => !e.isPart).map((e) => ({ element_id: e.id, global_id: e.globalId || "", ifc_class: e.ifcClass, name: e.name || "", type: e.type || "", level_id: e.level || "", discipline: e.discipline || e.psets?.BIMja?.Discipline || "" })));
+    recs.filter((e) => !e.isPart).map((e) => ({ element_id: e.id, global_id: e.globalId || "", ifc_class: e.ifcClass, name: e.name || "", type: e.type || "", level_id: levelOf(e), discipline: e.discipline || e.psets?.BIMja?.Discipline || "" })));
   add("dim_wbs", ["wbs_id"], "Work breakdown structure.", ["wbs_id", "name", "parent"], Object.entries(t?.wbs || {}).map(([id, w]) => ({ wbs_id: id, name: w.name || id, parent: w.parent || "" })));
   // ---- schedule and controls
   const base = k?.active ? k.baselines[k.active] : null;
