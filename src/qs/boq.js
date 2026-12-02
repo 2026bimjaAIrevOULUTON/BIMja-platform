@@ -24,6 +24,13 @@ const disc = (e) => String(e.discipline || e.psets?.BIMja?.Discipline || "").toU
 export function measure(e) {
   const c = base(e.ifcClass); const t = thick(e);
   if (/Opening|Annotation|Grid|VirtualElement|Space$/.test(c) && c !== "IfcSpace") return null;
+  if (c === "IfcGeographicElement" || /\(context/i.test(e.name || "")) return null; // site context is not measured
+  // earthworks and ground stabilisation, recognised by name or material (the model carries them as proxies or members)
+  const txt = matText(e);
+  if (/excavat|earthwork|\bcut\b|rock removal|bulk dig/.test(txt) && /IfcBuildingElementProxy|IfcGeographicElement/.test(c)) { const v = q(e, "NetVolume"); return v == null ? miss(5, "NetVolume (m³)") : { section: 5, unit: "m³", qty: v, desc: `Excavation; ${/rock/.test(txt) ? "rock" : "material"} to reduced levels; ${e.name || ""}`.replace(/; $/, "") }; }
+  if (/soil nail|rock anchor|rock bolt|ground anchor/.test(txt)) { const l = q(e, "Length"); return { section: 6, unit: l != null ? "m" : "nr", qty: l ?? 1, desc: `Ground stabilisation; ${/anchor|bolt/.test(txt) ? "rock anchors" : "soil nails"}` }; }
+  if (/shotcrete|sprayed concrete|gunite/.test(txt)) { const a = q(e, "NetArea", "GrossArea", "Area"); const v = q(e, "NetVolume"); if (a == null && v == null) return miss(6, "NetVolume or area");
+    return a != null ? { section: 6, unit: "m²", qty: a, desc: "Ground stabilisation; sprayed concrete to faces" } : { section: 6, unit: "m³", qty: v, desc: "Ground stabilisation; sprayed concrete to faces" }; }
   switch (c) {
     case "IfcSlab": case "IfcFooting": case "IfcColumn": case "IfcBeam": case "IfcWall": case "IfcStair": {
       if (c === "IfcWall" && !isConc(e)) {
