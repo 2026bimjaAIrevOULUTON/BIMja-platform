@@ -38,7 +38,8 @@ export function installField(bus) {
 
   bus.register("field_draft", (a, cmd) => {
     const now = stamp(a); const d = compose(a.from || {}, { element, record: (id) => S().records[id] });
-    const r = upsert(S(), { ...d, assigned_to: a.assigned_to, activity: a.activity, due: a.due }, { actor: who(a, cmd), now, project: project() });
+    for (const k of ["assigned_to", "activity", "due"]) if (a[k] !== undefined) d[k] = a[k]; // the caller's values win; otherwise keep what the source gave (e.g. the inspection's activity)
+    checkAct(d.activity); const r = upsert(S(), d, { actor: who(a, cmd), now, project: project() });
     return { ...withRefs(r), note: "drafted from model data: review the text, then issue it with field_transition" };
   });
 

@@ -73,9 +73,14 @@ const nextNo = (s, type, project) => { s.seq[type] = (s.seq[type] || 0) + 1; con
 /** Create or update a record (draft fields only change while it is not closed). */
 export function upsert(s, a, { actor, now, project }) {
   if (a.id) { const r = s.records[a.id] || fail(`no record ${a.id}`, "no_such_element"); if (CLOSED.has(r.status)) fail(`${a.id} is ${r.status}: reopen or raise a new one`);
+    const before = JSON.stringify(["zone", "permit_type", "valid_from", "valid_to", "checklist"].map((k) => r[k]));
     for (const k of ["title", "description", "elements", "zone", "level", "discipline", "assigned_to", "due", "priority", "activity", "spec_ref", "drawing_refs", "cost_impact", "time_impact_days", "valid_from", "valid_to", "permit_type", "checklist", "itp_point", "severity", "root_cause", "corrective_action"])
       if (a[k] !== undefined) r[k] = a[k];
-    r.history.push({ at: now, by: actor, action: "edited" }); validate(r); return r; }
+    r.history.push({ at: now, by: actor, action: "edited" }); validate(r);
+    // a permit whose zone, work type, window or checklist changes after approval goes back for approval (and its conflict check)
+    if (r.type === "permit" && ["approved", "active", "suspended"].includes(r.status) && JSON.stringify(["zone", "permit_type", "valid_from", "valid_to", "checklist"].map((k) => r[k])) !== before) {
+      r.history.push({ at: now, by: actor, action: `${r.status} -> requested`, note: "safety-critical fields changed: approval withdrawn" }); r.status = "requested"; r.approved_by = null; r.reapproval = true; }
+    return r; }
   const type = a.type; if (!TYPES[type]) fail(`type must be ${Object.keys(TYPES).join(", ")}`);
   if (!a.title || String(a.title).trim().length < 4) fail("give a title (what is needed, in a few words)");
   const created = today(now);
@@ -151,10 +156,10 @@ export function transition(s, a, { actor, now }) {
 
 /** Register with ageing, overdue flags and simple KPIs (open by type, overdue, average turnaround). */
 export function register(s, { type, status, overdue, element, activity, now } = {}) {
-  const t = toMs(today(now)); let rows = Object.values(s.records);
+  const t = toMs(today(now)); const tNow = now == null ? Date.now() : toMs(String(now).length > 10 ? now : `${now}T23:59:59Z`); let rows = Object.values(s.records);
   if (type) rows = rows.filter((r) => r.type === type); if (status) rows = rows.filter((r) => r.status === status);
   if (element) rows = rows.filter((r) => r.elements.includes(element)); if (activity) rows = rows.filter((r) => r.activity === activity);
-  const view = rows.map((r) => { const open = !CLOSED.has(r.status) && r.status !== "draft"; const od = r.type === "permit" ? open && toMs(r.valid_to) < t /* window passed but not closed */ : open && !["answered", "returned", "inspected", "verified"].includes(r.status) && toMs(r.due) < t;
+  const view = rows.map((r) => { const open = !CLOSED.has(r.status) && r.status !== "draft"; const od = r.type === "permit" ? open && toMs(r.valid_to) < tNow /* window passed but not closed (to the minute) */ : open && !["answered", "returned", "inspected", "verified"].includes(r.status) && toMs(r.due) < t;
     return { id: r.id, type: r.type, title: r.title, status: r.status, priority: r.priority, raised: r.raised, raised_by: r.raised_by, assigned_to: r.assigned_to, due: r.due, overdue: od, days_open: Math.round(((r.closed ? toMs(r.closed) : t) - toMs(r.raised)) / DAY), days_overdue: od ? Math.round((t - toMs(r.due)) / DAY) : 0, elements: r.elements.length, activity: r.activity, zone: r.zone, revision: r.revision, review_code: r.review_code || null, result: r.result || null }; })
     .filter((r) => (overdue ? r.overdue : true)).sort((x, y) => (x.id < y.id ? -1 : 1));
   const kpi = {}; for (const k of Object.keys(TYPES)) { const all = Object.values(s.records).filter((r) => r.type === k); const closed = all.filter((r) => r.closed && !["void", "cancelled"].includes(r.status));
