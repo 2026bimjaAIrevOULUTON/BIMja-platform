@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-179 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+181 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -172,6 +172,8 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | `sheet_transform` | Sheet-to-model anchors for a sheet: for every viewport its projection, scale, view plane, view depth, paper box and the 4x4 sheet-to-model matrix (paper mm to model mm), with a round-trip check | `sheet`: id<br>e.g. `{"sheet":"D2"}` | read |
 | `sheet_locate` | Every sheet and viewport that shows a model point or element, and where it falls on the paper (mm): for issue pins shared between sheets and the model | `point`: [x,y,z]?; `element`: id?<br>e.g. `{"element":"W1"}` | read |
 | `sheet_segments` | A sheet's linework inside each anchored viewport, lifted into model coordinates (what the 3D overlay draws) | `sheet`: id; `viewport`: string?; `limit`: number?<br>e.g. `{"sheet":"D2"}` | read |
+| `sheet_import` | Import drawings from other tools: per PDF page its size, sheet size (A0-A4, ANSI, ARCH), stated scale and text (read from the PDF with pdf.js by the app or an agent), ready to align | `name`: string; `pages`: [{page, size_mm, texts?, number?, title?, revision?, scale?}]<br>e.g. `{"name":"A-101.pdf","pages":[{"page":1,"size_mm":[841,594]}]}` | write |
+| `sheet_align` | Align an imported plan to the model: mode grids matches the drawing's grid bubbles to the model grids (scale, position, rejected stray text); mode points fits picked paper/model point pairs (least squares, residual in mm); sits at the level's cut plane | `sheet`: string; `mode`: grids\|points?; `picks`: [{paper:[x,y], model:[x,y]}]?; `level`: id?; `cut`: mm?; `z`: mm?; `use_stated_scale`: boolean?<br>e.g. `{"sheet":"A-101","mode":"grids","level":"L1"}` | write |
 | `sheets_import` | Store sheet-to-model anchors for external sheets (from the Revit bridge or another tool): per viewport a 4x4 sheet-to-model matrix in mm, paper box, cut plane and view depth; then sheet_locate and sheet_overlay work on them | `source`: string?; `model`: string?; `sheets`: [{number, name, revision, size_mm, viewports:[{view, view_type, box_mm, anchored, regions:[{sheet_to_model}], cut_plane_mm, depth_bottom_mm}]}]<br>e.g. `{"source":"revit","sheets":[{"number":"A-101","viewports":[]}]}` | write |
 
 ## time

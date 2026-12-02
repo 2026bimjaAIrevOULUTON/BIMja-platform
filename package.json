@@ -45,6 +45,7 @@
     "delaunator": "5.1.0",
     "laz-perf": "^0.0.7",
     "manifold-3d": "3.5.5",
+    "pdfjs-dist": "^6.5.438",
     "proj4": "2.19.10",
     "three": "^0.187.0",
     "web-ifc": "^0.0.79",
