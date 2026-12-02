@@ -55,6 +55,9 @@ export function cpm(schedule, { data_date = null, extra = {} } = {}) {
   const shift = (k, t, L) => (!L ? t : L > 0 ? k.finishAt(k.cum(t) + L) : k.startAt(k.cum(t) + L)); // lag on the predecessor calendar
   const unshift = (k, t, L) => (!L ? t : L > 0 ? k.startAt(k.cum(t) - L) : k.finishAt(k.cum(t) - L));
   const lagOf = (l) => (+l.lag_hours || 0) * 3600000;
+  // a finish lower bound at instant t: t itself when it is working time (or a period end), otherwise the next working
+  // instant, so a finish is never earlier than the logic or a constraint requires
+  const lbF = (k, t) => { const f = f_(k, t); return f >= t ? t : s_(k, t); };
   const R = new Map(); // id -> result
   // the earliest start a predecessor link allows for activity r (already snapped to r's calendar)
   const reqStart = (l, r) => { const p = R.get(l.from), kp = calOf.get(l.from), k = r.k, L = lagOf(l);
@@ -73,17 +76,18 @@ export function cpm(schedule, { data_date = null, extra = {} } = {}) {
       const c = a.constraint, cd = c ? toMs(c.date) : NaN; /* finish constraints still hold once started */
       if (c && Number.isFinite(cd) && ((c.type === "FNET" && r.EF < cd) || c.type === "MFO")) r.EF = cd; r.from = from; r.rem = Math.max(0, wb(k, from, r.EF)); }
     else {
-      let es = preds.get(id).length ? -Infinity : s_(k, toMs(a.start));
-      for (const l of preds.get(id)) { const t = reqStart(l, r); if (t > es) es = t; }
+      let es = preds.get(id).length ? -Infinity : s_(k, toMs(a.start)); let minEF = -Infinity;
+      for (const l of preds.get(id)) { const t = reqStart(l, r); if (t > es) es = t;
+        if (l.type === "FF" || l.type === "SF") { const p = R.get(l.from); const b = lbF(k, shift(calOf.get(l.from), l.type === "FF" ? p.EF : p.ES, lagOf(l))); if (b > minEF) minEF = b; } }
       if (Number.isFinite(DD) && es < DD) es = s_(k, DD);
       const c = a.constraint; const cd = c ? toMs(c.date) : NaN;
       if (c && Number.isFinite(cd)) {
         if (c.type === "SNET" && es < cd) es = s_(k, cd);
-        if (c.type === "FNET" && add(k, es, r.dur) < cd) es = sub(k, f_(k, cd), r.dur);
+        if (c.type === "FNET") { if (add(k, es, r.dur) < cd) es = sub(k, f_(k, cd), r.dur); minEF = Math.max(minEF, lbF(k, cd)); }
         if (c.type === "MSO") es = s_(k, cd);
         if (c.type === "MFO") es = sub(k, f_(k, cd), r.dur);
       }
-      r.ES = es; r.EF = r.dur ? add(k, es, r.dur) : es; r.state = "not_started";
+      r.ES = es; r.EF = Math.max(r.dur ? add(k, es, r.dur) : es, c?.type === "MFO" ? -Infinity : minEF); r.state = "not_started";
     }
     R.set(id, r);
   }

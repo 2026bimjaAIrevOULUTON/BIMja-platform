@@ -17,10 +17,21 @@ assert.equal((k.cum(T("2026-01-12")) - k.cum(T("2026-01-05"))) / k.dayMs, 4, "Mo
 // far in both directions without drift
 const s0 = k.cum(T("2026-01-05T08:00")); assert.equal(k.cum(k.finishAt(s0 + 600 * k.dayMs)) - s0, 600 * k.dayMs); assert.equal(s0 - k.cum(k.startAt(s0 - 900 * k.dayMs)), 900 * k.dayMs);
 // UAE midday break exception on a 6x10 day (07-12, 13-18 = 10 h; 07-12:30, 15-18 = 8.5 h)
-const u = compile(normCalendar({ preset: "6x10", exceptions: [{ from: "2026-06-15", to: "2026-09-15", hours: [[7, 12.5], [15, 18]], name: "break" }] }, "u"));
+const u = compile(normCalendar({ preset: "6x10", exceptions: [{ from: "2026-06-15", to: "2026-09-15", hours: [[7, 12.5], [15, 18]], only_working_days: true, name: "break" }] }, "u"));
 assert.equal((u.cum(T("2026-07-02")) - u.cum(T("2026-07-01"))) / 36e5, 8.5); assert.equal((u.cum(T("2026-05-07")) - u.cum(T("2026-05-06"))) / 36e5, 10);
 assert.equal((u.cum(T("2026-07-06")) - u.cum(T("2026-07-05"))) / 36e5, 0, "Sunday off");
 assert.throws(() => normCalendar({ work_days: ["mon"], hours: [[8, 13], [12, 17]] }), /overlap/);
+// review fix: a dated working exception on a normally closed day counts (Saturday overtime)
+{ const o = compile(normCalendar({ preset: "5x8", exceptions: [{ date: "2026-01-10", hours: [[8, 17]] }] }, "o")); assert.equal((o.cum(T("2026-01-11")) - o.cum(T("2026-01-10"))) / 36e5, 9); }
+// review fix: FF from a 24/7 predecessor finishing Sunday 17:00 -> a Mon-Fri successor cannot finish before it
+{ const s = { calendar: "w", calendars: { w: { preset: "5x8" }, c: { preset: "24x7" } }, wbs: {}, activities: {
+    P: { id: "P", name: "P", start: "2026-01-05T08:00", finish: "2026-01-11T17:00", calendar: "c" }, S: { id: "S", name: "S", start: "2026-01-05", finish: "2026-01-06" } },
+    links: [{ id: "1", from: "P", to: "S", type: "FF" }] };
+  const r = cpmPublic(s); const S_ = r.activities.find((x) => x.id === "S"); assert.ok(S_.early_finish >= "2026-01-11", `successor finishes ${S_.early_finish}, not before Sunday`);
+  // FNET on a Sunday: the finish moves to the next working time, not back to Friday
+  const s2 = JSON.parse(JSON.stringify(s)); s2.links = []; s2.activities.S.constraint = { type: "FNET", date: "2026-01-11T12:00" }; const f = cpmPublic(s2).activities.find((x) => x.id === "S");
+  assert.ok(f.early_finish >= "2026-01-11", `FNET honoured (${f.early_finish})`); }
+
 assert.throws(() => normCalendar({ preset: "7x24" }), /unknown preset/);
 
 // ---------- CPM on working time
