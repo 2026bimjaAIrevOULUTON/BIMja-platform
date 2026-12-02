@@ -121,6 +121,18 @@ assert.ok(Object.values(b.extra.scan.clouds).some((c) => c.name === "Site.rcp" &
 const saved = ok(run(b, "save")); assert.ok(saved.extra.scan.detections.SCAN1 && JSON.stringify(saved).length < 2e6);
 const b2 = installCore(new Bus()); ok(run(b2, "load_project", { project: saved })); assert.equal(refusal(run(b2, "scan_detect", { scan: "SCAN1" })), "unavailable");
 
+// a slab detected near (not at) an existing level keeps its scanned elevation
+{ const bl = installCore(new Bus()); await bl.scanReady;
+  const det2 = { elements: [{ id: "F1", kind: "floor", level_z: 100, thickness: 200, boundary: [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], rms: 3 }] };
+  bl.extra.scan = { clouds: { SCANX: { id: "SCANX", name: "t", count: 1 } }, detections: { SCANX: det2 } };
+  const r = ok(run(bl, "scan_to_bim", { scan: "SCANX" })); const el = bl.model.elements.find((x) => x.id === r.elements[0].id);
+  const L = bl.model.level(el.level); assert.equal(L.elevation + el.base + el.height, 100, `slab top at scanned 100 mm (got ${L.elevation + el.base + el.height})`); }
+// headless runner: scan_import by path works on the first command
+{ const { writeFileSync: wf, mkdtempSync } = await import("node:fs"); const os = await import("node:os"); const { execFileSync } = await import("node:child_process");
+  const dir = mkdtempSync(os.tmpdir() + "/bimja-scan-"); wf(dir + "/p.xyz", "0 0 0\n1 0 0\n0 1 0\n");
+  wf(dir + "/plan.json", JSON.stringify({ commands: [{ name: "scan_import", args: { path: dir + "/p.xyz", units: "m" } }, { name: "scan_list", args: {} }] }));
+  const out = execFileSync(process.execPath, ["skills/bimja/scripts/bimja.mjs", dir + "/plan.json", "--out", dir], { encoding: "utf8" });
+  assert.ok(!/cannot read files/.test(out), "runner can read scan files: " + out.slice(0, 300)); }
 // ---------- real files (optional)
 if (process.argv.includes("--real")) {
   for (const [f, n] of [["/tmp/e57data/reference/bunnyDouble.e57", 30571], ["/tmp/e57data/reference/bunnyInt32.e57", 30571], ["/tmp/e57data/self/ColouredCubeFloat.e57", 7680]]) if (existsSync(f)) { const r = readE57(readFileSync(f)); assert.ok(r.ok && r.count === n, `${f}: ${r.error || r.count}`); }
