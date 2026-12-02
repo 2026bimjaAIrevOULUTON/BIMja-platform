@@ -52,7 +52,9 @@ export function cpm(schedule, { data_date = null, extra = {} } = {}) {
     if (isDone(a) && a.actual_start && a.actual_finish) { r.ES = toMs(a.actual_start); r.EF = toMs(a.actual_finish); r.fixedStart = r.fixedFinish = true; r.dur = r.EF - r.ES; r.rem = 0; r.state = "done"; }
     else if (isDone(a)) { r.rem = 0; r.ES = toMs(a.actual_start || a.start); r.EF = toMs(a.actual_finish || a.finish); r.fixedStart = r.fixedFinish = true; r.state = "done"; }
     else if (isStarted(a)) { r.ES = toMs(a.actual_start || a.start); r.fixedStart = true; r.state = "in_progress";
-      const rem = durOf(a) * (1 - frac(a.percent)) + (extra[id] || 0); /* extra = added remaining time (risk runs, CP test) */ const from = Number.isFinite(DD) ? Math.max(DD, r.ES) : r.ES + (dur - rem); r.EF = from + rem; r.rem = rem; }
+      const rem = durOf(a) * (1 - frac(a.percent)) + (extra[id] || 0); /* extra = added remaining time (risk runs, CP test) */ const from = Number.isFinite(DD) ? Math.max(DD, r.ES) : r.ES + (dur - rem); r.EF = from + rem;
+      const c = a.constraint, cd = c ? toMs(c.date) : NaN; /* finish constraints still hold once started */
+      if (c && Number.isFinite(cd) && ((c.type === "FNET" && r.EF < cd) || c.type === "MFO")) r.EF = cd; r.rem = r.EF - from; }
     else {
       let es = preds.get(id).length ? -Infinity : toMs(a.start);
       for (const l of preds.get(id)) { const p = R.get(l.from), L = lagOf(l);
@@ -177,10 +179,13 @@ export function evm(schedule, { data_date, baseline = null, history = [], by = "
   const DD = toMs(data_date); if (!Number.isFinite(DD)) fail("evm needs a data_date (YYYY-MM-DD): set one with progress or pass it");
   const acts = Object.values(schedule.activities); const budgeted = acts.filter((a) => +bOf(a, baseline).budget > 0 || +a.budget > 0);
   if (!budgeted.length) fail("no budgets: cost-load the schedule with budget {from_estimate:true} or budget {activity, amount}", "no_such_element");
-  const BACof = (a) => +(bOf(a, baseline).budget ?? a.budget) || +a.budget || 0;
+  // a frozen baseline budget wins, even when it is zero; without a baseline entry use the current budget
+  const BACof = (a) => { const b = baseline?.activities?.[a.id]; return b && b.budget != null ? +b.budget || 0 : +a.budget || 0; };
   let BAC = 0, PV = 0, EV = 0, AC = 0; const groups = {}; const missingAC = [];
-  for (const a of acts) { const bac = BACof(a); if (!bac) continue; const b = bOf(a, baseline);
-    const pv = bac * plannedFrac(b, DD), ev = bac * frac(a.percent), ac = +a.actual_cost || 0; if (ev > 0 && a.actual_cost == null) missingAC.push(a.id);
+  const unbudgetedAC = [];
+  for (const a of acts) { const bac = BACof(a); const ac = +a.actual_cost || 0; if (!bac && !ac) continue; const b = bOf(a, baseline);
+    if (!bac && ac) unbudgetedAC.push(a.id); // spend on unbudgeted work still counts in AC, CPI and EAC
+    const pv = bac * plannedFrac(b, DD), ev = bac * frac(a.percent); if (ev > 0 && a.actual_cost == null) missingAC.push(a.id);
     BAC += bac; PV += pv; EV += ev; AC += ac;
     const g = by === "wbs" ? (schedule.wbs?.[a.wbs]?.name || a.wbs || "(no WBS)") : a.id; const G = (groups[g] ||= { group: g, BAC: 0, PV: 0, EV: 0, AC: 0 }); G.BAC += bac; G.PV += pv; G.EV += ev; G.AC += ac; }
   const ratios = (o) => ({ ...o, BAC: r2(o.BAC), PV: r2(o.PV), EV: r2(o.EV), AC: r2(o.AC), SV: r2(o.EV - o.PV), CV: r2(o.EV - o.AC), SPI: o.PV ? r3(o.EV / o.PV) : null, CPI: o.AC ? r3(o.EV / o.AC) : null });
@@ -202,7 +207,7 @@ export function evm(schedule, { data_date, baseline = null, history = [], by = "
     earned_schedule: { ES_days: d1(ESd), AT_days: d1(AT), SPI_t: spit, SV_t_days: d1(ESd - AT), forecast_finish: spit ? date(bs + plannedDur / spit) : null, baseline_finish: date(bf) },
     groups: Object.values(groups).map(ratios).sort((x, y) => (x.group < y.group ? -1 : 1)),
     curve, history: history.map((h) => ({ date: h.date, EV: r2(h.EV), AC: r2(h.AC), PV: r2(h.PV) })),
-    warnings: [...(baseline ? [] : ["no baseline: PV uses the current plan (set one with schedule_baseline)"]), ...(missingAC.length ? [`${missingAC.length} activities have progress but no actual cost: CPI understates spend`] : [])],
+    warnings: [...(baseline ? [] : ["no baseline: PV uses the current plan (set one with schedule_baseline)"]), ...(missingAC.length ? [`${missingAC.length} activities have progress but no actual cost: CPI understates spend`] : []), ...(unbudgetedAC.length ? [`${unbudgetedAC.length} activities have actual cost but no budget (${unbudgetedAC.slice(0, 5).join(", ")}): their spend is in AC`] : [])],
   };
 }
 
