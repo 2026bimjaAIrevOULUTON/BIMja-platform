@@ -4,7 +4,7 @@
 
 BIMja is a BIM platform that runs entirely in your browser. It models, coordinates, schedules (4D), costs (5D), draws and hands over a building on open standards (IFC), and runs a georeferenced digital twin. Your model is never uploaded.
 
-People and AI agents use the same 171 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
+People and AI agents use the same 177 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
 
 ![BIMja showing an IFC house model, with the seven delivery stages across the top](docs/images/bimja-app.png)
 
@@ -29,6 +29,7 @@ People and AI agents use the same 171 commands. A person clicks in the app; an a
 | Project controls | Critical path with progress (float, driving path, constraints, out-of-sequence progress), DCMA 14-point schedule check, earned value with earned schedule and S-curve, cost loading from the 5D estimate, Monte Carlo delay risk (P50/P80/P90) with explainable activity scores, and a controls dashboard (HTML, XLSX) |
 | Site workflows | RFIs, submittals (review codes A–D, resubmission), inspection requests (ITP hold/witness), NCRs (root cause, action, verification) and permits to work (prerequisites, zone conflicts), linked to elements and activities, with FIDIC 2017 / NEC4 clause references, drafting from clashes and failed inspections, separation of duties, a register with KPIs, and open items feeding delay risk |
 | Quantity surveying | Bill of quantities in the RICS NRM2 work-section breakdown measured from the model and priced at the 5D rates (agrees with the estimate), interim valuations from schedule progress with agreed variations, materials on site, retention (with limit) and previous certificates; XLSX |
+| Sheets in 3D | Every scaled viewport BIMja draws records its exact sheet-to-model transform; sheets overlay the 3D model at their cut planes; `sheet_locate` finds every sheet that shows an element (shared issue pins); Revit sheets anchor through the bridge (`revit_sheets`) |
 | Scan to BIM | Point clouds in E57, LAS, LAZ, PLY, PTS, PTX, XYZ/CSV (Autodesk RCP/RCS through Revit); detects levels, slabs, walls with thickness, columns and pipes, models them with provenance and fit, and sends them to Revit |
 | Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
 

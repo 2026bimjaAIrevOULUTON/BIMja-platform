@@ -117,3 +117,11 @@ Autodesk ReCap formats can only be read by Autodesk software, so BIMja reads the
 - `revit_pointcloud {action: "link", path: "D:/Scans/Site.rcp"}`: the add-in calls `PointCloudType.Create` and `PointCloudInstance.Create` (Revit's built-in rcp/rcs engines).
 - `revit_pointcloud {action: "sample", max_points, spacing, box?}`: `PointCloudInstance.GetPoints` with a box filter in model coordinates. The points (mm, model coordinates, colour) come back in the ack and arrive in BIMja as a `scan_import` to approve; then `scan_detect` and `scan_to_bim`.
 - The instance transform is applied to the returned points (`apply_transform: false` turns it off). Check the first sample against the point cloud in Revit, since this has not yet been tested in a live Revit session.
+
+## Sheet transforms
+
+`revit_sheets {sheets?: ["A-101"]}` asks the bridge for every viewport's sheet-to-model transform. For each viewport the bridge composes `Viewport.GetProjectionToSheetTransform()` with each `View.GetModelToProjectionTransforms()` region and inverts it. Plans also report their cut plane and view depth from `GetViewRange()`. The values are returned in millimetres in Revit internal coordinates. BIMja receives them as a `sheets_import` proposal. Once you apply it, `sheet_locate` and `sheet_overlay` work on the Revit sheets.
+
+Schedules, legends, drafting views and 3D views are listed as not anchored. A split crop region gives one transform per region.
+
+After importing, check one sheet with `sheet_overlay`: the grids should sit on the model's grids. This has been compiled for Revit 2025, 2026 and 2027, but not yet run inside Revit.

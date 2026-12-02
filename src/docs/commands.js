@@ -5,6 +5,7 @@ import { PACKS, SHEET_KINDS, packSheets, penetrations, spools } from "./services
 import { toManifold, needKernel } from "../author/kernel.js";
 import { triangulate } from "../author/geom.js";
 import { toSVG, toPDF, toDXF } from "./render.js";
+import { toModel, toPaper, shows, fromMatrix } from "./sheetxf.js";
 import { xlsx, toBase64 } from "../cost/xlsx.js";
 import { zip } from "../coord/zip.js";
 import { schedule } from "../author/model.js";
@@ -95,6 +96,57 @@ export function installDocs(bus) {
     if (f === "pdf") return { ...base, base64: toBase64(toPDF([comp], { title: s.title })) };
     fail("format must be svg, pdf or dxf");
   }, { kind: "read" });
+
+  // ---------- sheet-to-model anchors (overlay, shared issue pins, drawing checks build on these)
+  const compOf = (s) => (s.external ? { number: { container: s.number }, paper: "external", w: s.size_mm?.[0] || null, h: s.size_mm?.[1] || null, scale: null, viewports: s.viewports, items: s.viewports.filter((v) => v.anchored).flatMap((v) => { const [x0, y0, x1, y1] = v.paper_box; return [{ t: "poly", pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }]; }) } : composeSheet(bus.model, D(), withSite(s), {}));
+  const ext = () => (D().external ||= {});
+  const anySheet = (id) => D().sheets.find((s) => s.id === id) || ext()[id] || fail(`no sheet ${id}: run sheets_auto, sheet or revit_sheets first`, "no_such_element");
+  bus.register("sheet_transform", (a) => {
+    const s = anySheet(a.sheet); const c = compOf(s);
+    // self-check: send each grid intersection or level line through the transform and back
+    const vps = c.viewports.map((vp) => { if (!vp.anchored) return vp; const p0 = toModel(vp, [vp.paper_box[0], vp.paper_box[1]]); const back = toPaper(vp, p0).xy;
+      return { ...vp, round_trip_mm: Math.round(Math.hypot(back[0] - vp.paper_box[0], back[1] - vp.paper_box[1]) * 1e6) / 1e6 }; });
+    return { sheet: s.id, number: c.number.container, source: s.external ? s.source : "bimja", paper: c.paper, size_mm: [c.w, c.h], scale: c.scale, viewports: vps, anchored: vps.filter((v) => v.anchored).length,
+      note: "sheet_to_model is a 4x4 column-major matrix: paper [x, y, 0, 1] in mm to model [x, y, z, 1] in mm" };
+  }, { kind: "read" });
+  bus.register("sheet_locate", (a) => {
+    const p = a.point || (a.element ? (() => { const e = bus.model.elements.find((x) => x.id === a.element) || fail(`no element ${a.element}`, "no_such_element"); const b = solidOf(e); return [(b.xmin + b.xmax) / 2, (b.ymin + b.ymax) / 2, (b.zmin + b.zmax) / 2]; })() : fail("give point [x, y, z] (mm) or element"));
+    if (!Array.isArray(p) || p.length !== 3 || p.some((v) => !Number.isFinite(+v))) fail("point must be [x, y, z] in mm");
+    const hits = []; for (const s of [...D().sheets, ...Object.values(ext())]) { let c; try { c = compOf(s); } catch { continue; }
+      for (const vp of c.viewports) if (shows(vp, p)) { const { xy, depth } = toPaper(vp, p); hits.push({ sheet: s.id, number: c.number.container, title: s.title, viewport: vp.id, view: vp.title, kind: vp.kind, at_mm: xy.map((v) => Math.round(v * 10) / 10), depth_mm: Math.round(depth) }); } }
+    return { point: p.map((v) => Math.round(v)), sheets: hits };
+  }, { kind: "read" });
+  bus.register("sheet_segments", (a) => {
+    // the sheet's linework inside each anchored viewport, lifted into model coordinates (what sheet_overlay draws in 3D)
+    const s = anySheet(a.sheet); const c = compOf(s); const out = []; const lim = a.limit ?? 20000;
+    const inBox = (q, b) => q[0] >= b[0] - 0.5 && q[0] <= b[2] + 0.5 && q[1] >= b[1] - 0.5 && q[1] <= b[3] + 0.5;
+    for (const vp of c.viewports.filter((v) => v.anchored && (!a.viewport || v.id === a.viewport))) { const segs = [];
+      for (const it of c.items) { const pairs = it.t === "line" ? [it.p] : it.t === "poly" ? it.pts.map((q, i) => [q, it.pts[(i + 1) % it.pts.length]]) : [];
+        for (const [p, q] of pairs) if (inBox(p, vp.paper_box) && inBox(q, vp.paper_box) && segs.length < lim) segs.push([toModel(vp, p).map(Math.round), toModel(vp, q).map(Math.round)]); }
+      out.push({ viewport: vp.id, view: vp.title, kind: vp.kind, segments: segs }); }
+    return { sheet: s.id, number: c.number.container, viewports: out, count: out.reduce((n, v) => n + v.segments.length, 0) };
+  }, { kind: "read" });
+
+  // Revit sheets: the bridge exports each viewport's composed transform; they arrive as a proposal to apply
+  bus.register("revit_sheets", (a) => {
+    const st = (bus.extra.revit ||= { seq: 0, outbox: [], ids: {}, mirror: null, catalogue: null, inbox: [] });
+    const op = { op: "sheets" }; if (a.sheets) { if (!Array.isArray(a.sheets) || !a.sheets.length) fail("sheets must be a list of sheet numbers"); op.sheets = a.sheets.map((x) => String(x).slice(0, 60)); }
+    const o = { seq: ++st.seq, ...op }; st.outbox.push(o);
+    return { queued: 1, seq: [o.seq, o.seq], connected: !!bus.revitLink?.connected, note: "the BIMja Bridge sends each sheet's viewport transforms back; they arrive as a sheets_import proposal to apply" };
+  });
+  bus.register("sheets_import", (a) => {
+    const list = a.sheets; if (!Array.isArray(list) || !list.length) fail("no sheets in the import");
+    const src = a.source || "revit"; const out = [];
+    for (const sh of list) { const number = String(sh.number || "").slice(0, 60); if (!number) fail("every sheet needs a number");
+      const vps = []; (sh.viewports || []).forEach((v, i) => { const box = v.box_mm || v.paper_box; const regions = v.regions || (v.sheet_to_model ? [{ sheet_to_model: v.sheet_to_model }] : []);
+        if (!v.anchored || !regions.length) { vps.push({ id: `V${i + 1}`, title: v.view, kind: v.view_type, anchored: false, source: src, reason: v.reason || "not anchored" }); return; }
+        regions.forEach((r, k) => { const m = r.sheet_to_model; if (!Array.isArray(m) || m.length !== 16 || m.some((x) => !Number.isFinite(+x))) fail(`${number}: sheet_to_model must be 16 numbers`);
+          vps.push(fromMatrix({ id: regions.length > 1 ? `V${i + 1}.${k + 1}` : `V${i + 1}`, title: v.view, kind: v.view_type, m: m.map(Number), paperBox: box, plane: v.cut_plane_mm ?? null,
+            depth: v.cut_plane_mm != null && v.depth_bottom_mm != null ? { bottom: v.depth_bottom_mm, top: v.cut_plane_mm } : null, level: v.level || null, source: src })); }); });
+      ext()[number] = { id: number, external: true, source: src, model: a.model || null, number, title: sh.name || number, revision: sh.revision || "", size_mm: sh.size_mm || null, viewports: vps };
+      out.push({ sheet: number, viewports: vps.length, anchored: vps.filter((v) => v.anchored).length }); }
+    return { imported: out.length, sheets: out, note: "check alignment: run sheet_overlay on one sheet and confirm the grids sit on the model's grids" };
+  });
 
   bus.register("register", () => ({ standard: D().standard, sheets: D().sheets.map((s) => ({ id: s.id, kind: s.kind, title: s.title, ...sheetNumber(D(), bus.model, s) })), register: D().register }), { kind: "read" });
 
