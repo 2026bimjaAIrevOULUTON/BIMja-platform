@@ -6,6 +6,7 @@ import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
 import { toModel, toPaper } from "../src/docs/sheetxf.js";
+import { readPdf, fitSimilarity, scaleFrom, sheetSize } from "../src/docs/pdfsheet.js";
 
 await (await import("../src/author/kernel.js")).loadKernel();
 const run = (b, n, a = {}, actor = "human") => b.execute({ name: n, args: a, actor });
@@ -58,4 +59,23 @@ assert.deepEqual([rt.viewports[0].projection, rt.viewports[0].scale, rt.viewport
 const rl = ok(run(b, "sheet_locate", { point: [2000, 2000, 1000] })).sheets.find((h) => h.sheet === "A-101"); assert.deepEqual(rl.at_mm, [420, 320], "model (2000, 2000) is at paper (420, 320)");
 assert.ok(ok(run(b, "sheet_segments", { sheet: "A-101" })).viewports[0].segments.every((sg) => sg.every((p) => p[2] === 1200)), "frame drawn at the cut plane");
 assert.equal(run(b, "sheets_import", { sheets: [{ number: "X", viewports: [{ anchored: true, regions: [{ sheet_to_model: [1, 2] }] }] }] }).refusals[0].code, "bad_arg");
-console.log(`ok sheets: plan, sections, elevations and drafted GA anchored exactly (round trip 0 mm), isometrics unanchored, sheet_locate pins map back`);
+// ---------- drawings from other tools: BIMja's own GA plan as a PDF, read back with pdf.js, metadata stripped,
+// re-aligned from its grid bubbles; the result must match BIMja's exact anchor
+assert.equal(scaleFrom(["SCALE 1 : 50 @ A1"]), 50); assert.equal(scaleFrom(["Revision 1:3"]), null); assert.equal(sheetSize([841, 594]), "A1");
+{ const f = fitSimilarity([[0, 0], [100, 0], [0, 50]], [[1000, 2000], [1000, 12000], [-4000, 2000]]); assert.ok(Math.abs(f.s - 100) < 1e-9 && Math.abs(f.theta - Math.PI / 2) < 1e-9 && f.rms_mm < 1e-6, "rotated 90°, 1:100"); }
+for (const [n, x] of [["1", 0], ["2", 5000], ["3", 10000]]) ok(run(b, "grid", { name: n, start: [x, -2000], end: [x, 10000] }));
+for (const [n, y] of [["A", 0], ["B", 4000], ["C", 8000]]) ok(run(b, "grid", { name: n, start: [-2000, y], end: [12000, y] }));
+ok(run(b, "sheet", { kind: "ga", title: "GA with grids" })); const gaId = b.extra.docs.sheets.at(-1).id;
+const pages = await readPdf(Buffer.from(ok(run(b, "drawing", { sheet: gaId, format: "pdf" })).base64, "base64"));
+assert.equal(pages.length, 1); assert.equal(pages[0].scale, 100); assert.ok(pages[0].sheet_size);
+ok(run(b, "sheet_import", { name: "Consultant-GA.pdf", pages: pages.map((p) => ({ ...p, number: "C-GA-101" })) }));
+const ag = ok(run(b, "sheet_align", { sheet: "C-GA-101", mode: "grids", level: "L1" }));
+assert.equal(ag.scale, 100); assert.ok(ag.residual_mm < 15, `residual ${ag.residual_mm}`); assert.deepEqual([...ag.matched.x, ...ag.matched.y].sort(), ["1", "2", "3", "A", "B", "C"]);
+const both = ok(run(b, "sheet_locate", { point: [2000, 2000, 1000] })).sheets; const own = both.find((h) => h.sheet === gaId).at_mm, ext = both.find((h) => h.sheet === "C-GA-101").at_mm;
+assert.ok(Math.hypot(own[0] - ext[0], own[1] - ext[1]) < 0.3, `external alignment agrees with the exact anchor: ${own} vs ${ext}`);
+// picked points: three picks, one off by 200 mm, shows in the residual
+const truth = toPaper(ok(run(b, "sheet_transform", { sheet: gaId })).viewports[0], [0, 0, 1200]).xy, t2 = toPaper(ok(run(b, "sheet_transform", { sheet: gaId })).viewports[0], [10000, 8000, 1200]).xy, t3 = toPaper(ok(run(b, "sheet_transform", { sheet: gaId })).viewports[0], [10000, 0, 1200]).xy;
+const ap = ok(run(b, "sheet_align", { sheet: "C-GA-101", level: "L1", picks: [{ paper: truth, model: [0, 0] }, { paper: t2, model: [10000, 8000] }, { paper: t3, model: [10200, 0] }] }));
+assert.ok(ap.residual_mm > 50, "a bad pick shows in the residual"); assert.ok(ap.warnings.some((w) => /residual|scale/.test(w)));
+assert.equal(run(b, "sheet_align", { sheet: "C-GA-101", picks: [{ paper: [1, 1], model: [0, 0] }] }).refusals[0].code, "bad_arg");
+console.log(`ok sheets: plan, sections, elevations and drafted GA anchored exactly, Revit import, a GA PDF re-aligned from its grid bubbles at 1:${ag.scale} (residual ${ag.residual_mm} mm), bad picks caught`);

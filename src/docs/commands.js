@@ -6,6 +6,7 @@ import { toManifold, needKernel } from "../author/kernel.js";
 import { triangulate } from "../author/geom.js";
 import { toSVG, toPDF, toDXF } from "./render.js";
 import { toModel, toPaper, shows, fromMatrix } from "./sheetxf.js";
+import { fitSimilarity, similarityMatrix, sheetSize, scaleFrom, alignByGrids } from "./pdfsheet.js";
 import { xlsx, toBase64 } from "../cost/xlsx.js";
 import { zip } from "../coord/zip.js";
 import { schedule } from "../author/model.js";
@@ -146,6 +147,42 @@ export function installDocs(bus) {
       ext()[number] = { id: number, external: true, source: src, model: a.model || null, number, title: sh.name || number, revision: sh.revision || "", size_mm: sh.size_mm || null, viewports: vps };
       out.push({ sheet: number, viewports: vps.length, anchored: vps.filter((v) => v.anchored).length }); }
     return { imported: out.length, sheets: out, note: "check alignment: run sheet_overlay on one sheet and confirm the grids sit on the model's grids" };
+  });
+
+  // drawings from other tools: the page's facts (read from the PDF by the app or an agent), then a picked alignment
+  bus.register("sheet_import", (a) => {
+    const name = String(a.name || "").slice(0, 200) || fail("give the file name"); const pages = a.pages; if (!Array.isArray(pages) || !pages.length) fail("give pages [{page, size_mm, texts?}] read from the PDF");
+    const out = [];
+    for (const p of pages) { const sz = p.size_mm; if (!Array.isArray(sz) || sz.length !== 2 || sz.some((v) => !(+v > 20))) fail(`page ${p.page}: size_mm must be [width, height] in mm`);
+      const texts = (p.texts || []).slice(0, 4000); const number = String(p.number || a.number || `${name.replace(/\.pdf$/i, "")}${pages.length > 1 ? `-p${p.page}` : ""}`).slice(0, 60);
+      ext()[number] = { id: number, external: true, source: "pdf", file: name, page: p.page || 1, number, title: String(p.title || name).slice(0, 200), revision: String(p.revision || ""), size_mm: sz,
+        sheet_size: sheetSize(sz), scale: p.scale ?? scaleFrom(texts.map((t) => t.text || t)), texts: texts.slice(0, 400), viewports: [] };
+      out.push({ sheet: number, page: p.page || 1, size_mm: sz, sheet_size: sheetSize(sz), scale: ext()[number].scale }); }
+    return { file: name, sheets: out, next: "align each page with sheet_align: two or more points picked on the paper and in the model (grid intersections work well)" };
+  });
+  bus.register("sheet_align", (a) => {
+    const s = ext()[a.sheet] || fail(`no imported sheet ${a.sheet}: sheet_import it first`, "no_such_element"); if (s.source === "revit") fail("Revit sheets are aligned by the bridge, not by hand");
+    const lvl0 = a.level ? bus.model.data.levels.find((l) => l.id === a.level || l.name === a.level) : null; const z0 = a.z != null ? +a.z : (lvl0 ? lvl0.elevation : 0) + (a.cut ?? 1200);
+    if ((a.mode || (a.picks ? "points" : "grids")) === "grids") {
+      const grids = (bus.model.data.grids || []).map((g) => ({ name: g.name, start: g.start || g.a, end: g.end || g.b })); if (grids.length < 2) fail("the model has no grids to match: add them with grid, or align with picks", "no_such_element");
+      const fit = alignByGrids(s.texts || [], grids, { stated: a.use_stated_scale === false ? null : s.scale });
+      const vp = fromMatrix({ id: "V1", title: s.title, kind: "plan", m: similarityMatrix(fit, z0), paperBox: [0, 0, s.size_mm[0], s.size_mm[1]], plane: z0, depth: { bottom: lvl0 ? lvl0.elevation : z0 - (a.cut ?? 1200), top: z0 }, level: lvl0?.id || null, source: "grids" });
+      vp.residual_mm = Math.round(fit.rms_mm * 10) / 10; s.viewports = [vp];
+      const warn = []; if (fit.matched.x.length + fit.matched.y.length < 3) warn.push("fewer than three grid lines matched: check the overlay"); if (s.scale && !fit.stated_scale_used && Math.abs(fit.s - s.scale) / s.scale > 0.02) warn.push(`fitted 1:${Math.round(fit.s)} differs from the stated 1:${s.scale}`);
+      return { sheet: s.id, mode: "grids", scale: Math.round(fit.s * 1000) / 1000, rotation_deg: 0, plane_mm: z0, residual_mm: vp.residual_mm, matched: fit.matched, bubbles: fit.bubbles, rejected_text: fit.rejected, warnings: warn };
+    }
+    const picks = a.picks; if (!Array.isArray(picks) || picks.length < 2) fail("give at least two picks [{paper: [x, y] mm, model: [x, y] mm}], or mode: grids");
+    for (const [i, p] of picks.entries()) if (![p.paper, p.model].every((q) => Array.isArray(q) && q.length >= 2 && q.slice(0, 2).every((v) => Number.isFinite(+v)))) fail(`picks[${i}]: paper and model must be [x, y]`);
+    const lvl = a.level ? bus.model.data.levels.find((l) => l.id === a.level || l.name === a.level) || fail(`no level ${a.level}`, "no_such_element") : null;
+    const z = a.z != null ? +a.z : (lvl ? lvl.elevation : 0) + (a.cut ?? 1200);
+    const fit = fitSimilarity(picks.map((p) => p.paper.map(Number)), picks.map((p) => p.model.map(Number)));
+    const scale = Math.round(fit.s * 1000) / 1000; const mirror = false;
+    const vp = fromMatrix({ id: "V1", title: s.title, kind: "plan", m: similarityMatrix(fit, z), paperBox: [0, 0, s.size_mm[0], s.size_mm[1]], plane: z, depth: { bottom: lvl ? lvl.elevation : z - (a.cut ?? 1200), top: z }, level: lvl?.id || null, source: picks.length === 2 ? "manual2" : "manual" });
+    vp.residual_mm = Math.round(fit.rms_mm * 10) / 10; vp.picks = picks; s.viewports = [vp];
+    const warn = []; if (s.scale && Math.abs(scale - s.scale) / s.scale > 0.02) warn.push(`fitted scale 1:${scale} differs from the sheet's stated 1:${s.scale} by more than 2%: check the picks`);
+    if (picks.length === 2) warn.push("two points fix the alignment exactly, so the residual cannot show a bad pick: add a third point to check it");
+    if (fit.rms_mm > 50) warn.push(`residual ${Math.round(fit.rms_mm)} mm: at least one pick is off`);
+    return { sheet: s.id, scale, rotation_deg: Math.round((fit.theta * 180) / Math.PI * 100) / 100, plane_mm: z, residual_mm: vp.residual_mm, residuals_mm: fit.residuals.map((r) => Math.round(r * 10) / 10), warnings: warn, mirrored: mirror };
   });
 
   bus.register("register", () => ({ standard: D().standard, sheets: D().sheets.map((s) => ({ id: s.id, kind: s.kind, title: s.title, ...sheetNumber(D(), bus.model, s) })), register: D().register }), { kind: "read" });
