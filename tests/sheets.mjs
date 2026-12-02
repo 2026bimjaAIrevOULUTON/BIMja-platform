@@ -45,6 +45,14 @@ assert.ok(loc.sheets.some((h) => h.sheet === kinds.plan), "plan shows it"); cons
 assert.deepEqual(toModel(vp, onPlan.at_mm).slice(0, 2).map(Math.round), [2000, 2000], "pin position maps back to the point");
 assert.ok(!ok(run(b, "sheet_locate", { point: [2000, 2000, 2000] })).sheets.some((h) => h.sheet === kinds.plan), "above the cut: not on the plan");
 assert.equal(run(b, "sheet_locate", { point: [1, 2] }).refusals[0].code, "bad_arg");
+// review fixes: walls/doors/floors/rooms locate (not only masses); a section shows only what lies beyond its cut
+{ const W = ok(run(b, "sheet_locate", { element: "W1" })); assert.ok(W.sheets.length > 0, "a wall is found on sheets");
+  const A = sec.viewports[0]; // section A: south projection, cut on y = plane, keeps y >= plane
+  const before = ok(run(b, "sheet_locate", { point: [2000, A.plane - 500, 1000] })).sheets.filter((h) => h.sheet === kinds.sections && h.viewport === "V1");
+  const beyond = ok(run(b, "sheet_locate", { point: [2000, A.plane + 500, 1000] })).sheets.filter((h) => h.sheet === kinds.sections && h.viewport === "V1");
+  assert.equal(before.length, 0, "a point on the viewer's side of section A is not on it"); assert.equal(beyond.length, 1, "a point beyond the cut is");
+  assert.deepEqual(A.cut, { axis: "y", min: A.plane }); }
+
 
 // Revit sheets: the bridge's composed transform for a 1:100 plan, cut 1200 mm, placed on a sheet with its model
 // origin at paper (400, 300). Sheet to model: model = (paper - 400/300) * 100.
