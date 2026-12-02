@@ -49,6 +49,12 @@ const e = evm(prog(), { data_date: D(6), baseline: BL });
 assert.deepEqual([e.BAC, e.PV, e.EV, e.AC, e.SPI, e.CPI, e.EAC], [1200, 800, 400, 500, 0.5, 0.8, 1500]);
 // earned schedule: PV reached 400 at day 3.5 (A done day 3, then B+C earn 200/day) -> SPI(t) 3.5/6
 assert.equal(e.earned_schedule.ES_days, 3.5); assert.equal(e.earned_schedule.SPI_t, 0.583);
+// review fixes: FNET holds on a started activity; spend on unbudgeted work counts; a frozen zero budget stays zero
+{ const s = net(); Object.assign(s.activities.B, { actual_start: D(3), percent: 0.5, constraint: { type: "FNET", date: D(12) } }); assert.equal(cpmPublic(s, { data_date: D(5) }).activities.find((a) => a.id === "B").early_finish, D(12)); }
+{ const s = prog(); s.activities.D.budget = 0; s.activities.D.actual_cost = 100; const e2 = evm(s, { data_date: D(6), baseline: BL }); assert.equal(e2.AC, 600, "D's spend counts even with a zero budget");
+  const BL0 = structuredClone(BL); BL0.activities.C.budget = 0; const s2 = prog(); s2.activities.C.budget = 500; s2.activities.C.percent = 1; s2.activities.C.actual_finish = D(5); s2.activities.C.actual_start = D(4);
+  assert.equal(evm(s2, { data_date: D(6), baseline: BL0 }).BAC, 1000, "BAC from the frozen baseline: C stays 0"); }
+{ const s = net(); for (const a of Object.values(s.activities)) a.budget = 0; s.activities.D.budget = 300; s.activities.A.actual_cost = 50; const e3 = evm(s, { data_date: D(2) }); assert.equal(e3.AC, 50); assert.ok(e3.warnings.some((w) => /actual cost but no budget \(A\)/.test(w))); }
 // DCMA
 const q = dcma14(prog(), { data_date: D(6), baseline: BL }); const chk = (n) => q.checks.find((x) => x.n === n);
 assert.equal(chk(12).finish_moved_days, 600); assert.equal(chk(12).pass, true);
