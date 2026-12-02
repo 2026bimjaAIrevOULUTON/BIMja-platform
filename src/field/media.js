@@ -17,16 +17,22 @@ export function installMedia(bus) {
     const action = a.action || "attach"; const m = M();
     if (action === "attach") {
       const rec = F().records[a.record] || fail(`no site record ${a.record}`, "no_such_element");
-      const data = String(a.data || "").replace(/^data:[^,]+,/, ""); if (!data || data.length < 100) fail("give the photo as base64 (JPEG or PNG)");
-      if (data.length > 8e6) fail("photo over about 6 MB: resize it before attaching");
-      const mime = /^\/9j\//.test(data) ? "image/jpeg" : /^iVBOR/.test(data) ? "image/png" : a.mime || fail("photos must be JPEG or PNG");
-      const hash = createHash(data); blobs.set(hash, data);
+      // the bytes never stay in the command (and so never in the log or a saved project): they go to the device store
+      // and the command keeps only the hash; a replay or another device then attaches by hash
+      let hash, mime, bytes;
+      if (a.data) { const data = String(a.data).replace(/^data:[^,]+,/, ""); if (data.length < 100) fail("give the photo as base64 (JPEG or PNG)");
+        if (data.length > 8e6) fail("photo over about 6 MB: resize it before attaching");
+        mime = /^\/9j\//.test(data) ? "image/jpeg" : /^iVBOR/.test(data) ? "image/png" : fail("photos must be JPEG or PNG");
+        hash = createHash(data); blobs.set(hash, data); bytes = Math.round(data.length * 0.75);
+        delete a.data; a.hash = hash; a.mime = mime; a.bytes = bytes; }
+      else if (a.hash) { hash = String(a.hash); if (!/^[a-f0-9]{8,64}$/.test(hash)) fail("bad photo hash"); mime = ["image/jpeg", "image/png"].includes(a.mime) ? a.mime : fail("mime must be image/jpeg or image/png"); bytes = +a.bytes || null; }
+      else fail("give the photo as base64 (JPEG or PNG)");
       const id = `PH-${String(++m.seq).padStart(5, "0")}`; const at = (a.at ||= new Date().toISOString());
       const pin = a.pin ? (a.pin.sheet ? { sheet: String(a.pin.sheet), xy: a.pin.xy.map(Number) } : a.pin.model ? { model: a.pin.model.map(Number) } : fail("pin is {sheet, xy} or {model: [x, y, z]}")) : null;
-      m.photos[id] = { id, record: rec.id, hash, mime, bytes: Math.round(data.length * 0.75), taken_at: a.taken_at || at, by: String(a.by || cmd?.actor || "human").slice(0, 60), caption: String(a.caption || "").slice(0, 300),
+      m.photos[id] = { id, record: rec.id, hash, mime, bytes, taken_at: a.taken_at || at, by: String(a.by || cmd?.actor || "human").slice(0, 60), caption: String(a.caption || "").slice(0, 300),
         gps: a.gps ? { lat: +a.gps.lat, lon: +a.gps.lon, acc_m: a.gps.acc_m != null ? +a.gps.acc_m : null } : null, pin };
       (rec.photos ||= []).push(id); rec.history.push({ at, by: m.photos[id].by, action: "photo attached", note: id });
-      return { ...m.photos[id], stored_on_device: true };
+      return { ...m.photos[id], stored_on_device: blobs.has(hash) };
     }
     if (action === "list") return { photos: Object.values(m.photos).filter((p) => !a.record || p.record === a.record) };
     if (action === "get") { const p = m.photos[a.id] || fail(`no photo ${a.id}`, "no_such_element"); const d = blobs.get(p.hash); return { ...p, data: d || null, ...(d ? {} : { note: "the image is on the device that took it: sync or re-attach it" }) }; }
@@ -41,8 +47,9 @@ export function installMedia(bus) {
       if (kind === "record") F().records[id] || fail(`no site record ${id}`, "no_such_element");
       else if (kind === "sheet") (bus.extra.docs?.sheets || []).some((s) => s.id === id) || bus.extra.docs?.external?.[id] || fail(`no sheet ${id}`, "no_such_element");
       else bus.model.elements.find((e) => e.id === id && (kind === "element" || e.kind === "room")) || fail(`no ${kind} ${id}`, "no_such_element");
-      const existing = Object.values(m.qr).find((q) => q.kind === kind && q.id === id); const code = existing?.code || `${(F().project || "BJ").toUpperCase()}-${kind[0].toUpperCase()}${String(++m.seq).padStart(4, "0")}`;
+      // a sheet print is identified by its revision: a new revision gets a new code, so older prints keep resolving as superseded
       const rev = kind === "sheet" ? (bus.extra.docs?.register || []).filter((r) => r.sheet === id).at(-1)?.rev || "" : "";
+      const existing = Object.values(m.qr).find((q) => q.kind === kind && q.id === id && (kind !== "sheet" || q.rev === rev)); const code = existing?.code || `${(F().project || "BJ").toUpperCase()}-${kind[0].toUpperCase()}${String(++m.seq).padStart(4, "0")}`;
       m.qr[code] = { code, kind, id, rev, created: existing?.created || (a.at ||= new Date().toISOString()) };
       const url = `${a.base_url || APP_URL}#qr=${encodeURIComponent(code)}`; const q = qrcode(0, "M"); q.addData(url); q.make();
       return { code, kind, id, url, svg: q.createSvgTag({ cellSize: a.cell ?? 4, margin: 4, scalable: true }) };

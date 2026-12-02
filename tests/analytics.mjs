@@ -17,6 +17,9 @@ assert.equal(run(b, "analytics_export", { mode: "delta" }).refusals[0].code, "ba
 const unzip = async (b64) => { const { inflateRawSync } = await import("node:zlib"); const buf = Buffer.from(b64, "base64"); const out = {}; let i = 0;
   while (buf.readUInt32LE(i) === 0x04034b50) { const m = buf.readUInt16LE(i + 8), cs = buf.readUInt32LE(i + 18), nl = buf.readUInt16LE(i + 26), xl = buf.readUInt16LE(i + 28); const name = buf.toString("utf8", i + 30, i + 30 + nl); const d = buf.subarray(i + 30 + nl + xl, i + 30 + nl + xl + cs); out[name] = (m === 8 ? inflateRawSync(d) : d).toString("utf8"); i += 30 + nl + xl + cs; } return out; };
 const full = ok(run(b, "analytics_export", {})); const F = await unzip(full.base64);
+{ // review fix: authored elements carry their level id (records expose the storey name), so dim_element joins dim_level
+  const { buildTables } = await import("../src/analytics/export.js"); const T = buildTables(b); const lv = new Set(T.dim_level.rows.map((r) => r.level_id));
+  const walls = T.dim_element.rows.filter((r) => r.ifc_class === "IfcWall"); assert.ok(walls.length && walls.every((r) => lv.has(r.level_id)), "every wall has a level that exists in dim_level"); }
 assert.ok(F["README.md"].includes("fact_activity.wbs_id → dim_wbs.wbs_id")); assert.equal(F["fact_activity.csv"].trim().split("\r\n").length, 6, "header + 5 activities");
 assert.ok(F["fact_activity.csv"].split("\r\n")[0].startsWith("activity_id,code,name,wbs_id,start,finish,baseline_start"));
 // progress one activity, raise and then void a site record, export the changes
