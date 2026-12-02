@@ -26,6 +26,9 @@ export function installTime(bus) {
     if (!Number.isFinite(toMs(next.start)) || !Number.isFinite(toMs(next.finish))) fail("give start and finish as dates (YYYY-MM-DD), or start and duration_days");
     if (toMs(next.finish) < toMs(next.start)) fail("finish is before start");
     if (!cur && !next.name) fail("a new activity needs a name");
+    if (a.constraint_type != null) { if (a.constraint_type === "none") delete next.constraint; else {
+      if (!["SNET", "FNET", "MSO", "MFO", "SNLT", "FNLT"].includes(a.constraint_type)) fail("constraint_type must be SNET, FNET, MSO, MFO, SNLT, FNLT or none");
+      if (!Number.isFinite(toMs(a.constraint_date))) fail("constraint_date must be a date (YYYY-MM-DD)"); next.constraint = { type: a.constraint_type, date: String(a.constraint_date) }; } }
     t.activities[id] = next;
     if (a.after != null) { // a finish-to-start link from a predecessor
       for (const p of [].concat(a.after)) { if (!t.activities[p]) fail(`no activity ${p}`, "no_such_element");

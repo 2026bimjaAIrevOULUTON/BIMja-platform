@@ -1,11 +1,11 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-152 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+160 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
-Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [revit](#revit) · [im](#im) · [scan](#scan)
+Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [controls](#controls) · [revit](#revit) · [im](#im) · [scan](#scan)
 
 ## session
 
@@ -165,12 +165,25 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 
 | Command | What it does | Args | Kind |
 |---|---|---|---|
-| `activity` | Add or edit a schedule activity (dates YYYY-MM-DD; type construct\|demolish\|temporary; after = finish-to-start predecessor) | `id`: string?; `name`: string; `start`: date; `finish`: date?; `duration_days`: number?; `type`: string?; `after`: id\|id[]?; `link_type`: FS\|SS\|FF\|SF?; `delete`: boolean?<br>e.g. `{"name":"Ground floor walls","start":"2026-02-02","duration_days":15}` | write |
+| `activity` | Add or edit a schedule activity (dates YYYY-MM-DD; type construct\|demolish\|temporary; after = finish-to-start predecessor) | `id`: string?; `name`: string; `start`: date; `finish`: date?; `duration_days`: number?; `type`: string?; `after`: id\|id[]?; `link_type`: FS\|SS\|FF\|SF?; `lag_hours`: number?; `constraint_type`: SNET\|FNET\|MSO\|MFO\|SNLT\|FNLT\|none?; `constraint_date`: date?; `delete`: boolean?<br>e.g. `{"name":"Ground floor walls","start":"2026-02-02","duration_days":15}` | write |
 | `link` | Link elements to an activity by id/GlobalId or by rule {kind, level, ifc_class, storey} | `activity`: id; `elements`: string[]?; `rule`: object?; `mode`: add\|replace\|remove?<br>e.g. `{"activity":"A01","rule":{"kind":"wall","level":"L1"}}` | write |
 | `schedule_import` | Import a Primavera P6 XML or MS Project XML (MSPDI) schedule | `xml`: string; `format`: p6\|mspdi\|auto?; `merge`: boolean?<br>e.g. `{"format":"auto","xml":"<APIBusinessObjects>…"}` | write |
 | `auto_sequence` | Build a construction sequence from the authored model: per level slab → walls → openings → fit-out, then roof; free-form solids by site works and rise (structure, then envelope); a finish date scales the programme to fit | `start`: date?; `finish`: date?; `keep`: boolean?<br>e.g. `{"start":"2026-01-05"}` | write |
 | `timeline` | Show the model at a date: built, active (orange), hidden, existing, removed; returns counts and a state hash | `date`: date?<br>e.g. `{"date":"2026-02-15"}` | view |
 | `animate` | Step through the schedule (from, to, step_days) and return each frame's state hash; play:true animates the view | `from`: date?; `to`: date?; `step_days`: number?; `play`: boolean?<br>e.g. `{"step_days":7}` | view |
+
+## controls
+
+| Command | What it does | Args | Kind |
+|---|---|---|---|
+| `schedule_baseline` | Freeze the current schedule (dates and activity budgets) as a named baseline and make it active; EVM planned value, DCMA missed tasks, BEI, CPLI and slip are measured against it | `name`: string?; `replace`: boolean?; `activate`: boolean?<br>e.g. `{"name":"BL1"}` | write |
+| `progress` | Set the data date and record progress: percent complete, actual start and finish, actual cost per activity; stores a period point (PV, EV, AC) for the S-curve | `data_date`: date?; `updates`: [{activity, percent?, actual_start?, actual_finish?, actual_cost?}]?<br>e.g. `{"data_date":"2026-03-02","updates":[{"activity":"A01","percent":100,"actual_finish":"2026-02-20","actual_cost":410000},{"activity":"A02","percent":40,"actual_cost":150000}]}` | write |
+| `budget` | Cost-load the schedule: each activity's budget from the 5D estimate of its linked elements (from_estimate), or set one activity's budget; reports priced elements that sit in no activity | `from_estimate`: boolean?; `activity`: id?; `amount`: number?; `currency`: string?<br>e.g. `{"from_estimate":true}` | write |
+| `cpm` | Critical path with progress: early and late dates, total and free float, critical activities and the driving path to the forecast finish (FS/SS/FF/SF links, lags, constraints; calendar days) | `data_date`: date?<br>e.g. `{"data_date":"2026-03-02"}` | read |
+| `schedule_check` | DCMA 14-point schedule assessment: logic, leads, lags, relationship types, hard constraints, high float, negative float, high duration, invalid dates, resources, missed tasks, critical path test, CPLI, BEI; each with count, threshold, pass and the activities involved | `data_date`: date?; `high_days`: number?<br>e.g. `{"data_date":"2026-03-02"}` | read |
+| `evm` | Earned value at the data date: BAC, PV, EV, AC, SV, CV, SPI, CPI, EAC, ETC, VAC, TCPI, earned schedule (SPI(t), forecast finish), by WBS, and the S-curve | `data_date`: date?; `by`: wbs\|activity?<br>e.g. `{"data_date":"2026-03-02"}` | read |
+| `delay_risk` | Delay risk: Monte Carlo on remaining durations (P50/P80/P90 finish, chance of the baseline finish, criticality index) and an explainable 0-100 risk score per activity with its reasons | `data_date`: date?; `iterations`: number?; `seed`: number?; `min`: number?; `max`: number?<br>e.g. `{"iterations":500}` | read |
+| `controls_report` | Project controls dashboard: KPIs, S-curve, driving critical path, DCMA 14-point table, delay risk and EVM by WBS, as JSON, a self-contained HTML page or an XLSX workbook | `format`: json\|html\|xlsx?; `data_date`: date?<br>e.g. `{"format":"html"}` | read |
 
 ## revit
 
