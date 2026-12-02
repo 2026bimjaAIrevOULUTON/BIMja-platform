@@ -5,7 +5,10 @@ import { STAGES, ROLES, PROJECT_TYPES, assembleTeam, responsibilityMatrix } from
 const fail = (m, code = "bad_arg") => { throw Object.assign(new Error(m), { code }); };
 const clean = (v, n = 200) => (v == null ? undefined : String(v).replace(/[\u0000-\u001f]/g, " ").slice(0, n));
 
+import { installBlockers } from "./blockers.js";
+
 export function installTeam(bus) {
+  installBlockers(bus);
   bus.register("project_brief", (a) => {
     if (a.type != null && !PROJECT_TYPES[a.type]) fail(`type must be one of ${Object.keys(PROJECT_TYPES).join(", ")}`);
     const b = (bus.extra.brief = { ...(bus.extra.brief || {}) });
