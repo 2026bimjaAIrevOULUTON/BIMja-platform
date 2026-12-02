@@ -239,5 +239,5 @@ export function siteSectionView(model, site) {
   const prof = (grid, layer, dash, w) => { let prev = null; for (let i = 0; i < grid.nx; i++) { const z = grid.z[j * grid.nx + i]; const p = Number.isFinite(z) ? [(g.x0 + i * g.cell) * 1000, (z - ffl) * 1000] : null; if (p && prev) P.lines.push({ p: [prev, p], layer, w, dash }); prev = p; } };
   if (j >= 0 && j < g.ny) { prof(g, "ground", true, 0.35); if (v.proposed) prof(v.proposed, "grading", false, 0.5); }
   P.lines = P.lines.filter((l) => l.layer !== "ground" || l.dash); // the section's own flat ground line gives way to the survey
-  return { prims: P, box: bboxOf(P), title: "Site section S-S", kind: "site_section" };
+  return { prims: P, box: bboxOf(P), title: "Site section S-S", kind: "site_section", axis: sec.axis, at: sec.at };
 }

@@ -18,6 +18,10 @@ assert.ok(!JSON.stringify(b.extra).includes("AAAAAAAAAAAAAAAAAAAA"), "image byte
 assert.equal(ok(run(b, "photo", { action: "get", id: ph.id })).data, jpeg, "bytes on this device");
 no(run(b, "photo", { action: "attach", record: rec.id, data: "GIF89a" + "A".repeat(200) }), "bad_arg");
 no(run(b, "photo", { action: "attach", record: "nope", data: jpeg }), "no_such_element");
+// review fix: the bytes are not kept in the command log (or a saved project); the log keeps the hash, and replay attaches by hash
+const logged = b.log.find((e) => e.name === "photo"); assert.equal(logged.args.data, undefined); assert.equal(logged.args.hash, ph.hash);
+assert.ok(!JSON.stringify(ok(run(b, "save"))).includes(jpeg.slice(40, 140)), "no image bytes in the saved project");
+{ const rb = Bus.replay(b.log, () => installCore(new Bus())); assert.equal(Object.values(rb.extra.media.photos)[0].hash, ph.hash, "replay re-attaches by hash"); }
 // save / load elsewhere: metadata travels, bytes do not
 const saved = ok(run(b, "save")); const b2 = installCore(new Bus()); ok(run(b2, "load_project", { project: saved }));
 const g2 = ok(run(b2, "photo", { action: "get", id: ph.id })); assert.equal(g2.data, null); assert.match(g2.note, /device/);
@@ -33,5 +37,8 @@ const plan = b.extra.docs.sheets.find((s) => s.kind === "plan").id; ok(run(b, "p
 const qs = ok(run(b, "qr", { action: "generate", target: { sheet: plan } })); assert.equal(ok(run(b, "qr", { action: "resolve", code: qs.code })).superseded, false);
 ok(run(b, "publish", { status: "S2", sheets: [plan], date: "2026-03-15" })); const st = ok(run(b, "qr", { action: "resolve", code: qs.code }));
 assert.equal(st.superseded, true); assert.match(st.warning, /current revision/);
+// review fix: printing the new revision gets a new code; the old print still resolves as superseded
+const qs2 = ok(run(b, "qr", { action: "generate", target: { sheet: plan } })); assert.notEqual(qs2.code, qs.code);
+assert.equal(ok(run(b, "qr", { action: "resolve", code: qs2.code })).superseded, false); assert.equal(ok(run(b, "qr", { action: "resolve", code: qs.code })).superseded, true, "the P01 print stays superseded");
 no(run(b, "qr", { action: "resolve", code: "XX-Z9999" }), "no_such_element"); no(run(b, "qr", { action: "generate", target: { room: wall.id } }), "no_such_element");
 console.log(`ok media: photo metadata in the project and bytes on the device, QR for room/element/sheet resolves to open records and sheets, superseded print warns`);
