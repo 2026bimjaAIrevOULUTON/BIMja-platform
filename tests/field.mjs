@@ -72,6 +72,20 @@ ok(run(b, "field_transition", { id: p1.id, to: "active", at: "2026-03-03T08:00:0
 const pc = ok(run(b, "permit_check", { zone: "B1-sump", at: "2026-03-03T10:00:00Z" })); assert.equal(pc.permits.length, 1); assert.equal(pc.conflicts.length, 0);
 no(run(b, "field_record", { type: "permit", permit_type: "hot_work", title: "Long permit", zone: "L1", valid_from: "2026-03-01", valid_to: "2026-03-20" }), "bad_arg", /7 days/);
 
+// review fixes: editing an approved permit's safety fields withdraws the approval; expiry is checked to the minute
+{ const p3 = ok(run(b, "field_record", { type: "permit", permit_type: "work_at_height", title: "Façade access", zone: "L2-west", valid_from: "2026-03-05T07:00:00Z", valid_to: "2026-03-05T17:00:00Z", checklist: Object.fromEntries(PERMITS.work_at_height.map((q) => [q, true])), by: "Supervisor", at: T0 }));
+  ok(run(b, "field_transition", { id: p3.id, to: "requested", by: "Supervisor", at: T0 })); ok(run(b, "field_transition", { id: p3.id, to: "approved", by: "Permit authority", at: T0 }));
+  const ed = ok(run(b, "field_record", { id: p3.id, zone: "B1-sump", by: "Supervisor", at: T0 })); assert.equal(ed.status, "requested"); assert.equal(ed.approved_by, null);
+  ok(run(b, "field_record", { id: p3.id, title: "Façade access, west", by: "Supervisor", at: T0 })); assert.equal(b.extra.field.records[p3.id].status, "requested", "a title edit is not safety-critical but approval stays withdrawn");
+  ok(run(b, "field_transition", { id: p3.id, to: "approved", by: "Permit authority", at: T0 }));
+  assert.ok(!ok(run(b, "field_register", { type: "permit", overdue: true, as_of: "2026-03-05T16:00:00Z" })).records.some((r) => r.id === p3.id));
+  assert.ok(ok(run(b, "field_register", { type: "permit", overdue: true, as_of: "2026-03-05T18:00:00Z" })).records.some((r) => r.id === p3.id), "17:00 expiry is overdue at 18:00 the same day");
+  ok(run(b, "field_transition", { id: p3.id, to: "cancelled", by: "Supervisor", at: T0 })); }
+// the NCR drafted from a failed inspection keeps the inspection's activity
+ok(run(b, "auto_sequence", { start: "2026-03-02" })); const actX = Object.keys(b.extra.time.activities)[0];
+{ const ir2 = ok(run(b, "field_record", { type: "inspection", title: "Slab reinforcement before pour", activity: actX, by: "Contractor", at: T0 }));
+  ok(run(b, "field_transition", { id: ir2.id, to: "requested", by: "Contractor", at: T0 })); ok(run(b, "field_transition", { id: ir2.id, to: "inspected", result: "fail", response: "Cover short", by: "Engineer", at: T0 }));
+  assert.equal(ok(run(b, "field_draft", { from: { kind: "inspection", id: ir2.id }, by: "Engineer", at: T0 })).activity, actX); }
 // ---------- draft an RFI from a real clash
 ok(run(b, "mass", { outline: [[1000, -500], [1300, -500], [1300, 500], [1000, 500]], height: 2500, discipline: "S", name: "Column C1" }));
 ok(run(b, "mass", { outline: [[0, -100], [3000, -100], [3000, 100], [0, 100]], base: 2000, height: 300, discipline: "M", name: "Duct D1" }));
@@ -94,7 +108,6 @@ assert.deepEqual(ok(run(b, "field_register", { type: "permit", overdue: true, as
 assert.equal(Buffer.from(ok(run(b, "field_register", { format: "xlsx" })).base64, "base64").subarray(0, 2).toString(), "PK");
 
 // ---------- open items feed delay risk for the activity whose elements they touch
-ok(run(b, "auto_sequence", { start: "2026-03-02" }));
 const act = Object.values(b.extra.time.activities).find((a) => (a.elements || []).includes(W1)) || Object.values(b.extra.time.activities).find((a) => (a.elements || []).some((e) => b.cost.elements().get(e)?.globalId === b.cost.elements().get(W1)?.globalId));
 ok(run(b, "field_record", { id: open2.id, elements: [W1], by: "Site engineer" }));
 ok(run(b, "progress", { data_date: "2026-03-15" }));
