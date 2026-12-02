@@ -19,7 +19,7 @@ export function installQS(bus) {
     if (a.format !== "xlsx") fail("format must be json or xlsx");
     const sum = [["Work section", "Title", `Total${b.currency ? ` (${b.currency})` : ""}`], ...b.bills.map((B) => [B.section, B.title, B.total]), ["", "Total carried to the form of tender", b.total]];
     const sheets = [{ name: "Summary", rows: sum }, ...b.bills.map((B) => ({ name: `WS${B.section}`, rows: [[`Work section ${B.section}: ${B.title}`], ["Item", "Description", "Qty", "Unit", "Rate", "Amount"], ...B.items.map((i) => [i.ref, i.description, i.qty, i.unit, i.rate ?? "", i.amount ?? ""]), ["", "Carried to summary", "", "", "", B.total]] })),
-      { name: "Notes", rows: b.notes.map((n) => [n]).concat(b.unclassified.map((u) => [`Not classified: ${u.id} ${u.ifc_class} ${u.name}`])) }];
+      { name: "Notes", rows: b.notes.map((n) => [n]).concat(b.unclassified.map((u) => [`Not classified: ${u.id} ${u.ifc_class} ${u.name}`]), b.unmeasured.map((u) => [`Not measured (needs ${u.needs}): ${u.id} ${u.ifc_class} ${u.name}`])) }];
     return { format: "xlsx", file: "bill-of-quantities-nrm2.xlsx", base64: toBase64(xlsx(sheets)) };
   }, { kind: "read" });
 
