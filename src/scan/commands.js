@@ -20,8 +20,11 @@ function readSync(name, data, o) {
 
 export function installScan(bus) {
   bus.scanData ||= new Map(); bus.scanStage ||= new Map();
-  if (typeof window === "undefined") { warmLaz().catch(() => { /* reported when a LAZ file is read */ });
-    const fsName = "node:fs"; import(/* @vite-ignore */ fsName).then((fs) => { bus.readFile ||= (p) => new Uint8Array(fs.readFileSync(p)); }).catch(() => {}); }
+  // Headless: file access and the LAZ decoder load asynchronously; runners await bus.scanReady before executing commands.
+  if (typeof window === "undefined") { const fsName = "node:fs";
+    bus.scanReady = Promise.all([warmLaz().catch(() => { /* reported when a LAZ file is read */ }),
+      import(/* @vite-ignore */ fsName).then((fs) => { bus.readFile ||= (p) => new Uint8Array(fs.readFileSync(p)); }).catch(() => {})]).then(() => true); }
+  else bus.scanReady = Promise.resolve(true);
   const S = () => scanState(bus);
   const cloudOf = (id) => { const s = S(); const c = s.clouds[id || Object.keys(s.clouds).pop()]; if (!c) fail(id ? `no scan ${id}` : "import a point cloud first (scan_import)", "no_such_element");
     const d = bus.scanData.get(c.id); if (!d) fail(`the points of ${c.id} are not in memory (scans are not saved with the project): import ${c.name} again`, "unavailable"); return { c, d }; };
@@ -85,7 +88,7 @@ export function installScan(bus) {
     for (const e of els) {
       try {
         let res;
-        if (e.kind === "floor") { const lv = levelFor(e.level_z); const L = m.level(lv); res = run("mass", { outline: e.boundary, base: -(e.thickness || 200), height: e.thickness || 200, level: lv, ifc_class: "IfcSlab", material: "Concrete (as scanned)", name: `Scan slab ${(L.elevation / 1000).toFixed(2)}` }); }
+        if (e.kind === "floor") { const lv = levelFor(e.level_z); const L = m.level(lv); res = run("mass", { outline: e.boundary, base: (e.level_z - L.elevation) - (e.thickness || 200), height: e.thickness || 200, level: lv, ifc_class: "IfcSlab", material: "Concrete (as scanned)", name: `Scan slab ${(L.elevation / 1000).toFixed(2)}` }); }
         else if (e.kind === "ceiling") { const lv = levelFor(e.level_z); const L = m.level(lv); const [x0, y0, x1, y1] = e.box; res = run("mass", { outline: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], base: e.z - L.elevation, height: 20, level: lv, ifc_class: "IfcCovering", name: "Scan ceiling" }); }
         else if (e.kind === "wall") { const lv = levelFor(e.level_z); const L = m.level(lv); res = run("wall", { start: e.start, end: e.end, level: lv, type: typeFor(e.thickness), height: Math.max(300, e.height - (L.elevation - e.base_z)) }); }
         else if (e.kind === "column") { const lv = levelFor(e.level_z); const L = m.level(lv); const base = e.base_z - L.elevation;

@@ -19,7 +19,7 @@ const HOME = resolve(process.env.BIMJA_HOME || join(dirname(fileURLToPath(import
 const imp = (p) => import(pathToFileURL(join(HOME, p)).href);
 const { Bus } = await imp("src/core/bus.js"); const { installCore } = await imp("src/core/handlers.js");
 try { await (await imp("src/author/kernel.js")).loadKernel(); } catch (e) { console.error(`geometry kernel unavailable (${e.message}); booleans and clash_model will refuse`); }
-const bus = installCore(new Bus());
+const bus = installCore(new Bus()); await bus.scanReady;
 const out = resolve(opt("out") || "bimja-out"); mkdirSync(out, { recursive: true });
 const safe = (s) => String(s).replace(/[^\w.\-]+/g, "_").slice(0, 120) || "file";
 const run = (name, args = {}) => bus.execute({ name, args, actor: "agent:bimja-skill", apply: true });
