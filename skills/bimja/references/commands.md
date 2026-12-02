@@ -1,11 +1,11 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-177 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+179 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
-Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [revit](#revit) · [qs](#qs) · [controls](#controls) · [im](#im) · [scan](#scan)
+Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [code](#code) · [revit](#revit) · [qs](#qs) · [controls](#controls) · [im](#im) · [scan](#scan)
 
 ## session
 
@@ -184,6 +184,13 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | `auto_sequence` | Build a construction sequence from the authored model: per level slab → walls → openings → fit-out, then roof; free-form solids by site works and rise (structure, then envelope); a finish date scales the programme to fit | `start`: date?; `finish`: date?; `keep`: boolean?<br>e.g. `{"start":"2026-01-05"}` | write |
 | `timeline` | Show the model at a date: built, active (orange), hidden, existing, removed; returns counts and a state hash | `date`: date?<br>e.g. `{"date":"2026-02-15"}` | view |
 | `animate` | Step through the schedule (from, to, step_days) and return each frame's state hash; play:true animates the view | `from`: date?; `to`: date?; `step_days`: number?; `play`: boolean?<br>e.g. `{"step_days":7}` | view |
+
+## code
+
+| Command | What it does | Args | Kind |
+|---|---|---|---|
+| `code_check` | Check the model against building code rules that can be measured from it (Dubai Building Code 2021: room areas and least dimensions, clear heights, corridor widths, entry/exit and toilet door widths, stairs, guards, ramps), each with clause, required and found values; pass, fail or cannot check; JSON or XLSX | `code`: dbc-2021?; `corridor_width_m`: number?; `slab_mm`: number?; `uses`: {roomId: use}?; `format`: json\|xlsx?<br>e.g. `{"code":"dbc-2021"}` | read |
+| `code_raise` | Raise an RFI to the design team for each code check failure (one per element and rule, linked to the element, skipping ones already raised) | `code`: dbc-2021?; `by`: string?; `corridor_width_m`: number?; `slab_mm`: number?; `uses`: {roomId: use}?<br>e.g. `{"code":"dbc-2021","by":"BIM coordinator"}` | write |
 
 ## revit
 
