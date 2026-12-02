@@ -23,3 +23,7 @@ Run `npm run review:delivery -- manifest.json` before the professional issue rev
 
 
 [Reviewed upstream capabilities](survey-delivery-sources.md) · [Synthetic example manifest](../../../examples/delivery/review.json)
+
+## Initiate a specialist at the point a blocker is discovered
+
+Run delivery_review on the BIMja bus for each revision-scoped package. It dispatches every finding, performs the first role-specific project inspection and retains a task in the saved project. For an issue identified from a render, drawing or inspection use blocker_dispatch immediately, passing the scope, a stable key, role, asset IDs and the concrete next action. Reuse the same scope and key on retry. Read blocker_tasks through the UI command palette, runner or MCP. Run the assigned work under agent:<role>; reference its drawing, model or field evidence when an independent reviewer calls blocker_verify. A recurring finding reopens the same task. Field measurements and engineering decisions stay with their responsible professionals.
