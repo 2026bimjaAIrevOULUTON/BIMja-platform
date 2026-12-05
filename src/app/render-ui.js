@@ -58,7 +58,7 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   act("[data-frames]",async()=>{
     status("Rendering frame sequence…");
     const from=dialog.querySelector("[name=from]").value,to=dialog.querySelector("[name=to]").value;
-    const args={offline:dialog.querySelector("[name=offline]").checked,frames:+dialog.querySelector("[name=frames]").value,width:+dialog.querySelector("[name=width]").value,height:+dialog.querySelector("[name=height]").value,
+    const args={video:dialog.querySelector("[name=video]").checked,offline:dialog.querySelector("[name=offline]").checked,frames:+dialog.querySelector("[name=frames]").value,width:+dialog.querySelector("[name=width]").value,height:+dialog.querySelector("[name=height]").value,
       samples:+dialog.querySelector("[name=samples]").value,...(bus.extra.render?.cameraPaths?.tour?{camera_path:"tour"}:{}),
       ...(from?{from,to:to||from,view:dialog.querySelector("[name=timeView]").value}:{})};
     const r=await invoke("render_4d",args);

@@ -218,7 +218,8 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     busy=true;abort=new AbortController();viewer.renderLocked=true;
     const oldCamera={position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov};
     const oldMeshes=viewer.meshes().map(m=>({m,visible:m.visible,material:m.material}));
-    const files=[];const rev=bus.rev;
+    const files=[];const rev=bus.rev;let video=null;
+    if(a.video)try{const {createVideo}=await import("./video.js");video=await createVideo(manifest);}catch(e){manifest.videoError=e.message;}
     const active=new THREE.MeshStandardMaterial({color:0xff9900,wireframe:false,clippingPlanes:[viewer.section]});
     const delayed=new THREE.MeshStandardMaterial({color:0x8844ff,wireframe:true,clippingPlanes:[viewer.section]});
     try{
@@ -237,8 +238,10 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
         const result=await renderFrame({...a,width:manifest.width,height:manifest.height});
         const bytes=Uint8Array.from(atob(result.dataURL.split(",")[1]),c=>c.charCodeAt(0));
         frame.sha256=await sha256(bytes);frame.renderer=result.renderer;files.push({name:frame.image,data:bytes});
+        if(video)try{await video.add(bytes,frame.index);}catch(e){manifest.videoError=e.message;video.dispose();video=null;}
         toast("Rendered frame "+(frame.index+1)+"/"+manifest.frames.length);
       }
+      if(video)try{const data=await video.finish();files.push({name:"render.webm",data});manifest.video={file:"render.webm",codec:"VP9",sha256:await sha256(data)};}catch(e){manifest.videoError=e.message;}
       files.push({name:"render-manifest.json",data:JSON.stringify(manifest,null,2)});
       return {mime:"application/zip",file:"bimja-render-frames.zip",base64:toBase64(zip(files)),manifest};
     }catch(e){
@@ -248,7 +251,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       return {mime:"application/zip",file:"bimja-render-partial.zip",base64:toBase64(zip(files)),manifest,incomplete:true,error:e.message};
     }finally{
       setCamera(oldCamera);for(const x of oldMeshes){x.m.visible=x.visible;x.m.material=x.material;}
-      active.dispose();delayed.dispose();busy=false;abort=null;viewer.renderLocked=false;safeSync();
+      video?.dispose();active.dispose();delayed.dispose();busy=false;abort=null;viewer.renderLocked=false;safeSync();
     }
   },read);
   return {sync:safeSync,importAsset:putAsset,capabilities};
