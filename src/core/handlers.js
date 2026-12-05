@@ -18,6 +18,7 @@ import { installIM } from "../im/commands.js";
 import { installScan } from "../scan/commands.js";
 import { installControls } from "../controls/commands.js";
 import { installField } from "../field/commands.js";
+import { installRender } from "../render/commands.js";
 import { installQS } from "../qs/commands.js";
 
 const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "mass", "revolve", "sweep", "boolean", "opening", "array", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
@@ -80,6 +81,7 @@ export function installCore(bus) {
   installControls(bus);
   installField(bus);
   installQS(bus);
+  installRender(bus);
   return bus;
 }
 

@@ -1,0 +1,220 @@
+import * as THREE from "three";
+import { renderState, number, cameraAt, fail } from "./state.js";
+import { makeManifest, timelineState } from "./manifest.js";
+import { faceOf, projectUV } from "./uv.js";
+import { getAsset, putAsset, sha256 } from "./assets.js";
+import { snapshotViewer, resourceLedger } from "./snapshot.js";
+import { zip } from "../coord/zip.js";
+import { toBase64 } from "../cost/xlsx.js";
+
+export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toast}) {
+  let busy=false,sequence=0,abort=null,environmentTexture=null,pmremTarget=null;
+  const originals=new WeakMap(),applied=new WeakMap(),textures=new Map();
+  const initial={tone:viewer.renderer.toneMapping,exposure:viewer.renderer.toneMappingExposure,background:viewer.scene.background.clone()};
+  const sun=viewer.scene.children.find(x=>x.isDirectionalLight),sunPosition=sun.position.clone(),sunIntensity=sun.intensity;
+  const read={kind:"view"},killed=()=>new URLSearchParams(location.search).get("quality")==="off";
+  const check=()=>{if(busy)throw Error("A render job is already running");};
+  const texture=async(hash,maxSize)=>{
+    const key=hash+"/"+maxSize;if(textures.has(key))return textures.get(key);
+    const asset=await getAsset(hash);let t;
+    if(asset.mime==="image/vnd.radiance"){
+      const {RGBELoader}=await import("three/examples/jsm/loaders/RGBELoader.js");
+      const p=new RGBELoader().parse(asset.bytes);
+      t=new THREE.DataTexture(p.data,p.width,p.height,THREE.RGBAFormat,p.type);t.colorSpace=THREE.LinearSRGBColorSpace;
+      t.mapping=THREE.EquirectangularReflectionMapping;t.needsUpdate=true;
+    }else{
+      const bitmap=await createImageBitmap(new Blob([asset.bytes],{type:asset.mime}));
+      const ratio=Math.min(1,maxSize/Math.max(bitmap.width,bitmap.height));
+      const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+      canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+      t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    }
+    textures.set(key,t);return t;
+  };
+  async function sync(){
+    const token=++sequence,r=renderState(bus.extra),p=r.profile;
+    viewer.renderer.toneMapping=p.mode==="coordination"?initial.tone:THREE.ACESFilmicToneMapping;
+    viewer.renderer.toneMappingExposure=p.exposure;
+    viewer.renderer.shadowMap.enabled=p.mode!=="coordination"&&p.shadows;
+    viewer.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    viewer.scene.background=new THREE.Color(r.environment.background);
+    sun.castShadow=p.shadows;sun.shadow.mapSize.set(2048,2048);
+    const box=viewer.box(),size=box.isEmpty()?50:Math.max(10,box.getSize(new THREE.Vector3()).length());
+    const centre=box.isEmpty()?new THREE.Vector3():box.getCenter(new THREE.Vector3());
+    Object.assign(sun.shadow.camera,{left:-size,right:size,top:size,bottom:-size,near:0.1,far:size*5});sun.shadow.camera.updateProjectionMatrix();
+    if(r.environment.sun){
+      const d=r.environment.sun.direction;
+      sun.position.copy(centre).add(new THREE.Vector3(d[0],d[2],-d[1]).multiplyScalar(size*2));
+      sun.intensity=r.environment.sun.above_horizon?sunIntensity:0;
+      sun.target.position.copy(centre);if(!sun.target.parent)viewer.scene.add(sun.target);
+    }else{sun.position.copy(sunPosition);sun.intensity=sunIntensity;}
+    let environment=null;
+    if(r.environment.hdri)environment=await texture(r.environment.hdri,p.maxTextureSize);
+    else if(r.environment.studio&&p.mode!=="coordination"){
+      if(!pmremTarget){const {RoomEnvironment}=await import("three/examples/jsm/environments/RoomEnvironment.js");
+        const room=new RoomEnvironment(),generator=new THREE.PMREMGenerator(viewer.renderer);
+        try{pmremTarget=generator.fromScene(room);}finally{room.dispose();generator.dispose();}}
+      environment=pmremTarget.texture;
+    }
+    if(token!==sequence)return;
+    environmentTexture=environment;viewer.scene.environment=environment;
+    viewer.scene.environmentRotation.y=r.environment.rotation*Math.PI/180;
+    const materialCache=new Map();
+    const makeMaterial=async(key)=>{
+      if(materialCache.has(key))return materialCache.get(key);
+      const m=r.materials[key];if(!m)throw Error("Unknown material "+key);
+      const mt=new THREE.MeshPhysicalMaterial({color:m.color,roughness:m.roughness,metalness:m.metalness,opacity:m.opacity,transparent:m.opacity<1,
+        transmission:m.transmission,ior:m.ior,side:THREE.DoubleSide,clippingPlanes:[viewer.section]});
+      for(const channel of ["map","normalMap"])if(m[channel]){
+        mt[channel]=(await texture(m[channel],p.maxTextureSize)).clone();
+        mt[channel].colorSpace=channel==="map"?THREE.SRGBColorSpace:THREE.NoColorSpace;mt[channel].needsUpdate=true;
+      }
+      materialCache.set(key,mt);return mt;
+    };
+    for(const mesh of viewer.meshes()){
+      mesh.castShadow=mesh.receiveShadow=p.shadows;
+      if(!originals.has(mesh))originals.set(mesh,{material:mesh.userData.baseMat,geometry:mesh.geometry});
+      const original=originals.get(mesh);
+      const assignments=r.assignments.filter(x=>resolveElement(x.elementId)===(mesh.userData.authoredId??mesh.userData.expressID))
+        .sort((a,b)=>(a.face==="all"?0:1)-(b.face==="all"?0:1));
+      const signature=JSON.stringify([assignments,r.materials,p.maxTextureSize]);
+      if(applied.get(mesh)?.signature===signature)continue;
+      const previous=applied.get(mesh);
+      if(previous){previous.geometry?.dispose();for(const m of previous.materials||[]){m.map?.dispose();m.normalMap?.dispose();m.dispose();}}
+      mesh.geometry=original.geometry;mesh.userData.baseMat=original.material;mesh.material=original.material;
+      if(!assignments.length){applied.delete(mesh);continue;}
+      const geometry=original.geometry.index?original.geometry.toNonIndexed():original.geometry.clone();
+      if(!geometry.attributes.normal)geometry.computeVertexNormals();
+      const pos=geometry.attributes.position,norm=geometry.attributes.normal,oldUV=geometry.attributes.uv,uv=new Float32Array(pos.count*2);
+      const normalMatrix=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld),worldNormal=new THREE.Vector3();
+      const mats=[original.material],owned=[],indices=new Map();
+      for(const a of assignments){if(!indices.has(a.material)){
+        // Each mesh owns clones, so subsequent updates cannot dispose another mesh's material.
+        const mt=(await makeMaterial(a.material)).clone();owned.push(mt);indices.set(a.material,mats.length);mats.push(mt);
+      }}
+      if(token!==sequence){geometry.dispose();owned.forEach(m=>m.dispose());return;}
+      geometry.clearGroups();
+      for(let i=0;i<pos.count;i+=3){
+        worldNormal.fromBufferAttribute(norm,i).applyMatrix3(normalMatrix).normalize();
+        const face=faceOf(worldNormal.toArray()),assignment=assignments.filter(a=>a.face==="all"||a.face===face).at(-1);
+        geometry.addGroup(i,3,assignment?indices.get(assignment.material):0);
+        for(let j=i;j<i+3;j++){
+          const old=oldUV?[oldUV.getX(j),oldUV.getY(j)]:null;
+          const result=assignment?projectUV([pos.getX(j),pos.getY(j),pos.getZ(j)],[norm.getX(j),norm.getY(j),norm.getZ(j)],assignment.uv,old):old||[0,0];
+          uv.set(result,j*2);
+        }
+      }
+      geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));
+      geometry.userData.uvSource=oldUV?"source-or-explicit-override":"generated-box";
+      mesh.geometry=geometry;mesh.userData.baseMat=mats;mesh.material=mats;
+      applied.set(mesh,{signature,geometry,materials:owned});
+    }
+    // Cached templates are no longer used after per-mesh clones have been made.
+    for(const m of materialCache.values())m.dispose();
+    viewer.highlight(viewer._hl||[],viewer._ghost);
+  }
+  const safeSync=()=>sync().catch(e=>toast("Render settings: "+e.message));
+  bus.on(ev=>{if(ev.type==="applied"&&!busy)setTimeout(safeSync,0);});
+  addEventListener("bimja:loaded",safeSync);
+  function setCamera(c){
+    if(!c)return;
+    viewer.camera.position.fromArray(c.position);viewer.controls.target.fromArray(c.target);
+    viewer.camera.fov=c.fov;viewer.camera.lookAt(viewer.controls.target);viewer.camera.updateProjectionMatrix();viewer.camera.updateMatrixWorld();
+  }
+  async function capabilities(a={}){
+    const out={headless:false,webgl:true,realtime:true,manifest:true,webgpu:false,pathtracer:false,qualityDisabled:killed(),codecs:[],offline:"external-local-adapter"};
+    if(a.probe&&!killed()){
+      let q;
+      try{const {createQuality}=await import("./backends/quality.js");q=await createQuality({width:16,height:16,mode:"webgpu"});out.webgpu=true;out.pathtracer="experimental";out.limits={maxTextureDimension2D:q.device.limits.maxTextureDimension2D,maxBufferSize:q.device.limits.maxBufferSize};}
+      catch(e){out.reason=e.message;}finally{q?.dispose();}
+    }else out.reason="WebGPU requires an explicit probe; WebGL remains active";
+    if(globalThis.VideoEncoder)for(const codec of ["vp09.00.10.08","avc1.42001f"]){
+      try{if((await VideoEncoder.isConfigSupported({codec,width:1280,height:720,bitrate:4000000,framerate:25})).supported)out.codecs.push(codec);}catch{}
+    }
+    return out;
+  }
+  async function renderFrame(a={}){
+    const r=renderState(bus.extra),width=Math.round(number(a.width??1280,64,7680,"width")),height=Math.round(number(a.height??720,64,4320,"height"));
+    const mode=a.mode||r.profile.mode;
+    const frozen=snapshotViewer(viewer),ledger=resourceLedger(frozen.scene,width,height);
+    frozen.camera.aspect=width/height;frozen.camera.updateProjectionMatrix();
+    let q;
+    try{
+      if(ledger.estimatedBytes>512*1024*1024)throw Error("Render resource estimate exceeds 512 MiB; reduce textures or frame dimensions");
+      if(["quality","webgpu"].includes(mode)){
+        if(killed())throw Error("Quality renderer disabled by ?quality=off");
+        if(viewer.section.constant<1e6)throw Error("Quality export with active section is not supported; use realtime");
+        // PMREM CubeUV is a WebGL-specific resource. A local equirectangular HDRI is portable.
+        if(frozen.scene.environment?.mapping===THREE.CubeUVReflectionMapping)frozen.scene.environment=null;
+        const {createQuality}=await import("./backends/quality.js");
+        q=await createQuality({width,height,mode,exposure:r.profile.exposure,onLoss:reason=>toast("WebGL retained: "+reason)});
+        const dataURL=await q.render(frozen.scene,frozen.camera,{samples:a.samples??r.profile.samples,signal:abort?.signal});
+        return {dataURL,renderer:mode,ledger};
+      }
+      const renderer=viewer.renderer,oldSize=renderer.getSize(new THREE.Vector2()),pixelRatio=renderer.getPixelRatio(),alpha=renderer.getClearAlpha();
+      const oldBackground=frozen.scene.background;
+      try{renderer.setPixelRatio(1);renderer.setSize(width,height,false);if(a.transparent){frozen.scene.background=null;renderer.setClearAlpha(0);}
+        renderer.render(frozen.scene,frozen.camera);return {dataURL:renderer.domElement.toDataURL("image/png"),renderer:"webgl",ledger};
+      }finally{frozen.scene.background=oldBackground;renderer.setClearAlpha(alpha);renderer.setPixelRatio(pixelRatio);renderer.setSize(oldSize.x,oldSize.y,false);}
+    }finally{q?.dispose();frozen.dispose();}
+  }
+  bus.register("render_capabilities",capabilities,read);
+  bus.register("render_diagnostics",()=>resourceLedger(viewer.scene),read);
+  bus.register("render_cancel",()=>{abort?.abort();return {cancelled:!!abort};},read);
+  bus.register("camera_preview",async a=>{
+    check();const path=renderState(bus.extra).cameraPaths[a.id];if(!path)fail("unknown camera path");
+    const time=number(a.time??0,0,path.keyframes.at(-1).t,"time"),c=cameraAt(path,time);
+    if(a.collision){
+      const delta=new THREE.Vector3(...c.position).sub(viewer.camera.position),length=delta.length();
+      if(length>0){const ray=new THREE.Raycaster(viewer.camera.position,delta.normalize(),0,length+0.3);
+        if(ray.intersectObjects(viewer.meshes().filter(m=>m.visible),false).length)throw Error("Camera path obstructed");}
+    }
+    setCamera(c);return c;
+  },read);
+  bus.register("render",async a=>{
+    check();busy=true;abort=new AbortController();viewer.renderLocked=true;
+    try{await sync();const result=await renderFrame(a);return a.details?result:result.dataURL;}
+    finally{busy=false;abort=null;viewer.renderLocked=false;safeSync();}
+  },read);
+  bus.register("render_4d",async a=>{
+    if(a.manifest_only)return {manifest:makeManifest(bus,a),pixels:false};
+    check();const manifest=makeManifest(bus,a);
+    if(manifest.frames.length*manifest.width*manifest.height*4>512*1024*1024)throw Error("Frame sequence exceeds 512 MiB working budget; export shorter batches");
+    busy=true;abort=new AbortController();viewer.renderLocked=true;
+    const oldCamera={position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov};
+    const oldMeshes=viewer.meshes().map(m=>({m,visible:m.visible,material:m.material}));
+    const files=[];const rev=bus.rev;
+    const active=new THREE.MeshStandardMaterial({color:0xff9900,wireframe:false,clippingPlanes:[viewer.section]});
+    const delayed=new THREE.MeshStandardMaterial({color:0x8844ff,wireframe:true,clippingPlanes:[viewer.section]});
+    try{
+      await sync();
+      for(const frame of manifest.frames){
+        if(abort.signal.aborted)throw Error("Render cancelled");
+        if(bus.rev!==rev)throw Error("Project changed during export; restart from the new revision");
+        setCamera(frame.camera);
+        for(const {m,visible} of oldMeshes){m.visible=visible;m.material=m.userData.baseMat;}
+        if(frame.timeline)for(const [key,status] of Object.entries(frame.timeline.elements)){
+          for(const m of viewer.byId.get(resolveElement(key))||[]){
+            m.visible=!["hidden","removed"].includes(status)&&!m.userData.isSpace;
+            m.material=frame.timeline.variance?.[key]?.different?delayed:status==="active"?active:m.userData.baseMat;
+          }
+        }
+        const result=await renderFrame({...a,width:manifest.width,height:manifest.height});
+        const bytes=Uint8Array.from(atob(result.dataURL.split(",")[1]),c=>c.charCodeAt(0));
+        frame.sha256=await sha256(bytes);frame.renderer=result.renderer;files.push({name:frame.image,data:bytes});
+        toast("Rendered frame "+(frame.index+1)+"/"+manifest.frames.length);
+      }
+      files.push({name:"render-manifest.json",data:JSON.stringify(manifest,null,2)});
+      return {mime:"application/zip",file:"bimja-render-frames.zip",base64:toBase64(zip(files)),manifest};
+    }catch(e){
+      // Return completed frames explicitly; a codec/device/cancel failure must not discard them.
+      manifest.incomplete=true;manifest.error=e.message;manifest.completedFrames=files.length;
+      files.push({name:"render-manifest.json",data:JSON.stringify(manifest,null,2)});
+      return {mime:"application/zip",file:"bimja-render-partial.zip",base64:toBase64(zip(files)),manifest,incomplete:true,error:e.message};
+    }finally{
+      setCamera(oldCamera);for(const x of oldMeshes){x.m.visible=x.visible;x.m.material=x.material;}
+      active.dispose();delayed.dispose();busy=false;abort=null;viewer.renderLocked=false;safeSync();
+    }
+  },read);
+  return {sync:safeSync,importAsset:putAsset,capabilities};
+}
