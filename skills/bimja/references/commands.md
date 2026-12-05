@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-171 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+176 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -144,6 +144,11 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | Command | What it does | Args | Kind |
 |---|---|---|---|
 | `project_brief` | Set the project brief: name, client, project type (building, data_centre, excavation, airport, process_plant, institute, infrastructure, heritage), LOD target | `name`: string?; `client`: string?; `type`: string?; `description`: string?; `lod_target`: 100\|200\|300\|350\|400\|500?<br>e.g. `{"name":"Hyderabad DC1","client":"Example Co","type":"data_centre","lod_target":350}` | write |
+| `delivery_review` | Review delivery evidence and automatically dispatch every finding to its discipline agent | `scope`: string; `manifest`: object | write |
+| `blocker_dispatch` | Start a role investigation for a project blocker and inspect its model references | `scope`: string; `key`: string; `role`: role id; `message`: string; `action`: string; `assets`: [element id]? | write |
+| `blocker_tasks` | Read project investigations and their evidence history | `scope`: string?; `role`: role id? | read |
+| `blocker_progress` | Record the agent investigation, source evidence and next action | `id`: string; `evidence`: string; `result`: string; `next`: string | write |
+| `blocker_verify` | Record an independent check against evidence for a completed task | `id`: string; `evidence`: string; `check`: string | write |
 | `team_assemble` | Assemble the agent team from the project type: one lead per delivery stage (Planner, Surveyor, Architect, Coordinator, Draftsman, Estimator, Asset Manager), the Architect's design team, and the specialists the type needs; add or remove roles | `type`: string?; `add`: [role id]?; `remove`: [role id]?<br>e.g. `{"type":"data_centre","add":["acoustic_consultant"]}` | write |
 | `team` | The team: members, their stage, discipline, colour and actor id; with library: all roles, stages and project types | `library`: boolean? | read |
 | `responsibility_matrix` | Responsibility matrix (RACI) for the deliverables, from the assembled team | — | read |

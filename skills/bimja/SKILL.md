@@ -9,6 +9,8 @@ BIMja is a static web app that runs locally (`npm run dev` → http://localhost:
 
 Read `references/commands.md` (all ~105 commands, args, examples, generated from the code) before your first call, and `references/workflows.md` for the recipe that matches the task. For drawings, also read `references/drawings.md`.
 
+For digital-twin survey, construction issue evidence, simulation and discipline coordination, use [the survey and construction delivery workflow](references/survey-delivery.md).
+
 ## 1. Pick how to connect
 
 | Situation | Use | Writes |
