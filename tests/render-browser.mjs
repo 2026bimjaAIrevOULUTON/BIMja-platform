@@ -37,7 +37,10 @@ try{
         const frames=await run("render_4d",{video:true,frames:2,width:64,height:64,camera_path:"test"});
         const previewDenied=await bimja.run("render_preview",{on:true,mode:"webgpu"},{actor:"human"});if(previewDenied.ok)throw Error("GPU preview bypassed kill switch");
         const offline=await run("render_4d",{offline:true,frames:2,width:64,height:64,camera_path:"test"});
-        return {offline:offline.base64,video:frames.manifest.video||null,videoError:frames.manifest.videoError||null,sequence:frames.base64,caps,pngHeader:png.dataURL.slice(0,22),denied:denied.ok,frames:frames.manifest.frames.length,incomplete:frames.incomplete||false};
+        history.replaceState(null,"","/");
+        const gpu=await run("render_capabilities",{probe:true});gpu.verified=[];
+        if(gpu.webgpu)for(const mode of ["webgpu","quality"]){const output=await run("render",{mode,width:64,height:64,samples:1});if(!output.startsWith("data:image/png;base64,"))throw Error("Invalid "+mode+" output");gpu.verified.push(mode);}
+        return {gpu,offline:offline.base64,video:frames.manifest.video||null,videoError:frames.manifest.videoError||null,sequence:frames.base64,caps,pngHeader:png.dataURL.slice(0,22),denied:denied.ok,frames:frames.manifest.frames.length,incomplete:frames.incomplete||false};
       });
       assert.equal(result.caps.qualityDisabled,true);assert.equal(result.pngHeader,"data:image/png;base64,");
       assert.equal(result.denied,false);assert.equal(result.frames,2);assert.equal(result.incomplete,false);
