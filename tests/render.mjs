@@ -84,3 +84,9 @@ const geometry={geometryExpressID:2,positions:new Float32Array([0,1,0,0,0,0,1,0,
 assert.equal(extractIfcUV(testApi,0,{IFCINDEXEDTRIANGLETEXTUREMAP:42},[{expressID:99,geometries:[geometry]}])[0].status,"mapped");
 assert.deepEqual([...geometry.uv],[0,0,1,0,0,1]);
 console.log("ok hosted wall void and IFC indexed map ingestion");
+
+const fitCamera=new THREE.PerspectiveCamera(45,1,0.1,5000);
+const fitBox=new THREE.Box3(new THREE.Vector3(0,0,0),new THREE.Vector3(2,2,2));
+Viewer.prototype.fit.call({box:()=>fitBox,camera:fitCamera,controls:{target:new THREE.Vector3()},grid:{position:new THREE.Vector3()}});
+const direction=new THREE.Vector3();fitCamera.getWorldDirection(direction);
+assert.ok(direction.dot(fitBox.getCenter(new THREE.Vector3()).sub(fitCamera.position).normalize())>0.99999,"fit aims immediately before the next animation frame");
