@@ -10,7 +10,7 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   };
   const act=(selector,fn)=>{dialog.querySelector(selector).onclick=async()=>{try{await fn();}catch(e){status(e.message);}};};
   act("[data-close]",()=>dialog.close());
-  act("[data-probe]",async()=>status(JSON.stringify(await invoke("render_capabilities",{probe:true}),null,2)));
+  act("[data-probe]",async()=>status(JSON.stringify(await invoke("render_capabilities",{probe:true,codecs:true}),null,2)));
   act("[data-live]",async()=>{const mode=dialog.querySelector("[name=mode]").value;await invoke("render_preview",{on:true,mode:mode==="quality"?"quality":"webgpu"});status("Experimental GPU preview active. Camera controls remain available.");dialog.close();});
   act("[data-stop-live]",async()=>{await invoke("render_preview",{on:false});status("WebGL viewer active.");});
   act("[data-look]",async()=>{

@@ -13,8 +13,13 @@ export function muxWebM(chunks,{width,height,fps}){
   const clusters=chunks.map(c=>el("1f43b675",bytes(num("e7",Math.round(c.timestamp/1000)),el("a3",bytes(new Uint8Array([0x81,0,0,c.key?0x80:0]),c.data)))));
   return bytes(header,el("18538067",bytes(info,track,...clusters)));
 }
+export function videoRuntimeReason(){
+  const ua=globalThis.navigator?.userAgent||"";
+  if(/AppleWebKit/.test(ua)&&!/(Chrome|Chromium|Edg|OPR)/.test(ua))return "VP9 WebCodecs is disabled on WebKit pending device validation after a native Linux codec-probe crash; PNG frames remain available";
+  return !globalThis.VideoEncoder?"WebCodecs unavailable; PNG frames retained":null;
+}
 export async function createVideo({width,height,fps}){
-  if(!globalThis.VideoEncoder)throw Error("WebCodecs unavailable; PNG frames retained");
+  const reason=videoRuntimeReason();if(reason)throw Error(reason);
   const config={codec:"vp09.00.10.08",width,height,framerate:fps,bitrate:Math.min(20000000,width*height*fps),latencyMode:"realtime"};
   if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error("VP9 encoding unsupported; PNG frames retained");
   const chunks=[];let error=null;

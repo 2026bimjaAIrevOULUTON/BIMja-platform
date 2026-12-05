@@ -10,7 +10,7 @@ const stub = (name, domain, help, milestone) => ({ name, domain, help: `${help} 
 
 export const REGISTRY = [
   c("render_preview","rendering","Start or stop an experimental live WebGPU raster or progressive path-traced preview; WebGL interaction remains available",{kind:"view",needs:"viewer",args:{on:"boolean",mode:"webgpu|quality?"},ui_path:"#renderWorkspace"}),
-  c("render_capabilities", "rendering", "Report runtime rendering support; probe:true initializes a WebGPU smoke render", {"kind":"read","args":{"probe":"boolean?"},"ui_path":"#renderWorkspace"}),
+  c("render_capabilities", "rendering", "Report runtime rendering support; probe:true initializes a WebGPU smoke render", {"kind":"read","args":{"probe":"boolean?","codecs":"boolean? (explicit VP9 probe)"},"ui_path":"#renderWorkspace"}),
   c("render_settings", "rendering", "Read versioned render profiles, materials, assets and camera paths", {"kind":"read","ui_path":"#renderWorkspace"}),
   c("render_profile", "rendering", "Set rendering tier, exposure, shadows, samples and texture budget", {"args":{"mode":"coordination|realtime|webgpu|quality","exposure":"number?","shadows":"boolean?","samples":"number?","maxTextureSize":"number?"},"ui_path":"#renderWorkspace"}),
   c("environment", "rendering", "Set local HDRI, studio light or geolocated sun without modifying engineering data", {"args":{"studio":"boolean?","hdri":"local asset hash|null?","sun":"{date,time,timezone?}|null?","background":"#rrggbb?","rotation":"degrees?"},"ui_path":"#renderWorkspace"}),
