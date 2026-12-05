@@ -33,6 +33,7 @@ People and AI agents use the same 190 commands. A person clicks in the app; an a
 | Code check | Dubai Building Code 2021 rules measured from the model (room areas and least dimensions, clear heights, corridors, entry/exit and toilet doors, stairs, guards, ramps) with clause, required and found values; failures raised as RFIs; XLSX. UAE Fire Code egress rules wait for a licensed current edition |
 | On site | Installable app that keeps working offline ("Make available offline" downloads every file; projects and photos stay on the device); photos on site records taken with the phone camera, with GPS; QR codes for rooms, elements, records and sheets that open the open records and the current sheets, and warn when a printed sheet is superseded |
 | Analytics (Power BI) | Star-schema export (13 tables: project, level, zone, element, WBS, activities, progress periods, site records and status changes, cost lines, valuations) as CSV with a README of the relationships; full or delta (inserts, updates, deletions since the last export) for scheduled refresh |
+| Team server | Accounts, shared projects with roles (viewer, field, editor, manager, owner), every change run on the server and recorded in an audit log, live updates between browsers, photo storage and read-only Power BI keys; Docker image (see docs/SERVER.md) |
 | Scan to BIM | Point clouds in E57, LAS, LAZ, PLY, PTS, PTX, XYZ/CSV (Autodesk RCP/RCS through Revit); detects levels, slabs, walls with thickness, columns and pipes, models them with provenance and fit, and sends them to Revit |
 | Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
 
@@ -49,6 +50,8 @@ npm run dev      # open http://localhost:5173
 ```
 
 Windows step-by-step instructions are in [docs/SETUP.md](docs/SETUP.md).
+
+For a project team, run the team server (accounts, shared projects, audit log, Power BI): `docker compose up -d --build` with `BIMJA_ADMIN_EMAIL` and `BIMJA_ADMIN_PASSWORD` set, or `npm run build && npm run server` (Node 22). See [docs/SERVER.md](docs/SERVER.md).
 
 You can open a model straight from a link: `?model=https://…/file.ifc` (the server hosting the file must allow CORS).
 
