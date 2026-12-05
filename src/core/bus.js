@@ -130,9 +130,10 @@ export class Bus {
       return r;
     } finally { approvedCommands.delete(this); }
   }
-  rejectProposal(pid) {
+  rejectProposal(pid, actor = "human") {
+    if(String(actor).startsWith("agent"))throw Object.assign(new Error("only a person rejects proposals"),{code:"bad_arg"});
     const p=this.proposals.get(pid),ok=this.proposals.delete(pid);
-    if(ok)this.log.push({id:uid(),name:"proposal_rejected",args:{proposalId:pid,command:p.cmd.name},actor:"human",rev:this.rev,changed:[]});
+    if(ok)this.log.push({id:uid(),name:"proposal_rejected",args:{proposalId:pid,command:p.cmd.name},actor,rev:this.rev,changed:[]});
     this.emit({type:"proposal_rejected",id:pid});return ok;
   }
 

@@ -22,6 +22,7 @@ ok(run("redo"));assert.equal(bus.extra.render.assignments.length,1);
 const script=run("script",{commands:[{name:"material_assign",args:{ids:[wall],material:"concrete",face:"top"}}]},{actor:"agent:batch",apply:true});
 assert.ok(script.proposal,"script must not bypass material approval");
 assert.equal(bus.extra.render.assignments.length,1);
+assert.equal(run("reject_proposal",{id:script.proposal},{actor:"agent:test"}).ok,false);
 ok(run("reject_proposal",{id:script.proposal}));
 assert.equal(bus.log.at(-1).name,"proposal_rejected");
 const forged=bus.execute({name:"material_assign",args:{ids:[wall],material:"concrete",face:"east"},actor:"agent:test",apply:true,approvedBy:"human"});
