@@ -63,3 +63,13 @@ assert.deepEqual(shot.ids,["federated#1"]);assert.ok(resourceLedger(shot.scene).
 const fake={auth:new THREE.Group(),byId:new Map([["federated#1",[mesh]],["wall1",[]]]),highlight(){}};
 Viewer.prototype.setAuthored.call(fake,new THREE.Group());assert.ok(fake.byId.has("federated#1"));
 console.log("ok render: approval enforcement, script/forgery, undo/save, paths, schedule variance/actual, UVs, immutable snapshot, federation IDs");
+
+const {loadKernel}=await import("../src/author/kernel.js");
+const {clashModel}=await import("../src/coord/model-clash.js");
+await loadKernel();
+const cb=installCore(new Bus());
+const cr=(name,args)=>ok(cb.execute({name,args,actor:"human"}));
+const cw=cr("wall",{start:[0,0],end:[4000,0]}).id;
+const cm=cr("mass",{outline:[[1000,-100],[1500,-100],[1500,100],[1000,100]],base:500,height:500}).id;
+assert.ok(clashModel(cb.model).clashes.some(c=>[c.a,c.b].includes(cw)&&[c.a,c.b].includes(cm)),"ordinary wall intersects mass");
+console.log("ok ordinary wall clash geometry");
