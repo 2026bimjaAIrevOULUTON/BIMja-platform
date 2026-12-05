@@ -58,12 +58,12 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   act("[data-frames]",async()=>{
     status("Rendering frame sequence…");
     const from=dialog.querySelector("[name=from]").value,to=dialog.querySelector("[name=to]").value;
-    const args={frames:+dialog.querySelector("[name=frames]").value,width:+dialog.querySelector("[name=width]").value,height:+dialog.querySelector("[name=height]").value,
+    const args={offline:dialog.querySelector("[name=offline]").checked,frames:+dialog.querySelector("[name=frames]").value,width:+dialog.querySelector("[name=width]").value,height:+dialog.querySelector("[name=height]").value,
       samples:+dialog.querySelector("[name=samples]").value,...(bus.extra.render?.cameraPaths?.tour?{camera_path:"tour"}:{}),
       ...(from?{from,to:to||from,view:dialog.querySelector("[name=timeView]").value}:{})};
     const r=await invoke("render_4d",args);
     downloadBlob(r.file,new Blob([Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0))],{type:r.mime}));
-    status(r.incomplete?"Partial sequence preserved: "+r.error:"PNG sequence and manifest exported.");
+    status(r.incomplete?"Partial sequence preserved: "+r.error:args.offline?"Offline scene and manifest exported. Run scripts/render-offline.mjs locally.":"PNG sequence and manifest exported.");
   });
   act("[data-cancel]",async()=>{await invoke("render_cancel");status("Cancellation requested; completed frames will be retained.");});
   return {open(){dialog.showModal();}};

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { renderState, number, cameraAt, fail } from "./state.js";
+import { renderState, number, cameraAt, fail, canonical } from "./state.js";
 import { makeManifest, timelineState } from "./manifest.js";
 import { faceOf, projectUV } from "./uv.js";
 import { getAsset, putAsset, sha256 } from "./assets.js";
@@ -90,7 +90,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       const mats=[original.material],owned=[],indices=new Map();
       for(const a of assignments){if(!indices.has(a.material)){
         // Each mesh owns clones, so subsequent updates cannot dispose another mesh's material.
-        const mt=(await makeMaterial(a.material)).clone();owned.push(mt);indices.set(a.material,mats.length);mats.push(mt);
+        const mt=(await makeMaterial(a.material)).clone();for(const k of ["map","normalMap"])if(mt[k])mt[k]=mt[k].clone();owned.push(mt);indices.set(a.material,mats.length);mats.push(mt);
       }}
       if(token!==sequence){geometry.dispose();owned.forEach(m=>m.dispose());return;}
       geometry.clearGroups();
@@ -110,7 +110,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       applied.set(mesh,{signature,geometry,materials:owned});
     }
     // Cached templates are no longer used after per-mesh clones have been made.
-    for(const m of materialCache.values())m.dispose();
+    for(const m of materialCache.values()){m.map?.dispose();m.normalMap?.dispose();m.dispose();}
     viewer.highlight(viewer._hl||[],viewer._ghost);
   }
   const safeSync=()=>sync().catch(e=>toast("Render settings: "+e.message));
@@ -136,6 +136,8 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
   async function renderFrame(a={}){
     const r=renderState(bus.extra),width=Math.round(number(a.width??1280,64,7680,"width")),height=Math.round(number(a.height??720,64,4320,"height"));
     const mode=a.mode||r.profile.mode;
+    if(!["coordination","realtime","webgpu","quality"].includes(mode))fail("unknown renderer mode");
+    const samples=Math.round(number(a.samples??r.profile.samples,1,4096,"samples"));
     const frozen=snapshotViewer(viewer),ledger=resourceLedger(frozen.scene,width,height);
     frozen.camera.aspect=width/height;frozen.camera.updateProjectionMatrix();
     let q;
@@ -148,7 +150,8 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
         if(frozen.scene.environment?.mapping===THREE.CubeUVReflectionMapping)frozen.scene.environment=null;
         const {createQuality}=await import("./backends/quality.js");
         q=await createQuality({width,height,mode,exposure:r.profile.exposure,onLoss:reason=>toast("WebGL retained: "+reason)});
-        const dataURL=await q.render(frozen.scene,frozen.camera,{samples:a.samples??r.profile.samples,signal:abort?.signal});
+        if(a.transparent)frozen.scene.background=null;
+        const dataURL=await q.render(frozen.scene,frozen.camera,{samples,signal:abort?.signal});
         return {dataURL,renderer:mode,ledger};
       }
       const renderer=viewer.renderer,oldSize=renderer.getSize(new THREE.Vector2()),pixelRatio=renderer.getPixelRatio(),alpha=renderer.getClearAlpha();
@@ -176,9 +179,41 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     try{await sync();const result=await renderFrame(a);return a.details?result:result.dataURL;}
     finally{busy=false;abort=null;viewer.renderLocked=false;safeSync();}
   },read);
+  async function evidence(manifest){
+    viewer.scene.updateMatrixWorld(true);
+    const objects=[];
+    for(const mesh of viewer.meshes()){
+      const geometry={};for(const [key,attr]of Object.entries(mesh.geometry.attributes))
+        geometry[key]=await sha256(new Uint8Array(attr.array.buffer,attr.array.byteOffset,attr.array.byteLength));
+      if(mesh.geometry.index){const a=mesh.geometry.index.array;geometry.index=await sha256(new Uint8Array(a.buffer,a.byteOffset,a.byteLength));}
+      objects.push({id:String(mesh.userData.authoredId??mesh.userData.expressID),matrix:mesh.matrixWorld.toArray(),geometry});
+    }
+    manifest.geometry=objects;
+    manifest.sourceSHA256=await sha256(new TextEncoder().encode(canonical({project:bus.saveProject(),objects})));
+    manifest.rendererVersion=THREE.REVISION;
+    for(const frame of manifest.frames)if(!frame.camera)frame.camera={position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov};
+  }
+  async function offlinePackage(a,manifest){
+    await sync();await evidence(manifest);
+    const frozen=snapshotViewer(viewer,{includeHidden:true}),files=[];
+    try{
+      const {GLTFExporter}=await import("three/examples/jsm/exporters/GLTFExporter.js");
+      const glb=await new GLTFExporter().parseAsync(frozen.scene,{binary:true,onlyVisible:false});
+      files.push({name:"scene.glb",data:new Uint8Array(glb)});
+      manifest.sceneSHA256=await sha256(glb);
+      manifest.elementMap=Object.fromEntries(manifest.geometry.map(o=>[o.id,o.id]));
+      for(const frame of manifest.frames)if(frame.timeline)for(const key of Object.keys(frame.timeline.elements))manifest.elementMap[key]=String(resolveElement(key));
+      if(manifest.environment.hdri){
+        const asset=await getAsset(manifest.environment.hdri);files.push({name:"environment.hdr",data:new Uint8Array(asset.bytes)});manifest.environment.file="environment.hdr";
+      }
+      files.push({name:"render-manifest.json",data:JSON.stringify(manifest,null,2)});
+      return {mime:"application/zip",file:"bimja-offline-render.zip",base64:toBase64(zip(files)),manifest,pixels:false};
+    }finally{frozen.dispose();}
+  }
   bus.register("render_4d",async a=>{
     if(a.manifest_only)return {manifest:makeManifest(bus,a),pixels:false};
     check();const manifest=makeManifest(bus,a);
+    if(a.offline){busy=true;viewer.renderLocked=true;try{return await offlinePackage(a,manifest);}finally{busy=false;viewer.renderLocked=false;safeSync();}}
     if(manifest.frames.length*manifest.width*manifest.height*4>512*1024*1024)throw Error("Frame sequence exceeds 512 MiB working budget; export shorter batches");
     busy=true;abort=new AbortController();viewer.renderLocked=true;
     const oldCamera={position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov};
@@ -187,7 +222,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     const active=new THREE.MeshStandardMaterial({color:0xff9900,wireframe:false,clippingPlanes:[viewer.section]});
     const delayed=new THREE.MeshStandardMaterial({color:0x8844ff,wireframe:true,clippingPlanes:[viewer.section]});
     try{
-      await sync();
+      await sync();await evidence(manifest);
       for(const frame of manifest.frames){
         if(abort.signal.aborted)throw Error("Render cancelled");
         if(bus.rev!==rev)throw Error("Project changed during export; restart from the new revision");

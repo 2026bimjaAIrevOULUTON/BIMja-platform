@@ -1,18 +1,18 @@
 import * as THREE from "three";
-export function snapshotViewer(viewer) {
+export function snapshotViewer(viewer,{includeHidden=false}={}) {
   viewer.scene.updateMatrixWorld(true);
   const scene=new THREE.Scene();scene.background=viewer.scene.background?.clone()??null;
   scene.environment=viewer.scene.environment;
   scene.environmentIntensity=viewer.scene.environmentIntensity;
   if(viewer.scene.environmentRotation)scene.environmentRotation.copy(viewer.scene.environmentRotation);
   const geometries=[],materials=[],ids=[];
-  viewer.scene.traverseVisible(o=>{
+  viewer.scene[includeHidden?"traverse":"traverseVisible"](o=>{
     if(o.isLight){const light=o.clone();o.getWorldPosition(light.position);scene.add(light);return;}
-    if(!o.isMesh)return;
+    if(!o.isMesh||o.userData.isSpace)return;
     const geometry=o.geometry.clone(), material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
     geometries.push(geometry);materials.push(...[].concat(material));
     const mesh=new THREE.Mesh(geometry,material);mesh.matrixAutoUpdate=false;mesh.matrix.copy(o.matrixWorld);mesh.matrixWorld.copy(o.matrixWorld);
-    mesh.userData={...o.userData};mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;scene.add(mesh);
+    mesh.userData={bimjaId:String(o.userData.authoredId??o.userData.expressID??o.uuid)};mesh.name=mesh.userData.bimjaId;mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;scene.add(mesh);
     ids.push(String(o.userData.authoredId??o.userData.expressID??o.uuid));
   });
   const camera=viewer.camera.clone();camera.updateMatrixWorld();
