@@ -69,6 +69,8 @@ export class Bus {
     catch (e) { this.restore(before); return this.refuse(cmd, e.code || "bad_arg", e.message); }
     const diff = diffElements(elsBefore, this.model.data.elements); const ids = changedIds(diff);
     const after = this.snapshot(); this.restore(before);
+    // a read action of a write command (photo list, qr resolve) marks itself read_only: no rev, log entry or proposal
+    if (cmd.read_only && !ids.length) return { ok: true, rev: this.rev, changed: [], data };
 
     for (const id of ids) { const holder = this.lockedBy(id, cmd.actor); if (holder) return this.refuse(cmd, "locked", `${id} is being edited by ${holder}`, { holder }); }
     if (cmd.dry_run) return { ok: true, rev: this.rev, changed: ids, diff, dry_run: true, data };

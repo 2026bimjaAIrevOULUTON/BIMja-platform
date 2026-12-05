@@ -1,11 +1,11 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-181 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+190 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
-Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [code](#code) · [revit](#revit) · [qs](#qs) · [controls](#controls) · [im](#im) · [scan](#scan)
+Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [analytics](#analytics) · [code](#code) · [revit](#revit) · [qs](#qs) · [controls](#controls) · [im](#im) · [scan](#scan)
 
 ## session
 
@@ -111,6 +111,9 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | `field_transition` | Move a site record through its workflow (RFI draft-open-answered-closed; submittal codes A-D with resubmission; inspection pass/fail; NCR root cause, action, verification; permit request-approve-active-close). Checks the data each step needs; approving, answering, reviewing and verifying need someone other than the raiser; permits check prerequisites and zone conflicts | `id`: string; `to`: string; `by`: string?; `response`: string?; `change`: boolean?; `code`: A\|B\|C\|D?; `result`: pass\|fail?; `root_cause`: string?; `corrective_action`: string?; `note`: string?<br>e.g. `{"id":"PRJ-RFI-0001","to":"answered","response":"Thicken to 450 mm, see SK-012.","by":"Structural engineer"}` | write |
 | `field_draft` | Draft a site record from model data: an RFI from a clash, an NCR from a scan deviation or a failed inspection, or a query on elements; the text is composed from the elements, for a person to review and issue | `from`: {kind: clash\|deviation\|inspection\|elements, clash?, element?, deviation_mm?, tolerance_mm?, id?, elements?, question?, type?}; `assigned_to`: string?; `activity`: id?; `by`: string?<br>e.g. `{"from":{"kind":"clash","clash":{"a":"C1","b":"D1","volume_m3":0.02}}}` | write |
 | `field_register` | Site register with ageing and overdue flags, filtered by type, status, element or activity, with KPIs (open, overdue, average days to close); JSON or XLSX | `type`: string?; `status`: string?; `overdue`: boolean?; `element`: id?; `activity`: id?; `as_of`: date?; `format`: json\|xlsx?<br>e.g. `{"overdue":true}` | read |
+| `offline` | Make the app available offline on this device (download every file, ask the browser to keep it) or report status (online, storage used, kept or not) *(needs viewer)* | `action`: download\|status?<br>e.g. `{"action":"status"}` | view |
+| `photo` | Photos on site records: attach (base64 JPEG/PNG with time, GPS, a pin on a sheet or in the model), list, get. Metadata is saved with the project; image bytes stay on the device, keyed by hash | `action`: attach\|list\|get?; `record`: string?; `data`: base64?; `caption`: string?; `gps`: {lat, lon, acc_m}?; `pin`: {sheet, xy}\|{model}?; `id`: string?; `by`: string?<br>e.g. `{"action":"attach","record":"PRJ-NCR-0001","data":"/9j/…","caption":"Bed joints over 15 mm"}` | write |
+| `qr` | QR deep links: generate one for a room, element, site record or sheet (SVG plus a URL the phone's camera opens in BIMja); resolve a code to what it points at, its open records and the sheets that show it, and warn when a printed sheet QR is superseded | `action`: generate\|resolve?; `target`: {room\|element\|record\|sheet: id}?; `code`: string?; `base_url`: url?<br>e.g. `{"action":"generate","target":{"room":"R12"}}` | write |
 | `field_get` | One site record in full: history, responses, contract references, and for permits the prerequisites and zone conflicts | `id`: string<br>e.g. `{"id":"PRJ-RFI-0001"}` | read |
 | `contract_refs` | Contract clauses an event usually engages under FIDIC Red Book 2017 or NEC4 ECC (rfi, rfi_late, rfi_change, submittal, inspection, ncr, permit, delay); reference only | `contract`: fidic2017\|nec4?; `event`: string<br>e.g. `{"contract":"nec4","event":"rfi_late"}` | read |
 | `permit_check` | Live permits to work by zone and time, and any that must not run together (hot work with confined space or electrical isolation, lifting with work at height or excavation) | `zone`: string?; `at`: datetime?<br>e.g. `{"zone":"L1-East"}` | read |
@@ -187,6 +190,14 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | `timeline` | Show the model at a date: built, active (orange), hidden, existing, removed; returns counts and a state hash | `date`: date?<br>e.g. `{"date":"2026-02-15"}` | view |
 | `animate` | Step through the schedule (from, to, step_days) and return each frame's state hash; play:true animates the view | `from`: date?; `to`: date?; `step_days`: number?; `play`: boolean?<br>e.g. `{"step_days":7}` | view |
 
+## analytics
+
+| Command | What it does | Args | Kind |
+|---|---|---|---|
+| `analytics_schema` | The analytics star schema: dimension and fact tables (levels, zones, elements, WBS, activities with baseline and progress, period snapshots, site records and their status history, cost lines, valuations) with keys, columns and row counts | —<br>e.g. `{}` | read |
+| `analytics_export` | Export the star schema for Power BI and other BI tools as CSV files in a zip with a README of keys and relationships; mode delta gives only rows inserted, updated or deleted since the last export (op column, tombstones); every export is logged | `mode`: full\|delta?<br>e.g. `{"mode":"full"}` | write |
+| `analytics_log` | Audit log of analytics exports: when, who, mode, row counts and checksum | —<br>e.g. `{}` | read |
+
 ## code
 
 | Command | What it does | Args | Kind |
@@ -228,6 +239,9 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 
 | Command | What it does | Args | Kind |
 |---|---|---|---|
+| `calendar` | Create or change a working calendar: preset (24x7, 5x8, 6x8, 6x10) or work days and hours with breaks (or per-weekday hours in week, e.g. a Saturday half day), holidays (dates or ranges) and dated exceptions (other hours, or none); uae_midday_break adds the 12:30-15:00 summer break for outdoor work; default makes it the project calendar; delete removes it | `id`: string; `preset`: 24x7\|5x8\|6x8\|6x10?; `name`: string?; `work_days`: [mon..sun]?; `hours`: [[from,to],...]?; `week`: {mon:[[8,12],[13,17]], sat:[[8,13]], ...}?; `holidays`: [date \| {from,to,name}]?; `add_holidays`: [...]?; `exceptions`: [{from,to,hours,work_days,name}]?; `uae_midday_break`: year \| [years]?; `default`: boolean?; `delete`: boolean?<br>e.g. `{"id":"site","preset":"6x10","holidays":[{"from":"2026-03-20","to":"2026-03-22","name":"Eid al-Fitr (confirm dates)"}],"uae_midday_break":2026,"default":true}` | write |
+| `calendar_assign` | Put activities on a calendar (by id list, WBS, name text or all), or set the project default; calendar null returns them to the project default | `calendar`: string\|null; `activities`: [id]?; `wbs`: string?; `match`: string?; `all`: boolean?; `default`: boolean?<br>e.g. `{"calendar":"continuous","match":"curing"}` | write |
+| `calendars` | List the schedule's calendars (work days, hours per day, holidays, exceptions, activities on each) and presets; with id, from and to, the working hours and days between two dates | `id`: string?; `from`: date?; `to`: date?<br>e.g. `{"id":"site","from":"2026-07-01","to":"2026-08-01"}` | read |
 | `schedule_baseline` | Freeze the current schedule (dates and activity budgets) as a named baseline and make it active; EVM planned value, DCMA missed tasks, BEI, CPLI and slip are measured against it | `name`: string?; `replace`: boolean?; `activate`: boolean?<br>e.g. `{"name":"BL1"}` | write |
 | `progress` | Set the data date and record progress: percent complete, actual start and finish, actual cost per activity; stores a period point (PV, EV, AC) for the S-curve | `data_date`: date?; `updates`: [{activity, percent?, actual_start?, actual_finish?, actual_cost?}]?<br>e.g. `{"data_date":"2026-03-02","updates":[{"activity":"A01","percent":100,"actual_finish":"2026-02-20","actual_cost":410000},{"activity":"A02","percent":40,"actual_cost":150000}]}` | write |
 | `budget` | Cost-load the schedule: each activity's budget from the 5D estimate of its linked elements (from_estimate), or set one activity's budget; reports priced elements that sit in no activity | `from_estimate`: boolean?; `activity`: id?; `amount`: number?; `currency`: string?<br>e.g. `{"from_estimate":true}` | write |
