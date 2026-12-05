@@ -145,7 +145,7 @@ export class Viewer {
     return b;
   }
   /** Frame any object (e.g. the site terrain). */
-  fitObject(obj) { const b = new THREE.Box3().setFromObject(obj); if (b.isEmpty()) return; const c = b.getCenter(new THREE.Vector3()); const r = b.getSize(new THREE.Vector3()).length() / 2; this.controls.target.copy(c); this.camera.position.copy(c).add(new THREE.Vector3(1, 0.9, 1.1).normalize().multiplyScalar(r * 2)); this.camera.near = r / 200; this.camera.far = r * 60; this.camera.updateProjectionMatrix(); }
+  fitObject(obj) { const b = new THREE.Box3().setFromObject(obj); if (b.isEmpty()) return; const c = b.getCenter(new THREE.Vector3()); const r = b.getSize(new THREE.Vector3()).length() / 2; this.controls.target.copy(c); this.camera.position.copy(c).add(new THREE.Vector3(1, 0.9, 1.1).normalize().multiplyScalar(r * 2)); this.camera.near = r / 200; this.camera.far = r * 60; this.camera.lookAt(c); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(true); }
   fit(ids) {
     const b = this.box(ids); if (b.isEmpty()) return;
     const c = b.getCenter(new THREE.Vector3());
@@ -154,7 +154,7 @@ export class Viewer {
     this.controls.target.copy(c);
     const half = Math.min(this.camera.fov, 2 * Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) * 180 / Math.PI) * Math.PI / 360;
     this.camera.position.copy(c).add(new THREE.Vector3(1, 0.75, 1.1).normalize().multiplyScalar(Math.max(r * 2.2, (r / Math.sin(half)) * 1.05))); // whole bounding sphere in view, also on narrow screens
-    this.camera.near = r / 100; this.camera.far = r * 50; this.camera.updateProjectionMatrix();
+    this.camera.near = r / 100; this.camera.far = r * 50; this.camera.lookAt(c); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(true);
     if (!ids) { this.grid.position.set(c.x, b.min.y - 0.01, c.z); this.modelBox = b; }
   }
   highlight(ids = [], ghost = false) {
