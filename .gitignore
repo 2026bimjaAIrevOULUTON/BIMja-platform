@@ -3,3 +3,7 @@ dist/
 dist-test/
 revit/**/bin/
 revit/**/obj/
+data/
+*.db
+*.db-wal
+*.db-shm

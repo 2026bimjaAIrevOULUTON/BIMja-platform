@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-187 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+190 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -239,6 +239,9 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 
 | Command | What it does | Args | Kind |
 |---|---|---|---|
+| `calendar` | Create or change a working calendar: preset (24x7, 5x8, 6x8, 6x10) or work days and hours with breaks (or per-weekday hours in week, e.g. a Saturday half day), holidays (dates or ranges) and dated exceptions (other hours, or none); uae_midday_break adds the 12:30-15:00 summer break for outdoor work; default makes it the project calendar; delete removes it | `id`: string; `preset`: 24x7\|5x8\|6x8\|6x10?; `name`: string?; `work_days`: [mon..sun]?; `hours`: [[from,to],...]?; `week`: {mon:[[8,12],[13,17]], sat:[[8,13]], ...}?; `holidays`: [date \| {from,to,name}]?; `add_holidays`: [...]?; `exceptions`: [{from,to,hours,work_days,name}]?; `uae_midday_break`: year \| [years]?; `default`: boolean?; `delete`: boolean?<br>e.g. `{"id":"site","preset":"6x10","holidays":[{"from":"2026-03-20","to":"2026-03-22","name":"Eid al-Fitr (confirm dates)"}],"uae_midday_break":2026,"default":true}` | write |
+| `calendar_assign` | Put activities on a calendar (by id list, WBS, name text or all), or set the project default; calendar null returns them to the project default | `calendar`: string\|null; `activities`: [id]?; `wbs`: string?; `match`: string?; `all`: boolean?; `default`: boolean?<br>e.g. `{"calendar":"continuous","match":"curing"}` | write |
+| `calendars` | List the schedule's calendars (work days, hours per day, holidays, exceptions, activities on each) and presets; with id, from and to, the working hours and days between two dates | `id`: string?; `from`: date?; `to`: date?<br>e.g. `{"id":"site","from":"2026-07-01","to":"2026-08-01"}` | read |
 | `schedule_baseline` | Freeze the current schedule (dates and activity budgets) as a named baseline and make it active; EVM planned value, DCMA missed tasks, BEI, CPLI and slip are measured against it | `name`: string?; `replace`: boolean?; `activate`: boolean?<br>e.g. `{"name":"BL1"}` | write |
 | `progress` | Set the data date and record progress: percent complete, actual start and finish, actual cost per activity; stores a period point (PV, EV, AC) for the S-curve | `data_date`: date?; `updates`: [{activity, percent?, actual_start?, actual_finish?, actual_cost?}]?<br>e.g. `{"data_date":"2026-03-02","updates":[{"activity":"A01","percent":100,"actual_finish":"2026-02-20","actual_cost":410000},{"activity":"A02","percent":40,"actual_cost":150000}]}` | write |
 | `budget` | Cost-load the schedule: each activity's budget from the 5D estimate of its linked elements (from_estimate), or set one activity's budget; reports priced elements that sit in no activity | `from_estimate`: boolean?; `activity`: id?; `amount`: number?; `currency`: string?<br>e.g. `{"from_estimate":true}` | write |

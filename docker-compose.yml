@@ -1,0 +1,14 @@
+# Run the BIMja team server with a persistent volume. Put it behind HTTPS (a reverse proxy or your cloud's load
+# balancer) and set BIMJA_SECURE_COOKIES=1. Choose the hosting region your contracts require (e.g. a UAE region).
+services:
+  bimja:
+    build: .
+    ports: ["8080:8080"]
+    volumes: ["bimja-data:/data"]
+    environment:
+      BIMJA_ADMIN_EMAIL: ${BIMJA_ADMIN_EMAIL:?set BIMJA_ADMIN_EMAIL}
+      BIMJA_ADMIN_PASSWORD: ${BIMJA_ADMIN_PASSWORD:?set BIMJA_ADMIN_PASSWORD}
+      BIMJA_SECURE_COOKIES: "1"
+    restart: unless-stopped
+volumes:
+  bimja-data:
