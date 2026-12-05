@@ -1,0 +1,51 @@
+name: Pull request validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Record verified build provenance
+        env:
+          BIMJA_BASE_REF: ${{ github.base_ref || 'main' }}
+          BIMJA_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          BIMJA_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/build-provenance.mjs
+      - run: npm ci
+      - name: Tools for gates (xmllint for BCF XSD validation)
+        run: sudo apt-get install -y -qq libxml2-utils >/dev/null
+      - name: Reference tools, CI only (IfcOpenShell + ifc4d are LGPL, never bundled)
+        run: pip install --quiet ifcopenshell==0.9.0.post1 && pip install --quiet --no-deps ifc4d==0.9.0 ifc5d==0.9.0 && pip install --quiet openpyxl==3.1.5 ezdxf==1.4.2 pypdf==6.1.3
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - name: Revit bridge harness (the add-in's real WebSocket server, for tests/revit.mjs)
+        run: dotnet build revit/BIMja.Bridge.Harness -c Release --nologo
+      - run: npm test
+      - name: Validate exported IFC with IfcOpenShell
+        run: npm run validate-ifc
+      - name: Reference gates (clash vs IfcOpenShell 0.8.5, CRS vs PROJ); CI only
+        run: pip install --quiet --target /tmp/ios085 --no-deps ifcopenshell==0.8.5 && pip install --quiet pyproj==3.8.0 && IFCOS08=/tmp/ios085 npm run test:ref
+      - run: npm run build
+      - name: Load budget (fails over 600 KB gzipped first load)
+        run: npm run budget
+      - name: SBOM (CycloneDX)
+        run: npm run sbom
+      - name: Retain validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-evidence
+          path: artifacts/
+          if-no-files-found: warn
