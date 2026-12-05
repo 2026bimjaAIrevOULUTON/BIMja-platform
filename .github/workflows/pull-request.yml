@@ -59,16 +59,36 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright install --with-deps chromium firefox
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg blender xvfb
       - run: xvfb-run -a node tests/render-browser.mjs
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
           MOZ_WEBRENDER: "1"
+          BIMJA_BROWSERS: chromium,firefox
       - name: Render the exported scene with external Cycles
         run: node scripts/render-offline.mjs --scene artifacts/offline/scene.glb --manifest artifacts/offline/render-manifest.json --out artifacts/cycles
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rendering-browser-evidence
+          path: artifacts/
+  webkit:
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install webkit
+      - run: node tests/render-browser.mjs
+        env:
+          BIMJA_BROWSERS: webkit
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendering-webkit-evidence
           path: artifacts/

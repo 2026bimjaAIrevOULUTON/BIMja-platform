@@ -9,18 +9,18 @@ const results=[];
 try{
   let ready=false;for(let i=0;i<100;i++){try{if((await fetch("http://127.0.0.1:5173")).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,200));}
   assert.ok(ready,"vite did not start");
-  for(const [name,engine]of Object.entries({chromium,firefox,webkit})){
+  for(const [name,engine]of Object.entries({chromium,firefox,webkit}).filter(([name])=>!process.env.BIMJA_BROWSERS||process.env.BIMJA_BROWSERS.split(",").includes(name))){
     console.log("Testing browser:",name);
-    const browser=await engine.launch({headless:false,...(name==="firefox"?{firefoxUserPrefs:{"webgl.force-enabled":true,"gfx.webrender.all":true}}:{}),...(name==="chromium"?{args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]}:{})});
+    const browser=await engine.launch({headless:process.platform==="darwin",...(name==="firefox"?{firefoxUserPrefs:{"webgl.force-enabled":true,"gfx.webrender.all":true}}:{}),...(name==="chromium"?{args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]}:{})});
     try{
       const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[],remote=[];
       page.on("pageerror",e=>{errors.push(e.message);console.error(name,"pageerror",e.message);});
-      page.on("console",m=>{if(m.type()==="error")console.error(name,"console",m.text());});
+      page.on("console",m=>{if(m.type()==="error"||m.text().startsWith("RENDER STEP"))console.log(name,"console",m.text());});
       page.on("request",r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith("http://127.0.0.1:5173/"))remote.push(r.url());});
       await page.goto("http://127.0.0.1:5173/?quality=off");
       await page.waitForFunction(()=>!!window.bimja,{timeout:30000});
       const result=await page.evaluate(async()=>{
-        const run=async(name,args={})=>{const r=await bimja.run(name,args,{actor:"human"});if(!r.ok)throw Error(JSON.stringify(r));return r.data;};
+        const run=async(name,args={})=>{console.log("RENDER STEP",name);const r=await bimja.run(name,args,{actor:"human"});if(!r.ok)throw Error(JSON.stringify(r));return r.data;};
         const el=await run("mass",{outline:[[0,0],[2000,0],[2000,2000],[0,2000]],height:2000,name:"Render test"});
         await run("camera",{});
         const caps=await run("render_capabilities");
