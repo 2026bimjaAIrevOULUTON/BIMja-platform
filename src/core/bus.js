@@ -15,7 +15,11 @@ function requiresMaterialApproval(before, after) {
     for(const field of ["material","materials","parameters","properties"])
       if(JSON.stringify(old[field])!==JSON.stringify(next[field]))return true;
   }
-  return JSON.stringify(a.model.types)!==JSON.stringify(b.model.types);
+  for(const [key,old] of Object.entries(a.model.types || {})) {
+    const next=b.model.types?.[key];if(!next)continue;
+    for(const field of ["material","materials"])if(JSON.stringify(old[field])!==JSON.stringify(next[field]))return true;
+  }
+  return false;
 }
 const clone = (x) => JSON.parse(JSON.stringify(x));
 let seq = 0; const uid = () => `c${Date.now().toString(36)}${(seq++).toString(36)}`;
