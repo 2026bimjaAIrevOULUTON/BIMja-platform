@@ -1,19 +1,21 @@
 import * as THREE from "three";
-export function snapshotViewer(viewer) {
+export function snapshotViewer(viewer,{includeHidden=false}={}) {
   viewer.scene.updateMatrixWorld(true);
   const scene=new THREE.Scene();scene.background=viewer.scene.background?.clone()??null;
   scene.environment=viewer.scene.environment;
   scene.environmentIntensity=viewer.scene.environmentIntensity;
   if(viewer.scene.environmentRotation)scene.environmentRotation.copy(viewer.scene.environmentRotation);
-  const geometries=[],materials=[],ids=[];
-  viewer.scene.traverseVisible(o=>{
-    if(o.isLight){const light=o.clone();o.getWorldPosition(light.position);scene.add(light);return;}
-    if(!o.isMesh)return;
-    const geometry=o.geometry.clone(), material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
-    geometries.push(geometry);materials.push(...[].concat(material));
+  const geometries=[],materials=[],ids=[],geometryCache=new Map(),materialCache=new Map();
+  const copyMaterial=m=>{if(!materialCache.has(m)){const copy=m.clone();if(m.clippingPlanes)copy.clippingPlanes=m.clippingPlanes.map(p=>p.clone());materials.push(copy);materialCache.set(m,copy);}return materialCache.get(m);};
+  viewer.scene[includeHidden?"traverse":"traverseVisible"](o=>{
+    if(o.isLight){const light=o.clone();o.getWorldPosition(light.position);if(o.target&&light.target){o.target.getWorldPosition(light.target.position);scene.add(light.target);}scene.add(light);return;}
+    if(!o.isMesh||o.userData.isSpace)return;
+    if(!geometryCache.has(o.geometry)){const copy=o.geometry.clone();geometryCache.set(o.geometry,copy);geometries.push(copy);}
+    const geometry=geometryCache.get(o.geometry),material=Array.isArray(o.material)?o.material.map(copyMaterial):copyMaterial(o.material);
     const mesh=new THREE.Mesh(geometry,material);mesh.matrixAutoUpdate=false;mesh.matrix.copy(o.matrixWorld);mesh.matrixWorld.copy(o.matrixWorld);
-    mesh.userData={...o.userData};mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;scene.add(mesh);
-    ids.push(String(o.userData.authoredId??o.userData.expressID??o.uuid));
+    mesh.visible=o.visible;for(let parent=o.parent;parent;parent=parent.parent)mesh.visible=mesh.visible&&parent.visible;
+    mesh.userData={bimjaId:String(o.userData.authoredId??o.userData.expressID??o.userData.bimjaId??o.uuid)};mesh.name=mesh.userData.bimjaId;mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;scene.add(mesh);
+    ids.push(String(o.userData.authoredId??o.userData.expressID??o.userData.bimjaId??o.uuid));
   });
   const camera=viewer.camera.clone();camera.updateMatrixWorld();
   return {scene,camera,ids,dispose(){geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}};
@@ -27,6 +29,7 @@ export function resourceLedger(scene,width=1280,height=720) {
     if(!geometries.has(g)){geometries.add(g);for(const a of Object.values(g.attributes))geometryBytes+=a.array.byteLength;geometryBytes+=g.index?.array.byteLength||0;}
     for(const m of [].concat(o.material)){materials.add(m);for(const value of Object.values(m)){if(value?.isTexture&&!textures.has(value)){textures.add(value);textureBytes+=(value.image?.width||0)*(value.image?.height||0)*4*4/3;}}}
   });
+  if(scene.environment&&!textures.has(scene.environment)){textures.add(scene.environment);textureBytes+=(scene.environment.image?.width||0)*(scene.environment.image?.height||0)*16*4/3;}
   const renderTargetBytes=width*height*16*6;
   return {triangles:Math.round(triangles),geometries:geometries.size,materials:materials.size,textures:textures.size,
     geometryBytes,textureBytes:Math.ceil(textureBytes),renderTargetBytes,estimatedBytes:Math.ceil(geometryBytes*3+textureBytes+renderTargetBytes),

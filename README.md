@@ -4,7 +4,7 @@
 
 BIMja is a BIM platform that runs entirely in your browser. It models, coordinates, schedules (4D), costs (5D), draws and hands over a building on open standards (IFC), and runs a georeferenced digital twin. Your model is never uploaded.
 
-People and AI agents use the same 171 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
+People and AI agents use the same 191 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
 
 ![BIMja showing an IFC house model, with the seven delivery stages across the top](docs/images/bimja-app.png)
 
@@ -30,9 +30,9 @@ People and AI agents use the same 171 commands. A person clicks in the app; an a
 | Site workflows | RFIs, submittals (review codes A–D, resubmission), inspection requests (ITP hold/witness), NCRs (root cause, action, verification) and permits to work (prerequisites, zone conflicts), linked to elements and activities, with FIDIC 2017 / NEC4 clause references, drafting from clashes and failed inspections, separation of duties, a register with KPIs, and open items feeding delay risk |
 | Quantity surveying | Bill of quantities in the RICS NRM2 work-section breakdown measured from the model and priced at the 5D rates (agrees with the estimate), interim valuations from schedule progress with agreed variations, materials on site, retention (with limit) and previous certificates; XLSX |
 | Scan to BIM | Point clouds in E57, LAS, LAZ, PLY, PTS, PTX, XYZ/CSV (Autodesk RCP/RCS through Revit); detects levels, slabs, walls with thickness, columns and pipes, models them with provenance and fit, and sends them to Revit |
-| Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
+| Rendering | Realtime PBR, local texture/HDRI assets, semantic-face overrides, camera paths, 4D PNG/WebM exports and external Cycles scene exchange; optional experimental WebGPU preview/path tracing. [Guide](docs/RENDERING.md) |\n| Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
 
-Each capability is tested against an independent reference (IfcOpenShell, PROJ, BCF schema, real MQTT broker). The largest test builds a 120 MW data centre: 8 discipline models, about 5,800 elements and 34 drawing sheets with zero label overlaps.
+Core geometry, exchange and coordination capabilities are tested against independent references (IfcOpenShell, PROJ, BCF schema, real MQTT broker). The largest test builds a 120 MW data centre: 8 discipline models, about 5,800 elements and 34 drawing sheets with zero label overlaps.
 
 ## Run it on your PC
 You need [Node.js](https://nodejs.org) 20 or newer and [Git](https://git-scm.com).
@@ -68,10 +68,10 @@ bimja.describe();                              // counts, storeys, issues, bound
 ```
 
 ## Known limits
-- Ordinary walls are not yet solids in clash checks, so some wall clashes are missed.
+- Authored clash checks include ordinary walls (with hosted voids), floors and roofs. Review unsupported-element diagnostics; this is not a construction approval.
 - COBie export does not yet include systems or equipment spaces.
 - PDF fonts are not embedded; some viewers show "m²" as "m".
-- Tested in Chrome. Firefox and Safari are not yet verified.
+- Browser-engine regression checks run in CI. Physical Safari/iOS/Android and WebGPU hardware qualification remain separate; see the rendering guide.
 - Landmark samples are simplified studies, not survey-accurate models.
 
 Drawings and models made with BIMja must be checked by a qualified professional before they are used for design, construction or permit submission.

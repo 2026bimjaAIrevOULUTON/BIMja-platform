@@ -359,6 +359,7 @@
 <label>Exposure <input name="exposure" type="number" min=".05" max="8" step=".1" value="1"></label>
 <label><input name="shadows" type="checkbox"> Shadows</label> <label><input name="studio" type="checkbox"> Studio lighting</label>
 <button class="btn" data-look>Apply look</button><button class="btn" data-probe>Probe GPU and codecs</button>
+<button class="btn" data-live>Start GPU preview</button><button class="btn" data-stop-live>Return to WebGL</button>
 <p><label>Sun date <input name="sunDate" type="date" value="2026-12-05"></label> <label>Time <input name="sunTime" type="time" value="15:30"></label> <button class="btn" data-sun>Use project sun</button></p>
 </details>
 <details><summary>Materials</summary>
@@ -388,6 +389,8 @@
 <p><label>Frames <input name="frames" type="number" min="1" max="2000" value="10"></label>
 <label>From <input name="from" type="date"></label> <label>To <input name="to" type="date"></label></p>
 <label>4D view <select name="timeView"><option>planned</option><option>baseline</option><option>actual</option><option>variance</option></select></label>
+<label><input type="checkbox" name="offline"> Export scene for local Blender/Cycles</label>
+<label><input type="checkbox" name="video"> Include WebM video when supported</label>
 <button class="btn" data-frames>Export PNG sequence + manifest</button> <button class="btn" data-cancel>Cancel render</button>
 <p>Leave dates blank for a camera-only tour. Variance uses purple wireframe plus named states in the manifest. Quality failures preserve completed frames.</p>
 </details>
