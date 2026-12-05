@@ -12,7 +12,7 @@ Domains: [rendering](#rendering) · [session](#session) · [author](#author) · 
 | Command | What it does | Args | Kind |
 |---|---|---|---|
 | `render_preview` | Start or stop an experimental live WebGPU raster or progressive path-traced preview; WebGL interaction remains available *(needs viewer)* | `on`: boolean; `mode`: webgpu\|quality? | view |
-| `render_capabilities` | Report runtime rendering support; probe:true initializes a WebGPU smoke render | `probe`: boolean? | read |
+| `render_capabilities` | Report runtime rendering support; probe:true initializes a WebGPU smoke render | `probe`: boolean?; `codecs`: boolean? (explicit VP9 probe) | read |
 | `render_settings` | Read versioned render profiles, materials, assets and camera paths | — | read |
 | `render_profile` | Set rendering tier, exposure, shadows, samples and texture budget | `mode`: coordination\|realtime\|webgpu\|quality; `exposure`: number?; `shadows`: boolean?; `samples`: number?; `maxTextureSize`: number? | write |
 | `environment` | Set local HDRI, studio light or geolocated sun without modifying engineering data | `studio`: boolean?; `hdri`: local asset hash\|null?; `sun`: {date,time,timezone?}\|null?; `background`: #rrggbb?; `rotation`: degrees? | write |

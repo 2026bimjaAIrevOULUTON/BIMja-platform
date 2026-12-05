@@ -135,8 +135,10 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       try{const {createQuality}=await import("./backends/quality.js");q=await createQuality({width:16,height:16,mode:"webgpu"});out.webgpu=true;out.pathtracer="experimental";out.limits={maxTextureDimension2D:q.device.limits.maxTextureDimension2D,maxBufferSize:q.device.limits.maxBufferSize};}
       catch(e){out.reason=e.message;}finally{q?.dispose();}
     }else out.reason="WebGPU requires an explicit probe; WebGL remains active";
-    if(globalThis.VideoEncoder)for(const codec of ["vp09.00.10.08","avc1.42001f"]){
-      try{if((await VideoEncoder.isConfigSupported({codec,width:1280,height:720,bitrate:4000000,framerate:25})).supported)out.codecs.push(codec);}catch{}
+    if(a.codecs){
+      const {videoRuntimeReason}=await import("./video.js"),reason=videoRuntimeReason();
+      if(reason)out.videoReason=reason;
+      else try{if((await VideoEncoder.isConfigSupported({codec:"vp09.00.10.08",width:1280,height:720,bitrate:4000000,framerate:25})).supported)out.codecs.push("vp09.00.10.08");}catch(e){out.videoReason=e.message;}
     }
     return out;
   }

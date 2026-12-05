@@ -38,7 +38,7 @@ const job={scene,out,manifest,environment:manifest.environment?.file==="environm
 if(manifest.sceneSHA256&&manifest.sceneSHA256!=="sha256:"+createHash("sha256").update(data).digest("hex"))throw Error("Scene hash does not match manifest");
 for(const frame of manifest.frames)if(fs.existsSync(path.join(out,frame.image)))throw Error("Output exists; choose a new directory to preserve previous evidence");
 fs.writeFileSync(path.join(temp,"job.json"),JSON.stringify(job));
-const script=`import bpy, json, os, sys
+const script=`import bpy, json, os, sys, _cycles
 from mathutils import Vector
 with open(sys.argv[sys.argv.index("--")+1], encoding="utf8") as stream:
     job=json.load(stream)
@@ -48,7 +48,10 @@ scene=bpy.context.scene
 scene.render.engine="CYCLES"
 scene.cycles.device="CPU"
 scene.cycles.samples=min(4096,max(1,int(job["manifest"].get("profile",{}).get("samples",64))))
-scene.cycles.use_denoising=True
+denoising=bool(getattr(_cycles,"with_openimagedenoise",False))
+scene.cycles.use_denoising=denoising
+with open(os.path.join(job["out"],"engine-capabilities.json"),"w",encoding="utf8") as stream:
+    json.dump({"denoising":denoising,"denoiser":"OpenImageDenoise" if denoising else None,"note":None if denoising else "Installed Cycles build has no OpenImageDenoiser; raw samples rendered"},stream)
 scene.render.resolution_x=job["manifest"]["width"]
 scene.render.resolution_y=job["manifest"]["height"]
 scene.render.resolution_percentage=100
@@ -104,7 +107,9 @@ for frame in job["manifest"]["frames"]:
 fs.writeFileSync(path.join(temp,"render.py"),script);
 try{
   const result=spawnSync(executable,["--background","--factory-startup","--python-exit-code","1","--python",path.join(temp,"render.py"),"--",path.join(temp,"job.json")],{encoding:"utf8",timeout:3600000,maxBuffer:16*1024*1024,windowsHide:true});
-  const output={...manifest,engine:"blender-cycles",blenderVersion:version[0],device:"CPU",sceneSHA256:createHash("sha256").update(data).digest("hex"),incomplete:result.status!==0};
+  const capabilitiesPath=path.join(out,"engine-capabilities.json");
+  const capabilities=fs.existsSync(capabilitiesPath)?JSON.parse(fs.readFileSync(capabilitiesPath,"utf8")):{};
+  const output={...manifest,...capabilities,engine:"blender-cycles",blenderVersion:version[0],device:"CPU",sceneSHA256:createHash("sha256").update(data).digest("hex"),incomplete:result.status!==0};
   for(const frame of output.frames){const file=path.join(out,frame.image);if(fs.existsSync(file))frame.sha256="sha256:"+createHash("sha256").update(fs.readFileSync(file)).digest("hex");}
   fs.writeFileSync(path.join(out,"render-manifest.json"),JSON.stringify(output,null,2));
   if(result.status!==0||output.frames.some(frame=>!frame.sha256))throw Error("Blender failed or omitted frames; completed frames retained. "+(result.error?.message||result.stderr.slice(-3000)||result.stdout.slice(-3000)));

@@ -13,7 +13,7 @@ Capture start/end camera views or call `camera_path` with ordered keyframes. Cam
 
 `render_manifest` works without a GPU. `render_4d` in an attached browser captures PNG frames and SHA-256 file evidence with source revision, imported/federated geometry hashes and camera/timeline inputs. Planned, baseline, actual and variance are distinct. Actual requires recorded actual dates and a data date; it does not treat planned dates as actual work. Variance carries explicit named statuses as well as purple display. Export freezes animation and restores the prior view. Cancellation/device failures preserve completed frames.
 
-`video:true` adds deterministic-timestamp VP9 WebM when WebCodecs supports it; PNG frames remain canonical when encoding fails. H.264 capability detection does not imply an implemented MP4 muxer. Inputs are repeatable, but different GPU/driver/engine pixels are not promised byte-identical. The WebGPU backend uses stable noise; the manifest seed is applied explicitly by Cycles.
+`video:true` adds deterministic-timestamp VP9 WebM when WebCodecs supports it; PNG frames remain canonical when encoding fails. MP4/H.264 muxing is not implemented. WebKit VP9 probing is disabled pending native-device validation after a native process crash; that runtime retains PNG export. Inputs are repeatable, but different GPU/driver/engine pixels are not promised byte-identical. The WebGPU backend uses stable noise; the manifest seed is applied explicitly by Cycles.
 
 ## External offline rendering
 Export with `render_4d {offline:true, camera_path:"tour", frames:25}`, or select the offline checkbox. Unzip the self-contained GLB and manifest. Install Blender separately and run:
@@ -21,7 +21,7 @@ Export with `render_4d {offline:true, camera_path:"tour", frames:25}`, or select
 node scripts/render-offline.mjs --probe
 node scripts/render-offline.mjs --scene scene.glb --manifest render-manifest.json --out frames
 ```
-Use `--blender` for an explicit executable. The adapter verifies the GLB hash, rejects external asset URIs and existing output frames, then renders CPU Cycles with denoising. Camera paths, schedule visibility and active/variance appearance are applied per frame; PNG hashes and the Blender version are recorded. This is an explicit local process, with no Blender binary or cloud render upload in the application.
+Use `--blender` for an explicit executable. The adapter verifies the GLB hash, rejects external asset URIs and existing output frames, then renders CPU Cycles, enabling denoising only when the installed build exposes OpenImageDenoise. The output records whether denoising was actually used. Camera paths, schedule visibility and active/variance appearance are applied per frame; PNG hashes and the Blender version are recorded. This is an explicit local process, with no Blender binary or cloud render upload in the application.
 
 ## Validation and limits
 CI runs rendering unit/regression tests, the full application suite, IFC/reference gates, production build, the 600 KiB gzip first-load gate and SBOM. An Ubuntu 24.04 job tests Chromium/Firefox with software rendering, validates WebM using ffprobe, and performs a small external Cycles render. WebKit has a separate Ubuntu 24.04/Xvfb job with DMA-BUF disabled after a software-driver crash. An attempted macOS runner was cancelled before tests; physical Safari qualification remains open. Read the CI run for the exact tested commit and results.

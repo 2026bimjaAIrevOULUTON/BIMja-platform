@@ -12,6 +12,7 @@ const BY_CLASS = { IfcColumn: "S", IfcBeam: "S", IfcSlab: "S", IfcFooting: "S", 
   IfcCableCarrierSegment: "E", IfcElectricFlowStorageDevice: "E", IfcElectricGenerator: "E", IfcTransformer: "E", IfcElectricDistributionBoard: "E", IfcGeographicElement: "L", IfcHeatExchanger: "M", IfcSwitchingDevice: "E", IfcValve: "M" };
 export const disciplineOf = (e) => e.discipline || BY_CLASS[e.ifc_class || (e.kind === "wall" ? "IfcWall" : e.kind === "floor" ? "IfcSlab" : "IfcBuildingElementProxy")] || "A";
 
+const classOf=e=>e.ifc_class||({wall:"IfcWall",floor:"IfcSlab",roof:"IfcRoof"}[e.kind])||"IfcBuildingElementProxy";
 const inSet = (e, sel) => sel === "all" || [].concat(sel).some((s) => s === disciplineOf(e) || s === e.ifc_class || s === e.id);
 
 export function clashModel(model, { a = "all", b = "all", min_volume_m3 = 0.001, ignore_same_discipline = false, ignore_same_class = false, limit = 500 } = {}) {
@@ -36,12 +37,12 @@ export function clashModel(model, { a = "all", b = "all", min_volume_m3 = 0.001,
   const A = els.filter((x) => inSet(x.e, a)), B = els.filter((x) => inSet(x.e, b)); const out = []; let tested = 0;
   for (const p of A) for (const q of B) {
     if (p.e.id >= q.e.id && B.includes(p) && A.includes(q)) continue; if (p === q) continue;
-    if (ignore_same_discipline && disciplineOf(p.e) === disciplineOf(q.e)) continue; if (ignore_same_class && p.e.ifc_class === q.e.ifc_class) continue;
+    if (ignore_same_discipline && disciplineOf(p.e) === disciplineOf(q.e)) continue; if (ignore_same_class && classOf(p.e) === classOf(q.e)) continue;
     if (p.hi[0] <= q.lo[0] || q.hi[0] <= p.lo[0] || p.hi[1] <= q.lo[1] || q.hi[1] <= p.lo[1] || p.hi[2] <= q.lo[2] || q.hi[2] <= p.lo[2]) continue;
     const ma = pieces(p), mb = pieces(q); if (!ma || !mb) continue; tested++;
     let vol = 0, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const x of ma) for (const y of mb) { const i = x.intersect(y); const v = i.volume(); if (v > 0) { vol += v; const r = fromManifold(i); for (const w of r.verts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], w[k]); hi[k] = Math.max(hi[k], w[k]); } } i.delete(); }
-    const m3 = vol / 1e9; if (m3 >= min_volume_m3) out.push({ a: p.e.id, b: q.e.id, a_name: p.e.name, b_name: q.e.name, a_discipline: disciplineOf(p.e), b_discipline: disciplineOf(q.e), a_class: p.e.ifc_class, b_class: q.e.ifc_class, volume_m3: +m3.toFixed(4), at: lo.map((v, k) => Math.round((v + hi[k]) / 2)) });
+    const m3 = vol / 1e9; if (m3 >= min_volume_m3) out.push({ a: p.e.id, b: q.e.id, a_name: p.e.name, b_name: q.e.name, a_discipline: disciplineOf(p.e), b_discipline: disciplineOf(q.e), a_class: classOf(p.e), b_class: classOf(q.e), volume_m3: +m3.toFixed(4), at: lo.map((v, k) => Math.round((v + hi[k]) / 2)) });
   }
   for (const list of man.values()) for (const m of list || []) m.delete();
   out.sort((x, y) => y.volume_m3 - x.volume_m3 || (x.a < y.a ? -1 : 1));
