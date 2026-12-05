@@ -140,12 +140,14 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     }
     return out;
   }
-  async function renderFrame(a={}){
+  async function renderFrame(a={},source=viewer){
     const r=renderState(bus.extra),width=Math.round(number(a.width??1280,64,7680,"width")),height=Math.round(number(a.height??720,64,4320,"height"));
     const mode=a.mode||r.profile.mode;
     if(!["coordination","realtime","webgpu","quality"].includes(mode))fail("unknown renderer mode");
     const samples=Math.round(number(a.samples??r.profile.samples,1,4096,"samples"));
-    const frozen=snapshotViewer(viewer),ledger=resourceLedger(frozen.scene,width,height);
+    const ledger=resourceLedger(source.scene,width,height);
+    if(ledger.estimatedBytes>512*1024*1024)throw Error("Render resource estimate exceeds 512 MiB; reduce textures or dimensions");
+    const frozen=snapshotViewer(source);
     frozen.camera.aspect=width/height;frozen.camera.updateProjectionMatrix();
     let q;
     try{
@@ -188,7 +190,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
         try{
           if(busy||document.hidden)return;
           if(viewer.section.constant<1e6)throw Error("Section view switched back to WebGL");
-          const visibility=viewer.meshes().map(m=>m.visible?1:0).join("");
+          const visibility=viewer.meshes().map(m=>[m.visible,[].concat(m.material).map(x=>x.uuid)]).flat().join("|");
           if(p.rev!==bus.rev||p.visibility!==visibility){
             p.frozen?.dispose();p.frozen=snapshotViewer(viewer);
             if(resourceLedger(p.frozen.scene,width,height).estimatedBytes>512*1024*1024)throw Error("Preview exceeds memory budget");
@@ -238,6 +240,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     for(const frame of manifest.frames)if(!frame.camera)frame.camera={position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov};
   }
   async function offlinePackage(a,manifest){
+    if(viewer.section.constant<1e6)throw Error("Offline exchange with an active section is unsupported; disable section or export WebGL PNGs");
     await sync();await evidence(manifest);
     const frozen=snapshotViewer(viewer,{includeHidden:true}),files=[];
     try{
@@ -262,24 +265,25 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     busy=true;abort=new AbortController();viewer.renderLocked=true;
     const oldCamera={position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov};
     const oldMeshes=viewer.meshes().map(m=>({m,visible:m.visible,material:m.material}));
-    const files=[];const rev=bus.rev;let video=null;
+    const files=[];const rev=bus.rev;let video=null,jobScene=null;
     if(a.video)try{const {createVideo}=await import("./video.js");video=await createVideo(manifest);}catch(e){manifest.videoError=e.message;}
     const active=new THREE.MeshStandardMaterial({color:0xff9900,wireframe:false,clippingPlanes:[viewer.section]});
     const delayed=new THREE.MeshStandardMaterial({color:0x8844ff,wireframe:true,clippingPlanes:[viewer.section]});
     try{
-      await sync();await evidence(manifest);
+      await sync();await evidence(manifest);jobScene=snapshotViewer(viewer,{includeHidden:true});
+      const jobMeshes=jobScene.scene.children.filter(m=>m.isMesh).map(m=>({m,visible:m.visible,material:m.material}));
       for(const frame of manifest.frames){
         if(abort.signal.aborted)throw Error("Render cancelled");
         if(bus.rev!==rev)throw Error("Project changed during export; restart from the new revision");
-        setCamera(frame.camera);
-        for(const {m,visible} of oldMeshes){m.visible=visible;m.material=m.userData.baseMat;}
+        if(frame.camera){jobScene.camera.position.fromArray(frame.camera.position);jobScene.camera.lookAt(new THREE.Vector3(...frame.camera.target));jobScene.camera.fov=frame.camera.fov;jobScene.camera.updateProjectionMatrix();jobScene.camera.updateMatrixWorld();}
+        for(const {m,visible,material} of jobMeshes){m.visible=visible;m.material=material;}
         if(frame.timeline)for(const [key,status] of Object.entries(frame.timeline.elements)){
-          for(const m of viewer.byId.get(resolveElement(key))||[]){
+          for(const {m,material} of jobMeshes.filter(x=>x.m.userData.bimjaId===String(resolveElement(key)))){
             m.visible=!["hidden","removed"].includes(status)&&!m.userData.isSpace;
-            m.material=frame.timeline.variance?.[key]?.different?delayed:status==="active"?active:m.userData.baseMat;
+            m.material=frame.timeline.variance?.[key]?.different?delayed:status==="active"?active:material;
           }
         }
-        const result=await renderFrame({...a,width:manifest.width,height:manifest.height});
+        const result=await renderFrame({...a,width:manifest.width,height:manifest.height},jobScene);
         const bytes=Uint8Array.from(atob(result.dataURL.split(",")[1]),c=>c.charCodeAt(0));
         frame.sha256=await sha256(bytes);frame.renderer=result.renderer;files.push({name:frame.image,data:bytes});
         if(video)try{await video.add(bytes,frame.index);}catch(e){manifest.videoError=e.message;video.dispose();video=null;}
@@ -295,7 +299,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       return {mime:"application/zip",file:"bimja-render-partial.zip",base64:toBase64(zip(files)),manifest,incomplete:true,error:e.message};
     }finally{
       setCamera(oldCamera);for(const x of oldMeshes){x.m.visible=x.visible;x.m.material=x.material;}
-      video?.dispose();active.dispose();delayed.dispose();busy=false;abort=null;viewer.renderLocked=false;safeSync();
+      jobScene?.dispose();video?.dispose();active.dispose();delayed.dispose();busy=false;abort=null;viewer.renderLocked=false;safeSync();
     }
   },read);
   return {sync:safeSync,importAsset:putAsset,capabilities};

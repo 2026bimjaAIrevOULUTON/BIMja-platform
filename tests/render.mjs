@@ -73,3 +73,14 @@ const cw=cr("wall",{start:[0,0],end:[4000,0]}).id;
 const cm=cr("mass",{outline:[[1000,-100],[1500,-100],[1500,100],[1000,100]],base:500,height:500}).id;
 assert.ok(clashModel(cb.model).clashes.some(c=>[c.a,c.b].includes(cw)&&[c.a,c.b].includes(cm)),"ordinary wall intersects mass");
 console.log("ok ordinary wall clash geometry");
+
+cr("door",{wall:cw,offset:1250});
+assert.ok(!clashModel(cb.model).clashes.some(c=>[c.a,c.b].includes(cw)&&[c.a,c.b].includes(cm)),"hosted opening is a void, not a false wall clash");
+const {extractIfcUV}=await import("../src/render/ifc-uv.js");
+const wrap=a=>a.map(row=>row.map(value=>({value})));
+const lines={1:{MappedTo:{value:2},TexCoords:{value:4},TexCoordIndex:wrap([[1,2,3]])},2:{Coordinates:{value:3},CoordIndex:wrap([[1,2,3]])},3:{CoordList:wrap(sourcePoints)},4:{TexCoordsList:wrap(texCoords)}};
+const testApi={GetLineIDsWithType:()=>({size:()=>1,get:()=>1}),GetLine:(_,id)=>lines[id]};
+const geometry={geometryExpressID:2,positions:new Float32Array([0,1,0,0,0,0,1,0,0]),normals:new Float32Array(9),index:new Uint32Array([1,2,0])};
+assert.equal(extractIfcUV(testApi,0,{IFCINDEXEDTRIANGLETEXTUREMAP:42},[{expressID:99,geometries:[geometry]}])[0].status,"mapped");
+assert.deepEqual([...geometry.uv],[0,0,1,0,0,1]);
+console.log("ok hosted wall void and IFC indexed map ingestion");
