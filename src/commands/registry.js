@@ -9,6 +9,20 @@ const c = (name, domain, help, o = {}) => ({ name, domain, help, status: "live",
 const stub = (name, domain, help, milestone) => ({ name, domain, help: `${help} (arrives in ${milestone})`, status: "stub", args: {}, refusals: ["not_implemented"], milestone });
 
 export const REGISTRY = [
+  c("render_capabilities", "rendering", "Report runtime rendering support; probe:true initializes a WebGPU smoke render", {"kind":"read","args":{"probe":"boolean?"},"ui_path":"#renderWorkspace"}),
+  c("render_settings", "rendering", "Read versioned render profiles, materials, assets and camera paths", {"kind":"read","ui_path":"#renderWorkspace"}),
+  c("render_profile", "rendering", "Set rendering tier, exposure, shadows, samples and texture budget", {"args":{"mode":"coordination|realtime|webgpu|quality","exposure":"number?","shadows":"boolean?","samples":"number?","maxTextureSize":"number?"},"ui_path":"#renderWorkspace"}),
+  c("environment", "rendering", "Set local HDRI, studio light or geolocated sun without modifying engineering data", {"args":{"studio":"boolean?","hdri":"local asset hash|null?","sun":"{date,time,timezone?}|null?","background":"#rrggbb?","rotation":"degrees?"},"ui_path":"#renderWorkspace"}),
+  c("render_asset", "rendering", "Register locally imported asset metadata (bytes stay on the importing device)", {"args":{"hash":"sha256:hex","name":"string","mime":"image MIME type","bytes":"number","licence":"string?"},"ui_path":"#renderWorkspace"}),
+  c("material_library", "rendering", "Add a visual PBR material or remove an unassigned one", {"args":{"material":"{id,name?,color?,roughness?,metalness?,opacity?,transmission?,ior?,map?,normalMap?,licence?,source?}?","delete":"id?"},"ui_path":"#renderWorkspace"}),
+  c("material_assign", "rendering", "Assign presentation materials to IDs and semantic faces; agents require human approval even with apply:true", {"args":{"ids":"[element IDs]","material":"id","face":"all|top|bottom|east|west|north|south?","projection":"existing|box|planar?","scale":"[u,v]?","offset":"[u,v]?","rotation":"degrees?"},"ui_path":"#renderWorkspace"}),
+  c("material_suggest", "rendering", "Suggest visual materials with evidence; never applies them", {"kind":"read","args":{"ids":"[element IDs]?"},"ui_path":"#renderWorkspace"}),
+  c("camera_path", "rendering", "Create a persisted camera path in viewer Y-up metres, or delete by ID", {"args":{"id":"string?","keyframes":"[{t,position:[x,y,z],target:[x,y,z],fov?,easing?}]?","delete":"id?"},"ui_path":"#renderWorkspace"}),
+  c("camera_preview", "rendering", "Preview a camera-path time, optionally checking movement collisions", {"kind":"view","needs":"viewer","args":{"id":"string","time":"seconds?","collision":"boolean?"},"ui_path":"#renderWorkspace"}),
+  c("render_manifest", "rendering", "Generate deterministic still or 4D frame inputs without a GPU", {"kind":"read","args":{"frames":"number?","width":"number?","height":"number?","fps":"number?","seed":"number?","camera_path":"id?","from":"date?","to":"date?","view":"planned|baseline|actual|variance?","baseline":"id?"},"ui_path":"#renderWorkspace"}),
+  c("render_4d", "rendering", "Export PNG frames with SHA-256 evidence and manifest in browser; headless returns manifest only", {"kind":"read","args":{"frames":"number?","width":"number?","height":"number?","camera_path":"id?","from":"date?","to":"date?","view":"planned|baseline|actual|variance?","mode":"coordination|realtime|webgpu|quality?","samples":"number?","manifest_only":"boolean?"},"ui_path":"#renderWorkspace"}),
+  c("render_diagnostics", "rendering", "Report geometry, texture and target memory estimates for the visible scene", {"kind":"read","needs":"viewer","ui_path":"#renderWorkspace"}),
+  c("render_cancel", "rendering", "Cancel a render job and retain completed frames", {"kind":"view","needs":"viewer","ui_path":"#renderWorkspace"}),
   // session
   c("commands", "session", "List every command with args, refusals and where it lives in the UI", { kind: "read", ui_path: "#paletteBtn" }),
   c("describe", "session", "Model summary: counts, storeys, classes, issues, bbox, CRS", { kind: "read", ui_path: "#meta" }),
@@ -102,7 +116,7 @@ export const REGISTRY = [
   c("isolate", "view", "Highlight and frame elements, ghost the rest", { kind: "view", args: { ids: "array" }, ui_path: "#rules", needs: "viewer" }),
   c("section", "view", "Horizontal section height 0..1 (1 = off)", { kind: "view", args: { height: "0..1" }, ui_path: "#section", needs: "viewer" }),
   c("camera", "view", "Fit the view (to elements, or all)", { kind: "view", args: { fit: "ids?" }, ui_path: "#fit", needs: "viewer" }),
-  c("render", "view", "PNG of the current view (data URL), max 1600 px", { kind: "view", args: { width: "number?" }, ui_path: "#shot", needs: "viewer" }),
+  c("render", "view", "PNG still; WebGL default, optional experimental WebGPU/path tracing", { kind: "view", args: { width: "number?", height: "number?", mode: "coordination|realtime|webgpu|quality?", samples: "number?", transparent: "boolean?", details: "boolean?" }, ui_path: "#shot", needs: "viewer" }),
 
   // coordination
   c("clash_model", "coord", "Clash the authored model headlessly with the geometry kernel: exact intersection volumes between solids, by discipline (A, S, M, E, P, C, L, F), IFC class or id", { kind: "read", args: { a: "discipline|class|id|'all'?", b: "same?", min_volume_m3: "number?", ignore_same_discipline: "boolean?", ignore_same_class: "boolean?", limit: "number?" }, example: { a: "S", b: "A", min_volume_m3: 0.01 }, ui_path: "#clashModel" }),

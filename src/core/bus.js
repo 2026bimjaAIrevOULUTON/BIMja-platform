@@ -6,6 +6,17 @@ import { Model } from "../author/model.js";
 
 export const REFUSALS = ["stale_rev", "locked", "out_of_bounds", "would_overlap", "no_such_element", "bad_arg", "paused", "expired", "unknown_command", "not_implemented", "unavailable"];
 const LOCK_TTL_MS = 3000, PROPOSAL_TTL_MS = 10 * 60 * 1000;
+const approvedCommands = new WeakMap();
+function requiresMaterialApproval(before, after) {
+  const a=JSON.parse(before), b=JSON.parse(after);
+  if(JSON.stringify(a.extra?.render)!==JSON.stringify(b.extra?.render)) return true;
+  for(const [key,old] of Object.entries(a.model.elements || {})) {
+    const next=b.model.elements[key]; if(!next)continue;
+    for(const field of ["material","materials","parameters","properties"])
+      if(JSON.stringify(old[field])!==JSON.stringify(next[field]))return true;
+  }
+  return JSON.stringify(a.model.types)!==JSON.stringify(b.model.types);
+}
 const clone = (x) => JSON.parse(JSON.stringify(x));
 let seq = 0; const uid = () => `c${Date.now().toString(36)}${(seq++).toString(36)}`;
 
@@ -72,11 +83,12 @@ export class Bus {
 
     for (const id of ids) { const holder = this.lockedBy(id, cmd.actor); if (holder) return this.refuse(cmd, "locked", `${id} is being edited by ${holder}`, { holder }); }
     if (cmd.dry_run) return { ok: true, rev: this.rev, changed: ids, diff, dry_run: true, data };
-    if (isAgent && (this.paused || !cmd.apply)) {
+    const needsApproval = isAgent && requiresMaterialApproval(before, after) && approvedCommands.get(this) !== cmd.id;
+    if (isAgent && (this.paused || !cmd.apply || needsApproval)) {
       const pid = `p${cmd.id}`; this.proposals.set(pid, { id: pid, cmd: { ...cmd, apply: true }, diff, expires: this.now() + PROPOSAL_TTL_MS, rev: this.rev });
       this.emit({ type: "proposal", id: pid, cmd, diff });
       if (this.paused) return this.refuse(cmd, "paused", "agents are paused; the change was queued as a proposal", { proposal: pid, diff });
-      return { ok: true, rev: this.rev, changed: [], diff, proposal: pid, note: "proposed: a person applies it (apply_proposal), or send apply:true for headless runs" };
+      return { ok: true, rev: this.rev, changed: [], diff, proposal: pid, note: needsApproval ? "Presentation/material changes require human apply_proposal, including headless sessions." : "proposed: a person applies it (apply_proposal), or send apply:true for headless runs" };
     }
     // commit
     this.restore(after);
@@ -91,14 +103,28 @@ export class Bus {
   }
 
   applyProposal(pid, actor = "human") {
-    const p = this.proposals.get(pid); if (!p) return this.refuse({ name: "apply_proposal" }, "no_such_element", `no proposal ${pid}`);
-    this.proposals.delete(pid);
-    if (p.expires < this.now()) return this.refuse({ name: "apply_proposal" }, "expired", `proposal ${pid} expired`);
-    const r = this.execute({ ...p.cmd, id: `${p.cmd.id}:applied`, rev: undefined, actor: p.cmd.actor, apply: true, approvedBy: actor });
-    if (r.ok) this.log[this.log.length - 1].approvedBy = actor;
-    return r;
+    if(String(actor).startsWith("agent")) return this.refuse({name:"apply_proposal"},"bad_arg","only a person applies proposals");
+    const p=this.proposals.get(pid);
+    if(!p)return this.refuse({name:"apply_proposal"},"no_such_element","no proposal "+pid);
+    if(p.expires<this.now()){this.proposals.delete(pid);return this.refuse({name:"apply_proposal"},"expired","proposal expired");}
+    if(p.rev!==this.rev)return this.refuse({name:"apply_proposal"},"stale_rev","project changed; generate a fresh proposal");
+    const commandId=p.cmd.id+":applied";
+    approvedCommands.set(this,commandId);
+    try {
+      const r=this.execute({...p.cmd,id:commandId,rev:p.rev,apply:true});
+      if(r.ok && !r.proposal){
+        this.proposals.delete(pid);
+        const entry=this.log.at(-1);
+        if(entry){entry.approvedBy=actor;entry.proposalId=pid;entry.approvedAt=this.now();}
+      }
+      return r;
+    } finally { approvedCommands.delete(this); }
   }
-  rejectProposal(pid) { const ok = this.proposals.delete(pid); this.emit({ type: "proposal_rejected", id: pid }); return ok; }
+  rejectProposal(pid) {
+    const p=this.proposals.get(pid),ok=this.proposals.delete(pid);
+    if(ok)this.log.push({id:uid(),name:"proposal_rejected",args:{proposalId:pid,command:p.cmd.name},actor:"human",rev:this.rev,changed:[]});
+    this.emit({type:"proposal_rejected",id:pid});return ok;
+  }
 
   /** Undo the last session (an agent's whole run undoes as one step). */
   undo() {
@@ -125,7 +151,11 @@ export class Bus {
     const b = makeBus();
     for (const e of log) {
       if (e.name === "undo") b.undo(); else if (e.name === "redo") b.redo();
-      else b.execute({ id: e.id, name: e.name, args: e.args, actor: e.actor, session: e.session, apply: true });
+      else if(e.name!=="proposal_rejected") {
+        if(e.approvedBy && !String(e.approvedBy).startsWith("agent"))approvedCommands.set(b,e.id);
+        try { b.execute({id:e.id,name:e.name,args:e.args,actor:e.actor,session:e.session,apply:true}); }
+        finally { approvedCommands.delete(b); }
+      }
     }
     return b;
   }

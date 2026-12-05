@@ -17,6 +17,8 @@
     <button class="btn icon" id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
     <button class="btn agents" id="pauseAgents" title="Pause agents (P)">Agents: on</button>
     <span class="sep"></span>
+    
+<button class="btn" id="renderWorkspace">Render</button>
     <button class="btn" id="saveProject" title="Save project (.bimja.json)">Save</button>
     <label class="btn" id="openProject" title="Open project (.bimja.json)">Open<input type="file" id="projectFile" accept=".json" hidden></label>
     <select id="sample" title="Sample models">
@@ -349,5 +351,47 @@
 </dialog>
 <footer id="status"><span class="local">Runs in your browser. Nothing is uploaded.</span><span id="crsBadge" class="warn">No CRS · local origin</span><span id="rev">rev 0</span><span class="grow"></span><span class="hint">Agents: <code>window.bimja</code> or MCP</span><span id="gh">© 2026 BIMja · Proprietary</span></footer>
 <script type="module" src="./src/main.js"></script>
+<dialog id="renderDialog" style="max-width:680px;width:90vw;max-height:85vh;overflow:auto;background:#20242b;color:#fff;border:1px solid #555;padding:20px">
+<h2>Render</h2><button class="btn" data-close>Close</button>
+<p>Presentation settings follow the project. Engineering material properties remain separate.</p>
+<details open><summary>Look</summary>
+<p><label>Mode <select name="mode"><option value="coordination">Coordination</option><option value="realtime">Realtime PBR</option><option value="webgpu">WebGPU still (experimental)</option><option value="quality">Path-traced still (experimental)</option></select></label></p>
+<label>Exposure <input name="exposure" type="number" min=".05" max="8" step=".1" value="1"></label>
+<label><input name="shadows" type="checkbox"> Shadows</label> <label><input name="studio" type="checkbox"> Studio lighting</label>
+<button class="btn" data-look>Apply look</button><button class="btn" data-probe>Probe GPU and codecs</button>
+<p><label>Sun date <input name="sunDate" type="date" value="2026-12-05"></label> <label>Time <input name="sunTime" type="time" value="15:30"></label> <button class="btn" data-sun>Use project sun</button></p>
+</details>
+<details><summary>Materials</summary>
+<p><label>Import local texture or HDRI <input name="asset" type="file" accept=".png,.jpg,.jpeg,.webp,.hdr"></label></p>
+<p><label>Material ID <input name="materialName" value="custom"></label> <label>Colour <input name="color" type="color" value="#b6b1a8"></label></p>
+<label>Roughness <input name="roughness" type="number" min="0" max="1" step=".05" value=".7"></label>
+<label>Metalness <input name="metalness" type="number" min="0" max="1" step=".05" value="0"></label>
+<p><label>Texture hash <input name="texture" size="50" placeholder="Optional local SHA-256 asset"></label> <button class="btn" data-material>Save material</button></p>
+<label>Element IDs <input name="elementIds" placeholder="Comma-separated IDs"></label> <button class="btn" data-selected>Use selection</button>
+<label>Face <select name="face"><option>all</option><option>top</option><option>bottom</option><option>east</option><option>west</option><option>north</option><option>south</option></select></label>
+<label>Mapping <select name="projection"><option value="existing">Existing UVs</option><option value="box">Generated box</option><option value="planar">Generated planar</option></select></label>
+<label>Texture scale (metres for generated UVs) <input name="scale" type="number" min=".001" step=".1" value="1"></label>
+<button class="btn" data-assign>Assign appearance</button>
+</details>
+<details><summary>Camera</summary>
+<p>Capture two views to create a ten-second tour. Camera coordinates are metres, Y-up.</p>
+<button class="btn" data-start>Capture start</button> <button class="btn" data-end>Capture end</button>
+<label>Preview time <input name="preview" type="range" min="0" max="10" step=".1" value="0"></label>
+<label><input name="collision" type="checkbox"> Check camera movement for collisions</label>
+<p>Preview uses a manual slider; no automatic motion.</p>
+</details>
+<details><summary>Export</summary>
+<label>Width <input name="width" type="number" value="1280" min="64" max="7680"></label>
+<label>Height <input name="height" type="number" value="720" min="64" max="4320"></label>
+<label>Samples <input name="samples" type="number" value="64" min="1" max="4096"></label>
+<button class="btn" data-still>Export PNG still</button>
+<p><label>Frames <input name="frames" type="number" min="1" max="2000" value="10"></label>
+<label>From <input name="from" type="date"></label> <label>To <input name="to" type="date"></label></p>
+<label>4D view <select name="timeView"><option>planned</option><option>baseline</option><option>actual</option><option>variance</option></select></label>
+<button class="btn" data-frames>Export PNG sequence + manifest</button> <button class="btn" data-cancel>Cancel render</button>
+<p>Leave dates blank for a camera-only tour. Variance uses purple wireframe plus named states in the manifest. Quality failures preserve completed frames.</p>
+</details>
+<pre data-status role="status" aria-live="polite" style="white-space:pre-wrap"></pre>
+</dialog>
 </body>
 </html>

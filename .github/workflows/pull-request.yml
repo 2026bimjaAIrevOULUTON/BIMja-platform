@@ -39,7 +39,7 @@ jobs:
         run: pip install --quiet --target /tmp/ios085 --no-deps ifcopenshell==0.8.5 && pip install --quiet pyproj==3.8.0 && IFCOS08=/tmp/ios085 npm run test:ref
       - run: npm run build
       - name: Load budget (fails over 600 KB gzipped first load)
-        run: npm run budget
+        run: node scripts/budget.mjs --report artifacts/budget.json
       - name: SBOM (CycloneDX)
         run: npm run sbom
       - name: Retain validation evidence
