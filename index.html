@@ -388,6 +388,8 @@
 <p><label>Frames <input name="frames" type="number" min="1" max="2000" value="10"></label>
 <label>From <input name="from" type="date"></label> <label>To <input name="to" type="date"></label></p>
 <label>4D view <select name="timeView"><option>planned</option><option>baseline</option><option>actual</option><option>variance</option></select></label>
+<label><input type="checkbox" name="offline"> Export scene for local Blender/Cycles</label>
+<label><input type="checkbox" name="video"> Include WebM video when supported</label>
 <button class="btn" data-frames>Export PNG sequence + manifest</button> <button class="btn" data-cancel>Cancel render</button>
 <p>Leave dates blank for a camera-only tour. Variance uses purple wireframe plus named states in the manifest. Quality failures preserve completed frames.</p>
 </details>

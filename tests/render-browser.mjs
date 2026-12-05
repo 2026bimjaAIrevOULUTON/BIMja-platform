@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn,spawnSync } from "node:child_process";
+import { unzip } from "../src/coord/zip.js";
 import { chromium,firefox,webkit } from "playwright";
 fs.mkdirSync("artifacts",{recursive:true});
 const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","--host","127.0.0.1","--port","5173"],{stdio:"ignore"});
@@ -28,14 +29,23 @@ try{
         const png=await run("render",{width:320,height:240,details:true});
         const denied=await bimja.run("render",{width:64,height:64,mode:"quality"},{actor:"human"});
         await run("camera_path",{id:"test",keyframes:[{t:0,position:[4,3,4],target:[1,1,-1]},{t:1,position:[5,3,4],target:[1,1,-1]}]});
-        const frames=await run("render_4d",{frames:2,width:64,height:64,camera_path:"test"});
-        return {caps,pngHeader:png.dataURL.slice(0,22),denied:denied.ok,frames:frames.manifest.frames.length,incomplete:frames.incomplete||false};
+        const frames=await run("render_4d",{video:true,frames:2,width:64,height:64,camera_path:"test"});
+        const offline=await run("render_4d",{offline:true,frames:2,width:64,height:64,camera_path:"test"});
+        return {offline:offline.base64,video:frames.manifest.video||null,videoError:frames.manifest.videoError||null,sequence:frames.base64,caps,pngHeader:png.dataURL.slice(0,22),denied:denied.ok,frames:frames.manifest.frames.length,incomplete:frames.incomplete||false};
       });
       assert.equal(result.caps.qualityDisabled,true);assert.equal(result.pngHeader,"data:image/png;base64,");
       assert.equal(result.denied,false);assert.equal(result.frames,2);assert.equal(result.incomplete,false);
       assert.deepEqual(remote,[],"implicit network assets");assert.deepEqual(errors,[]);
       await page.click("#renderWorkspace");await page.screenshot({path:"artifacts/render-"+name+".png"});
-      results.push({browser:name,passed:true,result});
+      if(name==="chromium"){
+        fs.mkdirSync("artifacts/offline",{recursive:true});
+        for(const [file,data]of await unzip(Buffer.from(result.offline,"base64")))fs.writeFileSync("artifacts/offline/"+file,data);
+        const manifest=JSON.parse(fs.readFileSync("artifacts/offline/render-manifest.json","utf8"));manifest.profile.samples=1;
+        fs.writeFileSync("artifacts/offline/render-manifest.json",JSON.stringify(manifest));
+        for(const [file,data]of await unzip(Buffer.from(result.sequence,"base64")))if(file.endsWith(".webm"))fs.writeFileSync("artifacts/"+file,data);
+        if(result.video){const probe=spawnSync("ffprobe",["-v","error","-show_entries","stream=codec_name,width,height","-of","json","artifacts/render.webm"],{encoding:"utf8"});assert.equal(probe.status,0,probe.stderr);assert.equal(JSON.parse(probe.stdout).streams[0].codec_name,"vp9");}
+      }
+      delete result.offline;delete result.sequence;results.push({browser:name,passed:true,result});
     }finally{await browser.close();}
   }
 }finally{server.kill();fs.writeFileSync("artifacts/browser-results.json",JSON.stringify(results,null,2));}
