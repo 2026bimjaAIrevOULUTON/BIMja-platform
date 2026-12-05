@@ -7,20 +7,23 @@ import { Model } from "../author/model.js";
 export const REFUSALS = ["stale_rev", "locked", "out_of_bounds", "would_overlap", "no_such_element", "bad_arg", "paused", "expired", "unknown_command", "not_implemented", "unavailable"];
 const LOCK_TTL_MS = 3000, PROPOSAL_TTL_MS = 10 * 60 * 1000;
 const approvedCommands = new WeakMap();
-function requiresMaterialApproval(before, after) {
-  const a=JSON.parse(before), b=JSON.parse(after);
-  if(JSON.stringify(a.extra?.render)!==JSON.stringify(b.extra?.render)) return true;
-  for(const [key,old] of Object.entries(a.model.elements || {})) {
-    const next=b.model.elements[key]; if(!next)continue;
+function requiresMaterialApproval(before, after, modified) {
+  if(before.render!==JSON.stringify(after.extra.render))return true;
+  for(const key of modified){
+    const old=before.elements[key],next=after.model.data.elements[key];
+    if(!old||!next)continue;
     for(const field of ["material","materials","parameters","properties"])
       if(JSON.stringify(old[field])!==JSON.stringify(next[field]))return true;
   }
-  for(const [key,old] of Object.entries(a.model.types || {})) {
-    const next=b.model.types?.[key];if(!next)continue;
-    for(const field of ["material","materials"])if(JSON.stringify(old[field])!==JSON.stringify(next[field]))return true;
-  }
-  return false;
+  const typeChanged=(old,next)=>{
+    if(!old||!next||typeof old!=="object"||typeof next!=="object")return false;
+    for(const field of ["material","materials"])
+      if(JSON.stringify(old[field])!==JSON.stringify(next[field]))return true;
+    return Object.keys(old).some(k=>typeof old[k]==="object"&&typeChanged(old[k],next[k]));
+  };
+  return typeChanged(before.types,after.model.data.types);
 }
+
 const clone = (x) => JSON.parse(JSON.stringify(x));
 let seq = 0; const uid = () => `c${Date.now().toString(36)}${(seq++).toString(36)}`;
 
@@ -79,15 +82,18 @@ export class Bus {
 
     // dry run on the live state, then roll back
     const before = this.snapshot(); const elsBefore = clone(this.model.data.elements);
+    const materialBefore=isAgent?{elements:elsBefore,render:JSON.stringify(this.extra.render),types:clone(this.model.data.types||{})}:null;
     let data;
     try { data = h.run(cmd.args, cmd, this); }
     catch (e) { this.restore(before); return this.refuse(cmd, e.code || "bad_arg", e.message); }
     const diff = diffElements(elsBefore, this.model.data.elements); const ids = changedIds(diff);
-    const after = this.snapshot(); this.restore(before);
+    const after = this.snapshot();
+    const materialChange=isAgent&&requiresMaterialApproval(materialBefore,this,diff.modified);
+    this.restore(before);
 
     for (const id of ids) { const holder = this.lockedBy(id, cmd.actor); if (holder) return this.refuse(cmd, "locked", `${id} is being edited by ${holder}`, { holder }); }
     if (cmd.dry_run) return { ok: true, rev: this.rev, changed: ids, diff, dry_run: true, data };
-    const needsApproval = isAgent && requiresMaterialApproval(before, after) && approvedCommands.get(this) !== cmd.id;
+    const needsApproval = isAgent && materialChange && approvedCommands.get(this) !== cmd.id;
     if (isAgent && (this.paused || !cmd.apply || needsApproval)) {
       const pid = `p${cmd.id}`; this.proposals.set(pid, { id: pid, cmd: { ...cmd, apply: true }, diff, expires: this.now() + PROPOSAL_TTL_MS, rev: this.rev });
       this.emit({ type: "proposal", id: pid, cmd, diff });
