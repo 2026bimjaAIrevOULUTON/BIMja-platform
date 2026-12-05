@@ -59,7 +59,7 @@ export function installCore(bus) {
   bus.register("log", (args) => bus.log.slice(-(args.last || 200)), { kind: "read" });
   bus.register("proposals", () => [...bus.proposals.values()].map(({ id, cmd, diff, expires }) => ({ id, name: cmd.name, args: cmd.args, actor: cmd.actor, diff, expires })), { kind: "read" });
   bus.register("apply_proposal", (args, cmd) => { if (cmd.actor.startsWith("agent")) throw Object.assign(new Error("only a person applies proposals"), { code: "bad_arg" }); return bus.applyProposal(args.id, cmd.actor); }, { kind: "control" });
-  bus.register("reject_proposal", (args) => ({ rejected: bus.rejectProposal(args.id) }), { kind: "control" });
+  bus.register("reject_proposal", (args, cmd) => ({ rejected: bus.rejectProposal(args.id, cmd.actor) }), { kind: "control" });
   bus.register("undo", () => ({ undone: bus.undo() }), { kind: "control" });
   bus.register("redo", () => ({ redone: bus.redo() }), { kind: "control" });
   bus.register("pause_agents", (args, cmd) => { if (cmd.actor.startsWith("agent")) throw Object.assign(new Error("agents cannot pause or resume themselves"), { code: "bad_arg" }); return { paused: bus.pause(args.paused) }; }, { kind: "control" });
