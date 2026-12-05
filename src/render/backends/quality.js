@@ -4,9 +4,10 @@ export async function createQuality({width,height,mode,exposure=1,onLoss=()=>{}}
   if(!globalThis.isSecureContext||!navigator.gpu)throw Error("WebGPU unavailable; use WebGL realtime");
   const adapter=await navigator.gpu.requestAdapter();if(!adapter)throw Error("No WebGPU adapter");
   const device=await adapter.requestDevice();
+  let disposed=false;
   let lost=null,renderer,tracer,liveScene=null,liveCamera=null;
-  device.lost.then(info=>{lost=info.message||"WebGPU device lost";onLoss(lost);});
-  const dispose=()=>{tracer?.dispose();renderer?.dispose();device.destroy();};
+  device.lost.then(info=>{if(disposed)return;lost=info.message||"WebGPU device lost";onLoss(lost);});
+  const dispose=()=>{disposed=true;tracer?.dispose();renderer?.dispose();device.destroy();};
   try {
     renderer=new WebGPURenderer({device,antialias:true,alpha:true});
     renderer.setSize(width,height);renderer.toneMapping=ACESFilmicToneMapping;renderer.toneMappingExposure=exposure;

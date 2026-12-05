@@ -25,7 +25,8 @@ if(data.readUInt32LE(0)!==0x46546c67)throw Error("Not a GLB");
 const jsonLength=data.readUInt32LE(12),document=JSON.parse(data.subarray(20,20+jsonLength).toString("utf8").trim());
 for(const value of [...document.images||[],...document.buffers||[]])if(value.uri&&!value.uri.startsWith("data:"))throw Error("GLB has an external asset URI");
 const manifest=JSON.parse(fs.readFileSync(input,"utf8"));
-if(manifest.schema!=="bimja-render-manifest@1"||!Array.isArray(manifest.frames)||!manifest.frames.length)throw Error("Unsupported manifest");
+if(manifest.schema!=="bimja-render-manifest@1"||!Array.isArray(manifest.frames)||!manifest.frames.length||manifest.frames.length>2000)throw Error("Unsupported manifest");
+if(new Set(manifest.frames.map(f=>f.image)).size!==manifest.frames.length)throw Error("Duplicate frame names");
 for(const frame of manifest.frames){
   if(!/^frame_\d{6}\.png$/.test(frame.image))throw Error("Unsafe frame filename");
 
@@ -102,10 +103,10 @@ for frame in job["manifest"]["frames"]:
 `;
 fs.writeFileSync(path.join(temp,"render.py"),script);
 try{
-  const result=spawnSync(executable,["--background","--factory-startup","--python",path.join(temp,"render.py"),"--",path.join(temp,"job.json")],{encoding:"utf8",timeout:3600000,maxBuffer:16*1024*1024,windowsHide:true});
+  const result=spawnSync(executable,["--background","--factory-startup","--python-exit-code","1","--python",path.join(temp,"render.py"),"--",path.join(temp,"job.json")],{encoding:"utf8",timeout:3600000,maxBuffer:16*1024*1024,windowsHide:true});
   const output={...manifest,engine:"blender-cycles",blenderVersion:version[0],device:"CPU",sceneSHA256:createHash("sha256").update(data).digest("hex"),incomplete:result.status!==0};
   for(const frame of output.frames){const file=path.join(out,frame.image);if(fs.existsSync(file))frame.sha256="sha256:"+createHash("sha256").update(fs.readFileSync(file)).digest("hex");}
   fs.writeFileSync(path.join(out,"render-manifest.json"),JSON.stringify(output,null,2));
-  if(result.status!==0)throw Error("Blender failed; completed frames retained. "+(result.error?.message||result.stderr.slice(-3000)));
+  if(result.status!==0||output.frames.some(frame=>!frame.sha256))throw Error("Blender failed or omitted frames; completed frames retained. "+(result.error?.message||result.stderr.slice(-3000)||result.stdout.slice(-3000)));
   console.log(JSON.stringify({out,frames:output.frames.length,blenderVersion:version[0]}));
 }finally{fs.rmSync(temp,{recursive:true,force:true});}
