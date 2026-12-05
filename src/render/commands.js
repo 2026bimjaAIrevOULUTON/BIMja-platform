@@ -15,7 +15,7 @@ export function installRender(bus) {
     if(a.background!=null){if(!/^#[0-9a-f]{6}$/i.test(a.background))fail("background must be #rrggbb");out.background=a.background;}
     if(a.studio!=null){if(typeof a.studio!=="boolean")fail("studio must be boolean");out.studio=a.studio;}
     if(a.rotation!=null)out.rotation=number(a.rotation,-360,360,"rotation");
-    if(a.hdri!==undefined){if(a.hdri!==null && !r.assets[a.hdri])fail("HDRI must be an imported local asset");out.hdri=a.hdri;}
+    if(a.hdri!==undefined){if(a.hdri!==null && r.assets[a.hdri]?.mime!=="image/vnd.radiance")fail("HDRI must be an imported local asset");out.hdri=a.hdri;}
     if(a.sun!==undefined){
       if(a.sun===null)out.sun=null;
       else {
@@ -32,7 +32,7 @@ export function installRender(bus) {
   }));
   bus.register("render_asset",a=>edit(r=>{
     if(!/^sha256:[0-9a-f]{64}$/.test(a.hash||""))fail("invalid SHA-256 asset hash");
-    if(!["image/png","image/jpeg","image/webp","image/vnd.radiance","image/x-exr"].includes(a.mime))fail("unsupported asset type");
+    if(!["image/png","image/jpeg","image/webp","image/vnd.radiance"].includes(a.mime))fail("unsupported asset type");
     r.assets[a.hash]={hash:a.hash,name:String(a.name||"asset").replace(/[\\/]/g,"_").slice(0,120),mime:a.mime,
       bytes:number(a.bytes,1,64*1024*1024,"asset bytes"),licence:String(a.licence||"user-provided").slice(0,120),source:"local-import"};
     return r.assets[a.hash];

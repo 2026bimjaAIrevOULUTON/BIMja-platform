@@ -11,6 +11,8 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   const act=(selector,fn)=>{dialog.querySelector(selector).onclick=async()=>{try{await fn();}catch(e){status(e.message);}};};
   act("[data-close]",()=>dialog.close());
   act("[data-probe]",async()=>status(JSON.stringify(await invoke("render_capabilities",{probe:true}),null,2)));
+  act("[data-live]",async()=>{const mode=dialog.querySelector("[name=mode]").value;await invoke("render_preview",{on:true,mode:mode==="quality"?"quality":"webgpu"});status("Experimental GPU preview active. Camera controls remain available.");dialog.close();});
+  act("[data-stop-live]",async()=>{await invoke("render_preview",{on:false});status("WebGL viewer active.");});
   act("[data-look]",async()=>{
     await invoke("render_profile",{mode:dialog.querySelector("[name=mode]").value,exposure:+dialog.querySelector("[name=exposure]").value,shadows:dialog.querySelector("[name=shadows]").checked});
     await invoke("environment",{studio:dialog.querySelector("[name=studio]").checked});

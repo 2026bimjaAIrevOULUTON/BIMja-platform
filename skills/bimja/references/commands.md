@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-190 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+191 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -11,6 +11,7 @@ Domains: [rendering](#rendering) · [session](#session) · [author](#author) · 
 
 | Command | What it does | Args | Kind |
 |---|---|---|---|
+| `render_preview` | Start or stop an experimental live WebGPU raster or progressive path-traced preview; WebGL interaction remains available *(needs viewer)* | `on`: boolean; `mode`: webgpu\|quality? | view |
 | `render_capabilities` | Report runtime rendering support; probe:true initializes a WebGPU smoke render | `probe`: boolean? | read |
 | `render_settings` | Read versioned render profiles, materials, assets and camera paths | — | read |
 | `render_profile` | Set rendering tier, exposure, shadows, samples and texture budget | `mode`: coordination\|realtime\|webgpu\|quality; `exposure`: number?; `shadows`: boolean?; `samples`: number?; `maxTextureSize`: number? | write |
@@ -22,7 +23,7 @@ Domains: [rendering](#rendering) · [session](#session) · [author](#author) · 
 | `camera_path` | Create a persisted camera path in viewer Y-up metres, or delete by ID | `id`: string?; `keyframes`: [{t,position:[x,y,z],target:[x,y,z],fov?,easing?}]?; `delete`: id? | write |
 | `camera_preview` | Preview a camera-path time, optionally checking movement collisions *(needs viewer)* | `id`: string; `time`: seconds?; `collision`: boolean? | view |
 | `render_manifest` | Generate deterministic still or 4D frame inputs without a GPU | `frames`: number?; `width`: number?; `height`: number?; `fps`: number?; `seed`: number?; `camera_path`: id?; `from`: date?; `to`: date?; `view`: planned\|baseline\|actual\|variance?; `baseline`: id? | read |
-| `render_4d` | Export PNG frames with SHA-256 evidence and manifest in browser; headless returns manifest only | `frames`: number?; `width`: number?; `height`: number?; `camera_path`: id?; `from`: date?; `to`: date?; `view`: planned\|baseline\|actual\|variance?; `mode`: coordination\|realtime\|webgpu\|quality?; `samples`: number?; `manifest_only`: boolean? | read |
+| `render_4d` | Export PNG frames with SHA-256 evidence and manifest in browser; headless returns manifest only | `frames`: number?; `width`: number?; `height`: number?; `camera_path`: id?; `from`: date?; `to`: date?; `view`: planned\|baseline\|actual\|variance?; `mode`: coordination\|realtime\|webgpu\|quality?; `samples`: number?; `manifest_only`: boolean?; `offline`: boolean? (GLB and manifest for local Cycles); `video`: boolean? (VP9 WebM plus PNG frames); `fps`: number?; `seed`: number? | read |
 | `render_diagnostics` | Report geometry, texture and target memory estimates for the visible scene *(needs viewer)* | — | read |
 | `render_cancel` | Cancel a render job and retain completed frames *(needs viewer)* | — | view |
 

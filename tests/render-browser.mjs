@@ -10,10 +10,12 @@ try{
   let ready=false;for(let i=0;i<100;i++){try{if((await fetch("http://127.0.0.1:5173")).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,200));}
   assert.ok(ready,"vite did not start");
   for(const [name,engine]of Object.entries({chromium,firefox,webkit})){
-    const browser=await engine.launch({headless:true,...(name==="chromium"?{args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]}:{})});
+    console.log("Testing browser:",name);
+    const browser=await engine.launch({headless:false,...(name==="firefox"?{firefoxUserPrefs:{"webgl.force-enabled":true,"gfx.webrender.all":true}}:{}),...(name==="chromium"?{args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]}:{})});
     try{
       const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[],remote=[];
-      page.on("pageerror",e=>errors.push(e.message));
+      page.on("pageerror",e=>{errors.push(e.message);console.error(name,"pageerror",e.message);});
+      page.on("console",m=>{if(m.type()==="error")console.error(name,"console",m.text());});
       page.on("request",r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith("http://127.0.0.1:5173/"))remote.push(r.url());});
       await page.goto("http://127.0.0.1:5173/?quality=off");
       await page.waitForFunction(()=>!!window.bimja,{timeout:30000});
@@ -45,7 +47,7 @@ try{
         for(const [file,data]of await unzip(Buffer.from(result.sequence,"base64")))if(file.endsWith(".webm"))fs.writeFileSync("artifacts/"+file,data);
         if(result.video){const probe=spawnSync("ffprobe",["-v","error","-show_entries","stream=codec_name,width,height","-of","json","artifacts/render.webm"],{encoding:"utf8"});assert.equal(probe.status,0,probe.stderr);assert.equal(JSON.parse(probe.stdout).streams[0].codec_name,"vp9");}
       }
-      delete result.offline;delete result.sequence;results.push({browser:name,passed:true,result});
+      delete result.offline;delete result.sequence;results.push({browser:name,passed:true,result});console.log(name,JSON.stringify(result));
     }finally{await browser.close();}
   }
 }finally{server.kill();fs.writeFileSync("artifacts/browser-results.json",JSON.stringify(results,null,2));}
