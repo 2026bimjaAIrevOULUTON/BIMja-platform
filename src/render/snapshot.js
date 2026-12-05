@@ -1,0 +1,34 @@
+import * as THREE from "three";
+export function snapshotViewer(viewer) {
+  viewer.scene.updateMatrixWorld(true);
+  const scene=new THREE.Scene();scene.background=viewer.scene.background?.clone()??null;
+  scene.environment=viewer.scene.environment;
+  scene.environmentIntensity=viewer.scene.environmentIntensity;
+  if(viewer.scene.environmentRotation)scene.environmentRotation.copy(viewer.scene.environmentRotation);
+  const geometries=[],materials=[],ids=[];
+  viewer.scene.traverseVisible(o=>{
+    if(o.isLight){const light=o.clone();o.getWorldPosition(light.position);scene.add(light);return;}
+    if(!o.isMesh)return;
+    const geometry=o.geometry.clone(), material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
+    geometries.push(geometry);materials.push(...[].concat(material));
+    const mesh=new THREE.Mesh(geometry,material);mesh.matrixAutoUpdate=false;mesh.matrix.copy(o.matrixWorld);mesh.matrixWorld.copy(o.matrixWorld);
+    mesh.userData={...o.userData};mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;scene.add(mesh);
+    ids.push(String(o.userData.authoredId??o.userData.expressID??o.uuid));
+  });
+  const camera=viewer.camera.clone();camera.updateMatrixWorld();
+  return {scene,camera,ids,dispose(){geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}};
+}
+export function resourceLedger(scene,width=1280,height=720) {
+  const geometries=new Set(),textures=new Set(),materials=new Set();let geometryBytes=0,textureBytes=0,triangles=0;
+  scene.traverseVisible(o=>{
+    if(!o.isMesh)return;
+    const g=o.geometry;
+    triangles+=(g.index?.count ?? g.attributes.position?.count ?? 0)/3;
+    if(!geometries.has(g)){geometries.add(g);for(const a of Object.values(g.attributes))geometryBytes+=a.array.byteLength;geometryBytes+=g.index?.array.byteLength||0;}
+    for(const m of [].concat(o.material)){materials.add(m);for(const value of Object.values(m)){if(value?.isTexture&&!textures.has(value)){textures.add(value);textureBytes+=(value.image?.width||0)*(value.image?.height||0)*4*4/3;}}}
+  });
+  const renderTargetBytes=width*height*16*6;
+  return {triangles:Math.round(triangles),geometries:geometries.size,materials:materials.size,textures:textures.size,
+    geometryBytes,textureBytes:Math.ceil(textureBytes),renderTargetBytes,estimatedBytes:Math.ceil(geometryBytes*3+textureBytes+renderTargetBytes),
+    note:"Conservative resource estimate, not available VRAM."};
+}

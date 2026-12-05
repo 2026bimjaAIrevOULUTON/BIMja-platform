@@ -1,0 +1,70 @@
+// Cross-stage render workspace. Loaded only when opened or called through a render command.
+export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
+  const dialog=document.querySelector("#renderDialog"),out=dialog.querySelector("[data-status]");
+  let first=null;
+  const status=message=>{out.textContent=message;};
+  const invoke=async(name,args={})=>{
+    const result=await run(name,args);
+    if(!result.ok)throw Error(result.refusals?.[0]?.message||"Command failed");
+    return result.data;
+  };
+  const act=(selector,fn)=>{dialog.querySelector(selector).onclick=async()=>{try{await fn();}catch(e){status(e.message);}};};
+  act("[data-close]",()=>dialog.close());
+  act("[data-probe]",async()=>status(JSON.stringify(await invoke("render_capabilities",{probe:true}),null,2)));
+  act("[data-look]",async()=>{
+    await invoke("render_profile",{mode:dialog.querySelector("[name=mode]").value,exposure:+dialog.querySelector("[name=exposure]").value,shadows:dialog.querySelector("[name=shadows]").checked});
+    await invoke("environment",{studio:dialog.querySelector("[name=studio]").checked});
+    await service.sync();status("Look saved. WebGL remains the interactive viewer; optional WebGPU modes apply to exports.");
+  });
+  act("[data-sun]",async()=>{
+    await invoke("environment",{sun:{date:dialog.querySelector("[name=sunDate]").value,time:dialog.querySelector("[name=sunTime]").value}});
+    await service.sync();status("Sun set from the project's geolocation and timezone.");
+  });
+  dialog.querySelector("[name=asset]").onchange=async e=>{
+    try{
+      const file=e.target.files[0];if(!file)return;
+      const asset=await service.importAsset(file);await invoke("render_asset",asset);
+      dialog.querySelector("[name=texture]").value=asset.hash;
+      if(asset.mime==="image/vnd.radiance"){await invoke("environment",{hdri:asset.hash,studio:false});await service.sync();}
+      status("Imported locally: "+asset.hash+". Reimport this file when opening the project on another device.");
+    }catch(error){status(error.message);}finally{e.target.value="";}
+  };
+  act("[data-material]",async()=>{
+    const name=dialog.querySelector("[name=materialName]").value.trim()||"custom";
+    const texture=dialog.querySelector("[name=texture]").value.trim();
+    await invoke("material_library",{material:{id:name,name,color:dialog.querySelector("[name=color]").value,
+      roughness:+dialog.querySelector("[name=roughness]").value,metalness:+dialog.querySelector("[name=metalness]").value,...(texture?{map:texture}:{})}});
+    status("Presentation material saved; engineering material data unchanged.");
+  });
+  act("[data-assign]",async()=>{
+    const ids=dialog.querySelector("[name=elementIds]").value.split(",").map(x=>x.trim()).filter(Boolean);
+    await invoke("material_assign",{ids,material:dialog.querySelector("[name=materialName]").value||"custom",
+      face:dialog.querySelector("[name=face]").value,projection:dialog.querySelector("[name=projection]").value,
+      scale:[+dialog.querySelector("[name=scale]").value,+dialog.querySelector("[name=scale]").value]});
+    await service.sync();status("Appearance applied to selected IDs.");
+  });
+  act("[data-selected]",()=>{dialog.querySelector("[name=elementIds]").value=(viewer._hl||[]).join(",");});
+  const camera=()=>({position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov,easing:"smooth"});
+  act("[data-start]",()=>{first={t:0,...camera()};status("First camera keyframe captured. Close this panel, move the camera, then capture the end.");});
+  act("[data-end]",async()=>{
+    if(!first)throw Error("Capture the first keyframe first");
+    await invoke("camera_path",{id:"tour",keyframes:[first,{t:10,...camera()}]});status("Saved tour: 10 seconds, two keyframes.");
+  });
+  dialog.querySelector("[name=preview]").oninput=async e=>{try{await invoke("camera_preview",{id:"tour",time:+e.target.value,collision:dialog.querySelector("[name=collision]").checked});}catch(error){status(error.message);}};
+  act("[data-still]",async()=>{
+    status("Rendering…");const data=await invoke("render",{width:+dialog.querySelector("[name=width]").value,height:+dialog.querySelector("[name=height]").value,samples:+dialog.querySelector("[name=samples]").value});
+    const bytes=Uint8Array.from(atob(data.split(",")[1]),c=>c.charCodeAt(0));downloadBlob("bimja-render.png",new Blob([bytes],{type:"image/png"}));status("Still exported.");
+  });
+  act("[data-frames]",async()=>{
+    status("Rendering frame sequence…");
+    const from=dialog.querySelector("[name=from]").value,to=dialog.querySelector("[name=to]").value;
+    const args={frames:+dialog.querySelector("[name=frames]").value,width:+dialog.querySelector("[name=width]").value,height:+dialog.querySelector("[name=height]").value,
+      samples:+dialog.querySelector("[name=samples]").value,...(bus.extra.render?.cameraPaths?.tour?{camera_path:"tour"}:{}),
+      ...(from?{from,to:to||from,view:dialog.querySelector("[name=timeView]").value}:{})};
+    const r=await invoke("render_4d",args);
+    downloadBlob(r.file,new Blob([Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0))],{type:r.mime}));
+    status(r.incomplete?"Partial sequence preserved: "+r.error:"PNG sequence and manifest exported.");
+  });
+  act("[data-cancel]",async()=>{await invoke("render_cancel");status("Cancellation requested; completed frames will be retained.");});
+  return {open(){dialog.showModal();}};
+}

@@ -1,11 +1,30 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-176 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+190 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
-Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [qs](#qs) · [controls](#controls) · [revit](#revit) · [im](#im) · [scan](#scan)
+Domains: [rendering](#rendering) · [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [qs](#qs) · [controls](#controls) · [revit](#revit) · [im](#im) · [scan](#scan)
+
+## rendering
+
+| Command | What it does | Args | Kind |
+|---|---|---|---|
+| `render_capabilities` | Report runtime rendering support; probe:true initializes a WebGPU smoke render | `probe`: boolean? | read |
+| `render_settings` | Read versioned render profiles, materials, assets and camera paths | — | read |
+| `render_profile` | Set rendering tier, exposure, shadows, samples and texture budget | `mode`: coordination\|realtime\|webgpu\|quality; `exposure`: number?; `shadows`: boolean?; `samples`: number?; `maxTextureSize`: number? | write |
+| `environment` | Set local HDRI, studio light or geolocated sun without modifying engineering data | `studio`: boolean?; `hdri`: local asset hash\|null?; `sun`: {date,time,timezone?}\|null?; `background`: #rrggbb?; `rotation`: degrees? | write |
+| `render_asset` | Register locally imported asset metadata (bytes stay on the importing device) | `hash`: sha256:hex; `name`: string; `mime`: image MIME type; `bytes`: number; `licence`: string? | write |
+| `material_library` | Add a visual PBR material or remove an unassigned one | `material`: {id,name?,color?,roughness?,metalness?,opacity?,transmission?,ior?,map?,normalMap?,licence?,source?}?; `delete`: id? | write |
+| `material_assign` | Assign presentation materials to IDs and semantic faces; agents require human approval even with apply:true | `ids`: [element IDs]; `material`: id; `face`: all\|top\|bottom\|east\|west\|north\|south?; `projection`: existing\|box\|planar?; `scale`: [u,v]?; `offset`: [u,v]?; `rotation`: degrees? | write |
+| `material_suggest` | Suggest visual materials with evidence; never applies them | `ids`: [element IDs]? | read |
+| `camera_path` | Create a persisted camera path in viewer Y-up metres, or delete by ID | `id`: string?; `keyframes`: [{t,position:[x,y,z],target:[x,y,z],fov?,easing?}]?; `delete`: id? | write |
+| `camera_preview` | Preview a camera-path time, optionally checking movement collisions *(needs viewer)* | `id`: string; `time`: seconds?; `collision`: boolean? | view |
+| `render_manifest` | Generate deterministic still or 4D frame inputs without a GPU | `frames`: number?; `width`: number?; `height`: number?; `fps`: number?; `seed`: number?; `camera_path`: id?; `from`: date?; `to`: date?; `view`: planned\|baseline\|actual\|variance?; `baseline`: id? | read |
+| `render_4d` | Export PNG frames with SHA-256 evidence and manifest in browser; headless returns manifest only | `frames`: number?; `width`: number?; `height`: number?; `camera_path`: id?; `from`: date?; `to`: date?; `view`: planned\|baseline\|actual\|variance?; `mode`: coordination\|realtime\|webgpu\|quality?; `samples`: number?; `manifest_only`: boolean? | read |
+| `render_diagnostics` | Report geometry, texture and target memory estimates for the visible scene *(needs viewer)* | — | read |
+| `render_cancel` | Cancel a render job and retain completed frames *(needs viewer)* | — | view |
 
 ## session
 
@@ -80,7 +99,7 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | `isolate` | Highlight and frame elements, ghost the rest *(needs viewer)* | `ids`: array | view |
 | `section` | Horizontal section height 0..1 (1 = off) *(needs viewer)* | `height`: 0..1 | view |
 | `camera` | Fit the view (to elements, or all) *(needs viewer)* | `fit`: ids? | view |
-| `render` | PNG of the current view (data URL), max 1600 px *(needs viewer)* | `width`: number? | view |
+| `render` | PNG still; WebGL default, optional experimental WebGPU/path tracing *(needs viewer)* | `width`: number?; `height`: number?; `mode`: coordination\|realtime\|webgpu\|quality?; `samples`: number?; `transparent`: boolean?; `details`: boolean? | view |
 | `walkthrough` | First-person walk: WASD/arrows to move, drag to look, Q/E up/down, Esc to leave; stops at walls *(needs viewer)* | `on`: boolean; `eye_height`: m?; `speed`: m/s? | view |
 
 ## cost
