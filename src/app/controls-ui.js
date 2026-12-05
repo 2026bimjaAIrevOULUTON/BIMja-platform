@@ -8,6 +8,17 @@ export function installControlsUI({ bus, run, download, downloadBlob }) {
   const info = (h) => { $("#ctlInfo").innerHTML = h; };
   const dd = () => $("#ctlDate").value || undefined;
   if (!$("#ctlDate").value) $("#ctlDate").value = bus.extra.controls?.data_date || new Date().toISOString().slice(0, 10);
+  $("#calSave").onclick = async () => {
+    const preset = $("#calPreset").value; const hol = $("#calHol").value.split(/[,\s]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
+    const yr = +(($("#ctlDate").value || new Date().toISOString()).slice(0, 4));
+    const r = await run("calendar", { id: "project", preset, holidays: hol, ...($("#calUae").checked && preset !== "24x7" ? { uae_midday_break: [yr, yr + 1] } : { exceptions: [] }), default: true });
+    if (r.ok) info(`Project calendar: ${esc(r.data.name)} · ${r.data.hours_per_day} h/day · ${r.data.holidays} holiday${r.data.holidays === 1 ? "" : "s"}${r.data.exceptions.length ? ` · ${r.data.exceptions.map(esc).join(", ")}` : ""}. Critical path, float and risk now count working time.`);
+  };
+  $("#calAssign").onclick = async () => { const id = $("#actPick")?.value; if (!id) return info("Pick an activity in the 4D list first.");
+    const t = bus.extra.time; if (!t?.calendars?.continuous) { const c = await run("calendar", { id: "continuous", preset: "24x7" }); if (!c.ok) return; }
+    const r = await run("calendar_assign", { calendar: "continuous", activities: [id] }); if (r.ok) info(`${esc(id)} now runs 24/7 (e.g. curing); other activities keep the project calendar.`); };
+  $("#calInfo").onclick = async () => { const r = await run("calendars", {}); if (!r.ok) return; const d = r.data;
+    info(d.calendars.length ? d.calendars.map((c) => `<b>${esc(c.id)}</b>${c.default ? " (project)" : ""}: ${esc(c.name)}, ${c.hours_per_day} h/day, ${c.activities} activities${c.holidays ? `, ${c.holidays} holidays` : ""}`).join("<br>") : "No calendars yet: the schedule runs 24/7. Choose one and press Set calendar."); };
   $("#ctlBaseline").onclick = async () => { const r = await run("schedule_baseline", { replace: true, name: "BL1" }); if (r.ok) info(`Baseline <b>${esc(r.data.baseline)}</b>: ${r.data.activities} activities, finish ${esc(r.data.finish)}`); };
   $("#ctlBudget").onclick = async () => { const r = await run("budget", { from_estimate: true }); if (r.ok) info(`Budget ${Number(r.data.budget).toLocaleString()} ${esc(r.data.currency || "")} on ${r.data.activities_loaded} activities · ${esc(r.data.note)}`); };
   $("#ctlProgress").onclick = async () => {
@@ -35,5 +46,10 @@ export function installControlsUI({ bus, run, download, downloadBlob }) {
   $("#qsVal").onclick = async () => { const r = await run("valuation", { date: dd(), retention_percent: +$("#qsRet").value }); if (!r.ok) return; const v = r.data;
     qi(`Valuation ${v.number} at ${esc(v.date)}: gross ${Number(v.gross).toLocaleString()} − retention ${Number(v.retention).toLocaleString()} − previous ${Number(v.previously_certified).toLocaleString()} = <b>${Number(v.amount_due).toLocaleString()} ${esc(v.currency || "")}</b> due · ${Math.round((v.percent_complete || 0) * 100)}% of the contract sum${v.variations.length ? ` · ${v.variations.length} variations` : ""}`); };
   $("#qsValXlsx").onclick = async () => { const l = await run("valuations", {}, { quiet: true }); const n = l.ok && l.data.valuations.at(-1)?.number; if (!n) { qi("No valuation yet."); return; } const r = await run("valuations", { number: n, format: "xlsx" }, { quiet: true }); if (r.ok) downloadBlob(r.data.file, new Blob([b64(r.data.base64)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); };
+  // analytics export
+  const ex = async (mode) => { const r = await run("analytics_export", { mode }); if (!r.ok) return; downloadBlob(r.data.filename, new Blob([b64(r.data.base64)], { type: "application/zip" }));
+    const ch = Object.entries(r.data.counts).map(([t, c]) => (mode === "full" ? (c.rows ? `${t} ${c.rows}` : "") : c.insert + c.update + c.delete ? `${t} +${c.insert} ~${c.update} −${c.delete}` : "")).filter(Boolean);
+    $("#anInfo").innerHTML = `${mode === "full" ? "Full" : "Delta"} export: ${ch.length ? esc(ch.join(" · ")) : "no changes"}`; };
+  $("#anFull").onclick = () => ex("full"); $("#anDelta").onclick = () => ex("delta");
   return { info };
 }
