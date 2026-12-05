@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { spawn } from "node:child_process";
+import { chromium,firefox,webkit } from "playwright";
+fs.mkdirSync("artifacts",{recursive:true});
+const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","--host","127.0.0.1","--port","5173"],{stdio:"ignore"});
+const results=[];
+try{
+  let ready=false;for(let i=0;i<100;i++){try{if((await fetch("http://127.0.0.1:5173")).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,200));}
+  assert.ok(ready,"vite did not start");
+  for(const [name,engine]of Object.entries({chromium,firefox,webkit})){
+    const browser=await engine.launch({headless:true,...(name==="chromium"?{args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]}:{})});
+    try{
+      const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[],remote=[];
+      page.on("pageerror",e=>errors.push(e.message));
+      page.on("request",r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith("http://127.0.0.1:5173/"))remote.push(r.url());});
+      await page.goto("http://127.0.0.1:5173/?quality=off");
+      await page.waitForFunction(()=>!!window.bimja,{timeout:30000});
+      const result=await page.evaluate(async()=>{
+        const run=async(name,args={})=>{const r=await bimja.run(name,args,{actor:"human"});if(!r.ok)throw Error(JSON.stringify(r));return r.data;};
+        const el=await run("mass",{outline:[[0,0],[2000,0],[2000,2000],[0,2000]],height:2000,name:"Render test"});
+        await run("camera",{});
+        const caps=await run("render_capabilities");
+        await run("render_profile",{mode:"realtime",exposure:1,shadows:true});
+        await run("environment",{studio:true});
+        await run("material_library",{material:{id:"red",color:"#cc3300",roughness:0.5}});
+        await run("material_assign",{ids:[el.id],material:"red"});
+        const png=await run("render",{width:320,height:240,details:true});
+        const denied=await bimja.run("render",{width:64,height:64,mode:"quality"},{actor:"human"});
+        await run("camera_path",{id:"test",keyframes:[{t:0,position:[4,3,4],target:[1,1,-1]},{t:1,position:[5,3,4],target:[1,1,-1]}]});
+        const frames=await run("render_4d",{frames:2,width:64,height:64,camera_path:"test"});
+        return {caps,pngHeader:png.dataURL.slice(0,22),denied:denied.ok,frames:frames.manifest.frames.length,incomplete:frames.incomplete||false};
+      });
+      assert.equal(result.caps.qualityDisabled,true);assert.equal(result.pngHeader,"data:image/png;base64,");
+      assert.equal(result.denied,false);assert.equal(result.frames,2);assert.equal(result.incomplete,false);
+      assert.deepEqual(remote,[],"implicit network assets");assert.deepEqual(errors,[]);
+      await page.click("#renderWorkspace");await page.screenshot({path:"artifacts/render-"+name+".png"});
+      results.push({browser:name,passed:true,result});
+    }finally{await browser.close();}
+  }
+}finally{server.kill();fs.writeFileSync("artifacts/browser-results.json",JSON.stringify(results,null,2));}
