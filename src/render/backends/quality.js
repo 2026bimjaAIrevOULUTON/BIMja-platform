@@ -29,13 +29,25 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
       const [{FSRUpscaler},{Upscaler}]=await Promise.all([import("three-gpu-pathtracer/webgpu"),import("@pmndrs/upscaler")]);
       upscaler=new FSRUpscaler({Upscaler});tracer.setUpscaler(upscaler);tracer.renderScale=effects.renderScale??0.67;
     }
+    // Copy the presented texture before yielding: the browser may clear its swapchain
+    // at the next task/frame, making canvas.toDataURL() blank after a GPU await.
+    async function capture(){
+      const texture=renderer.getContext().getCurrentTexture(),stride=Math.ceil(width*4/256)*256;
+      const buffer=device.createBuffer({size:stride*height,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+      try{
+        const encoder=device.createCommandEncoder();encoder.copyTextureToBuffer({texture},{buffer,bytesPerRow:stride,rowsPerImage:height},{width,height,depthOrArrayLayers:1});device.queue.submit([encoder.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);const bytes=new Uint8Array(buffer.getMappedRange()),rgba=new Uint8ClampedArray(width*height*4),bgra=texture.format.startsWith("bgra");
+        for(let y=0;y<height;y++)for(let x=0;x<width;x++){const from=y*stride+x*4,to=(y*width+x)*4;rgba[to]=bytes[from+(bgra?2:0)];rgba[to+1]=bytes[from+1];rgba[to+2]=bytes[from+(bgra?0:2)];rgba[to+3]=bytes[from+3];}
+        const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;canvas.getContext("2d").putImageData(new ImageData(rgba,width,height),0,0);return canvas.toDataURL("image/png");
+      }finally{buffer.destroy();}
+    }
     return {renderer,device,adapterInfo:{vendor:adapter.info?.vendor||null,architecture:adapter.info?.architecture||null,device:adapter.info?.device||null,description:adapter.info?.description||null,isFallbackAdapter:adapter.info?.isFallbackAdapter??adapter.isFallbackAdapter??null},
     async setLive(scene,camera,samples=64){liveScene=scene;liveCamera=camera;if(tracer){tracer.maxSamples=samples;await tracer.setScene(scene,camera);}},
     async tick(camera){if(lost)throw Error(lost);if(denoiseError)throw denoiseError;if(tracer){if(camera)tracer.updateCamera();tracer.renderSample();}else await renderer.renderAsync(liveScene,liveCamera);await device.queue.onSubmittedWorkDone();},
     async render(scene,camera,{samples=64,signal,timeout=180000}={}) {
       if(lost)throw Error(lost);
       device.pushErrorScope("out-of-memory");device.pushErrorScope("validation");
-      let failure;
+      let failure,dataURL;
       const watchdog=setTimeout(()=>{lost="Quality render timed out; reduce size/samples";device.destroy();},timeout);
       try {
         if(tracer){
@@ -46,16 +58,17 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
             if(lost)throw Error(lost);if(denoiseError)throw denoiseError;
             if(performance.now()-start>timeout)throw Error("Quality render timed out; reduce size/samples");
             tracer.renderSample();await device.queue.onSubmittedWorkDone();
+            const frameError=await device.popErrorScope();device.pushErrorScope("validation");if(frameError)throw Error(frameError.message);
             const counts=await tracer.getSampleCountsAsync();if(counts.finished>=1 && (!denoiser || denoiser.complete))break;
             await new Promise(resolve=>requestAnimationFrame(resolve));
           }
-          tracer.renderTo();await device.queue.onSubmittedWorkDone();
-        }else{await renderer.renderAsync(scene,camera);await device.queue.onSubmittedWorkDone();}
+          tracer.renderTo();dataURL=await capture();
+        }else{renderer.render(scene,camera);dataURL=await capture();}
       }catch(e){failure=e;}
       let validation,oom;
       try{validation=await device.popErrorScope();oom=await device.popErrorScope();}catch(e){failure ||= e;}finally{clearTimeout(watchdog);}
       if(failure||validation||oom||lost)throw failure||Error(validation?.message||oom?.message||lost);
-      return renderer.domElement.toDataURL("image/png");
+      return dataURL;
     },dispose};
   }catch(e){dispose();throw e;}
 }
