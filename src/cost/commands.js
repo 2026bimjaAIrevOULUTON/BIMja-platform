@@ -53,8 +53,8 @@ export function installCost(bus) {
     const recs = bus.cost.elements(); const assets = bus.extra.assets || {};
     const rows = cobieSheets(recs, { project: bus.cost.project(), createdBy: a.created_by || "bim@example.com", createdOn: a.created_on || "2026-01-01T00:00:00", levels: bus.cost.levels(), spaceOf: bus.cost.spaceOf(), assets, currency: bus.extra.cost?.currency });
     const summary = Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, v.length]));
-    if (a.format === "json") return { summary, sheets: rows };
-    return { summary, filename: `${bus.cost.project().replace(/[^\w.-]+/g, "_")}-COBie.xlsx`, base64: toBase64(cobieXlsx(rows)) };
+    if (a.format === "json") return { summary, issues: rows.Issue, sheets: rows };
+    return { summary, issues: rows.Issue, filename: `${bus.cost.project().replace(/[^\w.-]+/g, "_")}-COBie.xlsx`, base64: toBase64(cobieXlsx(rows)) };
   }, { kind: "read" });
   return bus;
 }

@@ -20,8 +20,8 @@ Record pass/fail, evidence file, model exchange revision, drawing revision and t
 - Actual Revit 2025–2027 sheet transforms must be exercised inside licensed Revit; the harness and synthetic import tests do not establish this.
 - Physical integrated/discrete/mobile GPUs and iPhone Safari need device tests. CI WebKit is Linux Playwright. WebKit VP9 is disabled; GPU modes are experimental.
 - Browser OIDN/FSR and broad cross-application face-finish round trips are not certified.
-- PDF output uses standard Helvetica without embedded fonts. Check plotted output and non-Latin text before drawing issue.
-- COBie system and equipment-space coverage must be checked against the project's AIR; do not treat generic export success as complete handover acceptance.
+- PDF output embeds subset Roboto regular/bold TrueType fonts with Unicode extraction maps. The existing WinAnsi text repertoire is unchanged; unsupported non-Latin text still needs separate support and plotted-output review.
+- COBie now exports explicit IFC/authored system memberships and space links with duplicate-safe references. Missing/ambiguous equipment relationships produce element-linked Issue rows. Review those exceptions and coverage against the project AIR before handover; generic export success is not complete acceptance.
 - Dubai checks are screening rules; they are not a local authority approval or a substitute for the project's applicable code review.
 
 For construction delivery, complete the separate survey, coordination, simulation and sheet evidence gates with `npm run review:delivery -- manifest.json`. Keep drawing issue status separate from model exchange version.

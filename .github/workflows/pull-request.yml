@@ -94,3 +94,22 @@ jobs:
         with:
           name: rendering-webkit-evidence
           path: artifacts/
+
+  software-webgpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/fetch-oidn-test-weights.mjs /tmp/bimja-oidn.tza
+      - run: node tests/gpu-effects.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: software-webgpu-evidence
+          path: artifacts/software-webgpu.json

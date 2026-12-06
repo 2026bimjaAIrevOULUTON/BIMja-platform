@@ -1,6 +1,7 @@
 // Sheet -> SVG (preview), PDF (vector, multi-page), DXF (R12, layers, 1 unit = 1 mm at true scale).
 // No dependencies; deterministic output (no clocks).
 import { triangulate } from "./mesh.js";
+import { PDF_FONTS } from "./pdf-fonts.js";
 
 const tw = (s, h) => String(s).length * h * 0.52; // Helvetica average advance
 const ax = (it) => (it.align === "middle" ? -tw(it.text, it.h) / 2 : it.align === "end" ? -tw(it.text, it.h) : 0);
@@ -24,7 +25,18 @@ const winAnsi = (s) => { let o = ""; for (const ch of String(s)) { const c = ch.
 const rgb = (col, op) => { if (!col || !/^#[0-9a-f]{6}$/i.test(col)) return op === "RG" ? "0 G" : "0 g"; return `${[1, 3, 5].map((k) => r3(parseInt(col.slice(k, k + 2), 16) / 255)).join(" ")} ${op}`; };
 export function toPDF(sheets, { title = "BIMja drawings" } = {}) {
   const pt = (mm) => r3((mm * 72) / 25.4); const objs = []; const add = (s) => { objs.push(s); return objs.length; };
-  const catalog = add(null), pages = add(null), f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"), f2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  const embeddedFont = (font) => {
+    const binary = atob(font.data), hex = Array.from(binary, c => c.charCodeAt(0).toString(16).padStart(2,"0")).join("")+">";
+    const file = add(`<< /Length ${hex.length} /Length1 ${binary.length} /Filter /ASCIIHexDecode >>\nstream\n${hex}\nendstream`);
+    const descriptor = add(`<< /Type /FontDescriptor /FontName /${font.name} /Flags 32 /FontBBox [${font.bbox.join(" ")}] /ItalicAngle 0 /Ascent ${font.ascent} /Descent ${font.descent} /CapHeight ${font.capHeight} /StemV 80 /FontFile2 ${file} 0 R >>`);
+    const pairs = [];
+    for(let b=32;b<256;b++) {const unicode=new TextDecoder("windows-1252").decode(Uint8Array.of(b)).codePointAt(0);pairs.push(`<${b.toString(16)}> <${unicode.toString(16).padStart(4,"0")}>`);}
+    const chunks=[];for(let i=0;i<pairs.length;i+=100){const part=pairs.slice(i,i+100);chunks.push(`${part.length} beginbfchar\n${part.join("\n")}\nendbfchar`);}
+    const cmap=`/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /BIMjaWinAnsi def\n/CMapType 2 def\n1 begincodespacerange\n<20> <ff>\nendcodespacerange\n${chunks.join("\n")}\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend`;
+    const unicode=add(`<< /Length ${cmap.length} >>\nstream\n${cmap}\nendstream`);
+    return add(`<< /Type /Font /Subtype /TrueType /BaseFont /${font.name} /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 /Widths [${font.widths.join(" ")}] /FontDescriptor ${descriptor} 0 R /ToUnicode ${unicode} 0 R >>`);
+  };
+  const catalog = add(null), pages = add(null), f1 = embeddedFont(PDF_FONTS.regular), f2 = embeddedFont(PDF_FONTS.bold);
   const kids = [];
   for (const sh of sheets) {
     const c = ["1 J 1 j"];

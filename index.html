@@ -389,7 +389,12 @@
 <p><label>Mode <select name="mode"><option value="coordination">Coordination</option><option value="realtime" selected>Realtime PBR</option><option value="webgpu">Live WebGPU (experimental)</option><option value="quality">Live path tracing (experimental)</option></select></label></p>
 <label>Exposure <input name="exposure" type="number" min=".05" max="8" step=".1" value="1"></label>
 <label><input name="shadows" type="checkbox"> Shadows</label> <label><input name="studio" type="checkbox"> Studio lighting</label>
-<button class="btn" data-look>Apply look</button><button class="btn" data-probe>Probe GPU and codecs</button>
+<p><label><input name="oidn" type="checkbox"> OIDN denoise (quality mode)</label>
+<label><input name="fsr" type="checkbox"> FSR spatial upscale (quality mode)</label>
+<label>Render scale <input name="renderScale" type="number" min="0.5" max="1" step="0.01" value="0.67"></label></p>
+<p><label>Local OIDN auxiliary weights (.tza) <input name="oidnFile" type="file" accept=".tza"></label></p>
+<p>Optional: import the auxiliary HDR OIDN weights yourself. No weights download automatically. FSR is spatial EASU/RCAS, not temporal FSR 2/3.</p>
+<button class="btn" data-look>Apply look</button><button class="btn" data-probe>Probe GPU and codecs</button><button class="btn" data-qualify>Save device check report</button>
 <button class="btn" data-live>Start live preview</button><button class="btn" data-stop-live>Return to WebGL</button>
 <p><label>Sun date <input name="sunDate" type="date" value="2026-12-05"></label> <label>Time <input name="sunTime" type="time" value="15:30"></label> <button class="btn" data-sun>Use project sun</button></p>
 </details>

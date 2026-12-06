@@ -14,7 +14,7 @@ export const vec = (v, n = 3) => {
   return v.slice();
 };
 export const defaults = () => ({
-  schema: 1, profile: { mode: "coordination", exposure: 1, shadows: false, samples: 64, maxTextureSize: 2048 },
+  schema: 1, profile: { mode: "coordination", exposure: 1, shadows: false, samples: 64, maxTextureSize: 2048, denoise: "none", oidnWeights: null, upscaler: "none", renderScale: 0.67 },
   environment: { background: "#1f2024", studio: false, sun: null, hdri: null, rotation: 0 },
   materials: {}, assignments: [], cameraPaths: {}, assets: {}
 });
@@ -26,7 +26,7 @@ export function renderState(extra) {
 }
 export function profile(value, previous = defaults().profile) {
   const out = { ...previous };
-  for (const k of Object.keys(value)) if (!["mode", "exposure", "shadows", "samples", "maxTextureSize"].includes(k)) fail("unknown profile field: " + k);
+  for (const k of Object.keys(value)) if (!["mode", "exposure", "shadows", "samples", "maxTextureSize", "denoise", "oidnWeights", "upscaler", "renderScale"].includes(k)) fail("unknown profile field: " + k);
   if (value.mode != null) {
     if (!["coordination", "realtime", "webgpu", "quality"].includes(value.mode)) fail("unknown renderer mode");
     out.mode = value.mode;
@@ -35,6 +35,10 @@ export function profile(value, previous = defaults().profile) {
   if (value.samples != null) out.samples = Math.round(number(value.samples, 1, 4096, "samples"));
   if (value.maxTextureSize != null) out.maxTextureSize = Math.round(number(value.maxTextureSize, 128, 4096, "texture size"));
   if (value.shadows != null) { if (typeof value.shadows !== "boolean") fail("shadows must be boolean"); out.shadows = value.shadows; }
+  if(value.denoise!=null){if(!["none","oidn"].includes(value.denoise))fail("unknown denoiser");out.denoise=value.denoise;}
+  if(value.upscaler!=null){if(!["none","fsr"].includes(value.upscaler))fail("unknown upscaler");out.upscaler=value.upscaler;}
+  if(value.oidnWeights!==undefined){if(value.oidnWeights!==null&&!/^sha256:[0-9a-f]{64}$/.test(value.oidnWeights))fail("OIDN weights must be a local asset hash");out.oidnWeights=value.oidnWeights;}
+  if(value.renderScale!=null)out.renderScale=number(value.renderScale,0.5,1,"render scale");
   return out;
 }
 export function material(value) {
