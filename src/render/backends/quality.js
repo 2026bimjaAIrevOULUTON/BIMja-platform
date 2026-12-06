@@ -4,7 +4,9 @@ import { WebGPURenderer, Scene, PerspectiveCamera, Mesh, BoxGeometry, MeshStanda
 export async function createQuality({width,height,mode,exposure=1,effects={},onLoss=()=>{}}) {
   if(!globalThis.isSecureContext||!navigator.gpu)throw Error("WebGPU unavailable; use WebGL realtime");
   const adapter=await navigator.gpu.requestAdapter();if(!adapter)throw Error("No WebGPU adapter");
-  const device=portableTextureViews(await adapter.requestDevice());
+  const features=["core-features-and-limits","shader-f16","float32-filterable","float32-blendable","bgra8unorm-storage"].filter(f=>adapter.features.has(f));
+  const requiredLimits=Object.fromEntries(["maxStorageBuffersPerShaderStage","maxStorageTexturesPerShaderStage","maxSampledTexturesPerShaderStage"].map(k=>[k,adapter.limits[k]]));
+  const device=portableTextureViews(await adapter.requestDevice({requiredFeatures:features,requiredLimits}));
   if((effects.denoise==="oidn"||effects.upscaler==="fsr")&&mode!=="quality"){device.destroy();throw Error("OIDN/FSR require path-traced quality mode");}
   let disposed=false;
   let lost=null,renderer,tracer,denoiser,upscaler,denoiseError=null,liveScene=null,liveCamera=null;
@@ -16,7 +18,7 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
     await renderer.init();
     const smoke=new Scene(),g=new BoxGeometry(),m=new MeshStandardMaterial(),c=new PerspectiveCamera(45,1,0.1,10);c.position.z=3;smoke.add(new Mesh(g,m));
     try{await renderer.renderAsync(smoke,c);await device.queue.onSubmittedWorkDone();}finally{g.dispose();m.dispose();}
-    if(mode==="quality"){const {WebGPUPathTracer}=await import("three-gpu-pathtracer/webgpu");tracer=new WebGPUPathTracer(renderer);tracer.stableNoise=true;tracer.dynamicLowRes=false;tracer.renderDelay=0;tracer.fadeDuration=0;}
+    if(mode==="quality"){const {WebGPUPathTracer}=await import("three-gpu-pathtracer/webgpu");tracer=new WebGPUPathTracer(renderer);tracer.stableNoise=true;tracer.adaptiveFrameBudget=false;tracer.dynamicLowRes=false;tracer.renderDelay=0;tracer.fadeDuration=0;}
     if(tracer && effects.denoise==="oidn") {
       if(!effects.weightsUrl?.startsWith("blob:"))throw Error("Import local OIDN auxiliary TZA weights before enabling denoising");
       const [{OIDNDenoiser},{initUNetFromURL}]=await Promise.all([import("three-gpu-pathtracer/webgpu"),import("oidn-webgpu")]);
@@ -34,6 +36,7 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
       if(lost)throw Error(lost);
       device.pushErrorScope("out-of-memory");device.pushErrorScope("validation");
       let failure;
+      const watchdog=setTimeout(()=>{lost="Quality render timed out; reduce size/samples";device.destroy();},timeout);
       try {
         if(tracer){
           tracer.maxSamples=samples;await tracer.setScene(scene,camera);tracer.reset();
@@ -43,13 +46,14 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
             if(lost)throw Error(lost);if(denoiseError)throw denoiseError;
             if(performance.now()-start>timeout)throw Error("Quality render timed out; reduce size/samples");
             tracer.renderSample();await device.queue.onSubmittedWorkDone();
-            if((await tracer.getSampleCountsAsync()).finished>=1 && (!denoiser || denoiser.complete))break;
+            const counts=await tracer.getSampleCountsAsync();if(counts.finished>=1 && (!denoiser || denoiser.complete))break;
             await new Promise(resolve=>requestAnimationFrame(resolve));
           }
           tracer.renderTo();await device.queue.onSubmittedWorkDone();
         }else{await renderer.renderAsync(scene,camera);await device.queue.onSubmittedWorkDone();}
       }catch(e){failure=e;}
-      const validation=await device.popErrorScope(),oom=await device.popErrorScope();
+      let validation,oom;
+      try{validation=await device.popErrorScope();oom=await device.popErrorScope();}catch(e){failure ||= e;}finally{clearTimeout(watchdog);}
       if(failure||validation||oom||lost)throw failure||Error(validation?.message||oom?.message||lost);
       return renderer.domElement.toDataURL("image/png");
     },dispose};
