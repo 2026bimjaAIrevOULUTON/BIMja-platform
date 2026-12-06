@@ -98,6 +98,10 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
     const actor = agent || `user:${u.email}`;
     if (name === "undo" || name === "redo") { const last = [...bus.log].reverse().find((e) => e.name !== "undo" && e.name !== "redo"); if (name === "undo" && last && last.actor !== actor && rank(role) < rank("manager")) E(409, `the last change is ${last.actor}'s: undo your own changes, or ask a manager`); }
     if ((name === "apply_proposal" || name === "reject_proposal") && agent) E(403, "people apply proposals");
+    if (name === "apply_proposal") {
+      const proposal = bus.proposals.get(b.args?.id);
+      if (proposal && rank(role) < rank(roleFor(proposal.cmd.name, proposal.cmd.args))) E(403, "approval requires the proposed command's role");
+    }
     const before = bus.rev;
     const r = bus.execute({ id: b.id, name, args: b.args || {}, rev: b.rev, actor, session: b.session, apply: agent ? false : true });
     if (r.ok && bus.rev !== before) {

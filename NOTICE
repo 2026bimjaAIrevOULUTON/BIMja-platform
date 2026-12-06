@@ -31,3 +31,5 @@ Not shipped: IfcOpenShell (and its ifc4d schedule readers and ifc5d quantity tak
 A CycloneDX SBOM is generated on every build (dist/sbom.cdx.json).
 
 External optional software: Blender/Cycles is independently installed and invoked locally; no Blender binary or Python runtime is included in BIMja. Blender retains its own GPL terms. ffmpeg and Playwright are CI validation tools, not shipped browser dependencies.
+
+PDF import: pdfjs-dist (Apache-2.0, Mozilla Foundation); QR codes: qrcode-generator (MIT, Kazuhiko Arase). Dependency licence texts are distributed by their packages.
