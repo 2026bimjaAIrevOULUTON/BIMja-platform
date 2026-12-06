@@ -1,4 +1,5 @@
 // IFC loading + indexing on top of web-ifc (MPL-2.0). Pure data layer: no DOM, so agents and tests can use it too.
+import { applyHandoverRelations } from "./cost/ifc-relations.js";
 import { extractIfcUV } from "./render/ifc-uv.js";
 let WebIFC = null; // loaded lazily so the first page load stays small
 export const webifc = () => WebIFC;
@@ -125,6 +126,11 @@ function buildIndex(api, m, geomIds) {
   }
   for (const e of elements.values()) e.materials = [...(matOf.get(e.id) || []), ...(matOf.get(typeOf.get(e.id)) || [])];
   for (const e of elements.values()) e.materials = [...new Set(e.materials)];
+  const relations=code=>code==null?[]:vecToArr(api.GetLineIDsWithType(m,code,true)).map(id=>line(api,m,id)).filter(Boolean);
+  const spatial=[...relations(WebIFC.IFCRELCONTAINEDINSPATIALSTRUCTURE),...relations(WebIFC.IFCRELREFERENCEDINSPATIALSTRUCTURE)].map(r=>({parent:v(r.RelatingStructure),children:ids(r.RelatedElements)}));
+  const groups=new Map();for(const r of relations(WebIFC.IFCRELASSIGNSTOGROUP)){const id=v(r.RelatingGroup),g=line(api,m,id);if(!g)continue;if(!groups.has(id))groups.set(id,{id,name:v(g.Name)||String(id),globalId:v(g.GlobalId),ifcClass:typeName(id),category:v(g.PredefinedType),description:v(g.Description),children:[]});groups.get(id).children.push(...ids(r.RelatedObjects));}
+  applyHandoverRelations(elements,{spatial,aggregates:aggs,groups:[...groups.values()],boundaries:relations(WebIFC.IFCRELSPACEBOUNDARY).map(r=>({space:v(r.RelatingSpace),element:v(r.RelatedBuildingElement)}))});
+  for(const e of elements.values())if(!e.storey&&e.spaceRefs?.length)e.storey=elements.get(e.spaceRefs[0])?.storey||null;
   return { elements, storeys };
 }
 

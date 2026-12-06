@@ -32,6 +32,10 @@ for r in data.get("Component", []):
     if r["TypeName"] not in types: errors.append(f"Component {r['Name']}: TypeName {r['TypeName']} not in Type")
     for s in str(r["Space"]).split(","):
         if s != "n/a" and s not in spaces: errors.append(f"Component {r['Name']}: Space {s} not in Space")
+key("System")
+for r in data.get("System", []):
+    for component in str(r["ComponentNames"]).split(","):
+        if component not in comps: errors.append(f"System {r['Name']}: ComponentNames {component} not in Component")
 for r in data.get("Job", []):
     if r["TypeName"] not in types: errors.append(f"Job {r['Name']}: TypeName not in Type")
 fac = data.get("Facility", [])

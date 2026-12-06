@@ -1,5 +1,6 @@
 // 5D: unit rates on quantities (estimate), an asset register for operations, and COBie 2.4 handover.
 // Pure and headless; the element records come from the authored model or the open IFC (same shape, src/ifc.js).
+import { solidOf } from "../author/solids.js";
 import { xlsx } from "./xlsx.js";
 import { pointInPolygon, add, mul, norm, sub, perp } from "../author/geom.js";
 
@@ -63,7 +64,7 @@ export const estimateCSV = (est) => [["Code", "Description", "Unit", "Quantity",
   ...est.lines.map((l) => [l.code, `"${l.description.replace(/"/g, '""')}"`, l.unit, l.qty, l.rate, l.amount].join(",")), `,,,,Total,${est.total}`].join("\n");
 
 // ---------- assets ----------
-export const ASSET_FIELDS = ["tag", "name", "manufacturer", "model_number", "serial", "installed", "warranty_years", "maintenance_days", "expected_life_years", "replacement_cost"];
+export const ASSET_FIELDS = ["tag", "name", "manufacturer", "model_number", "serial", "installed", "warranty_years", "maintenance_days", "expected_life_years", "replacement_cost", "space", "system"];
 
 // ---------- COBie 2.4 ----------
 export const COBIE_SHEETS = {
@@ -106,11 +107,18 @@ export function cobieSheets(records, ctx) {
   const floors = new Map(); for (const l of ctx.levels || []) floors.set(l.name, l);
   for (const e of all) if (e.storey && !floors.has(e.storey)) floors.set(e.storey, { name: e.storey });
   for (const f of floors.values()) row("Floor", { Name: f.name, CreatedBy: by, CreatedOn: on, Category: "Floor", ExternalSystem: "BIMja", ExternalObject: "IfcBuildingStorey", Elevation: f.elevation_m, Height: f.height_m });
-  const spaces = all.filter((e) => e.ifcClass === "IfcSpace"); const spaceName = (e) => String(e.name || e.id);
+  const allocate = () => { const used=new Set();return value=>{const base=String(value).replace(/,/g,";");let name=base,n=2;while(used.has(name))name=`${base} (${n++})`;used.add(name);return name;}; };
+  const spaces = all.filter((e) => e.ifcClass === "IfcSpace"), uniqueSpace=allocate();
+  const spaceKeys=new Map(spaces.map(e=>[e.id,uniqueSpace(e.name||e.id)]));
+  const spaceName=e=>spaceKeys.get(e.id);
+  const resolveSpace=ref=>{const exact=spaces.find(e=>String(e.id)===String(ref)||e.globalId===ref);if(exact)return spaceName(exact);const matches=spaces.filter(e=>e.name===String(ref));return matches.length===1?spaceName(matches[0]):null;};
+  const exception=(e,message)=>row("Issue",{Name:`COBie-${rows.Issue.length+1}`,CreatedBy:by,CreatedOn:on,Type:"Data",Risk:"Unknown",Chance:"Unknown",Impact:"Handover",SheetName1:"Component",RowName1:e.componentName,Description:message,Owner:by,Mitigation:"Resolve against project AIR before handover",...ext(e)});
   for (const s of spaces) { const q = s.quantities?.Qto_SpaceBaseQuantities || {};
     row("Space", { Name: spaceName(s), CreatedBy: by, CreatedOn: on, Category: s.category || "Room", FloorName: s.storey, Description: s.longName || spaceName(s), ...ext(s), RoomTag: s.longName, UsableHeight: q.Height, GrossArea: q.GrossFloorArea ?? q.NetFloorArea, NetArea: q.NetFloorArea }); }
   const assets = ctx.assets || {};
   const comps = all.filter((e) => !e.isPart && (COMPONENT_CLASSES.test(e.ifcClass) || assets[e.id] || assets[e.globalId]));
+  const uniqueComponent=allocate(),componentKeys=new Map(comps.map(c=>[c.id,uniqueComponent((assets[c.id]||assets[c.globalId]||{}).tag||c.name||c.id)]));
+  const systems=new Map();
   const types = new Map();
   for (const c of comps) {
     const a = assets[c.id] || assets[c.globalId] || {}; const tname = (c.type || `${c.ifcClass}: (untyped)`).replace(/^Ifc\w+Type: /, "");
@@ -122,23 +130,49 @@ export function cobieSheets(records, ctx) {
         ExternalSystem: "BIMja", ExternalObject: `${c.ifcClass}Type`, ReplacementCost: a.replacement_cost, ExpectedLife: a.expected_life_years ?? 25, DurationUnit: "year", NominalLength: q.Depth, NominalWidth: q.Width, NominalHeight: q.Height, Material: (c.materials || []).join(", ") || undefined });
       if (a.maintenance_days) row("Job", { Name: `PM ${tname}`, CreatedBy: by, CreatedOn: on, Category: "PM", Status: "Not Yet Started", TypeName: tname, Description: `Planned maintenance of ${tname}`, Duration: 1, DurationUnit: "hour", Start: 0, TaskStartUnit: "day", Frequency: +a.maintenance_days, FrequencyUnit: "day", TaskNumber: 1, ResourceNames: "n/a" });
     }
-    const sp = (ctx.spaceOf?.(c) || []).join(",");
-    row("Component", { Name: a.tag || c.name || c.id, CreatedBy: by, CreatedOn: on, TypeName: tname, Space: sp || undefined, Description: c.name || tname, ...ext(c), SerialNumber: a.serial, InstallationDate: a.installed, WarrantyStartDate: a.installed, TagNumber: a.tag, BarCode: a.barcode, AssetIdentifier: a.asset_id || c.globalId });
+    const refs=a.space?[a.space]:c.spaceRefs?.length?c.spaceRefs:(ctx.spaceOf?.(c)||[]);
+    const resolved=refs.map(resolveSpace),sp=[...new Set(resolved.filter(Boolean))].join(",");
+    const subject={...c,componentName:componentKeys.get(c.id)};
+    if(!sp || resolved.some(x=>!x))exception(subject,"Missing or ambiguous equipment/element space relationship; no room has been invented.");
+    const assigned=a.system?[{name:a.system}]:c.systems?.length?c.systems:(c.psets?.BIMja_Coordination?.System?[{name:c.psets.BIMja_Coordination.System}]:[]);
+    for(const raw of assigned){const sys=typeof raw==="string"?{name:raw}:raw;const key=String(sys.globalId||sys.id||sys.name);if(!systems.has(key))systems.set(key,{...sys,components:new Set()});systems.get(key).components.add(componentKeys.get(c.id));}
+    if(!assigned.length && !/^Ifc(Door|Window|Furn)/i.test(c.ifcClass))exception(subject,"No system membership supplied for equipment; resolve against the AIR.");
+    row("Component", { Name: componentKeys.get(c.id), CreatedBy: by, CreatedOn: on, TypeName: tname, Space: sp || undefined, Description: c.name || tname, ...ext(c), SerialNumber: a.serial, InstallationDate: a.installed, WarrantyStartDate: a.installed, TagNumber: a.tag, BarCode: a.barcode, AssetIdentifier: a.asset_id || c.globalId });
   }
-  // keep names unique per sheet (COBie keys): suffix duplicates deterministically
-  for (const k of ["Floor", "Space", "Type", "Component"]) { const seen = new Map(); for (const r of rows[k]) { const n = r[0]; const c = seen.get(n) || 0; seen.set(n, c + 1); if (c) r[0] = `${n} (${c + 1})`; } }
+  const uniqueSystem=allocate();
+  for(const sys of [...systems.values()].sort((a,b)=>String(a.globalId||a.id||a.name).localeCompare(String(b.globalId||b.id||b.name))))row("System",{Name:uniqueSystem(sys.name||sys.id||sys.globalId),CreatedBy:by,CreatedOn:on,Category:sys.category||"System",ComponentNames:[...sys.components].sort().join(","),ExternalSystem:"BIMja",ExternalObject:sys.ifcClass||"IfcSystem",ExternalIdentifier:sys.globalId,Description:sys.description||sys.name});
   return rows;
 }
 export function cobieXlsx(rows) { return xlsx(Object.entries(COBIE_SHEETS).map(([name, cols]) => ({ name, rows: [cols, ...rows[name]] }))); }
 
+// Check every interval between boundary crossings, including concave room notches.
+function segmentInside(a,b,polygon){
+ const dx=b[0]-a[0],dy=b[1]-a[1],cuts=[0,1];
+ for(let i=0;i<polygon.length;i++){
+  const p=polygon[i],q=polygon[(i+1)%polygon.length],ex=q[0]-p[0],ey=q[1]-p[1],den=dx*ey-dy*ex;
+  if(Math.abs(den)<1e-9)continue;
+  const x=p[0]-a[0],y=p[1]-a[1],t=(x*ey-y*ex)/den,u=(x*dy-y*dx)/den;
+  if(t>0&&t<1&&u>=0&&u<=1)cuts.push(t);
+ }
+ cuts.sort((a,b)=>a-b);
+ return cuts.slice(1).every((t,i)=>{const mid=(t+cuts[i])/2;return pointInPolygon([a[0]+mid*dx,a[1]+mid*dy],polygon);});
+}
 /** For the authored model: the rooms each door/window opens into (probe 150 mm past each wall face). */
 export function authoredSpaceOf(model) {
   return (rec) => {
-    const o = model.data.elements[rec.id]; if (!o || !o.host) return [];
+    const o = model.data.elements[rec.id]; if (!o) return [];
+    if(o.kind==="mass") {
+      const solid=solidOf(o);if(!solid)return [];
+      const ceiling=model.levelAbove(o.level);const height=ceiling?ceiling.elevation-model.level(o.level).elevation:3000;
+      if(solid.zmin<0 || solid.zmax>height)return [];
+      const rooms=model.elements.filter(r=>r.kind==="room"&&r.level===o.level&&solid.verts.every(p=>pointInPolygon(p,r.boundary))&&solid.faces.every(face=>face.every((v,i)=>segmentInside(solid.verts[v],solid.verts[face[(i+1)%face.length]],r.boundary))));
+      return rooms.length===1?[rooms[0].id]:[];
+    }
+    if(!o.host)return [];
     const w = model.data.elements[o.host]; if (!w) return [];
     const dir = norm(sub(w.b, w.a)), n = perp(dir), t = model.type("wall", w.type).thickness / 2 + 150; const c = add(w.a, mul(dir, o.offset));
     const rooms = model.elements.filter((e) => e.kind === "room" && e.level === o.level);
     const hit = [add(c, mul(n, t)), add(c, mul(n, -t))].map((p) => rooms.find((r) => pointInPolygon(p, r.boundary))).filter(Boolean);
-    return [...new Set(hit.map((r) => String(r.number)))].sort();
+    return [...new Set(hit.map((r) => r.id))].sort();
   };
 }

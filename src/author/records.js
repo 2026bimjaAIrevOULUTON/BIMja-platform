@@ -5,7 +5,7 @@ import { dist, polygonArea, polygonPerimeter } from "./geom.js";
 import { solidOf } from "./solids.js";
 export function authoredRecords(model) {
   const pid = model.data.name || "BIMja project"; const recs = new Map(); const lv = (id) => model.level(id).name;
-  const rec = (e, ifcClass, extra) => recs.set(e.id, { id: e.id, ifcClass, globalId: ifcGuid(`${pid}/el/${e.id}`), name: e.name || e.mark || e.id, objectType: "", longName: "", storey: lv(e.level), type: null, materials: [], psets: {}, quantities: {}, isPart: false, ...extra });
+  const rec = (e, ifcClass, extra) => recs.set(e.id, { id: e.id, ifcClass, globalId: ifcGuid(`${pid}/el/${e.id}`), name: e.name || e.mark || e.id, objectType: "", longName: "", storey: lv(e.level), type: null, materials: [], psets: {}, quantities: {}, isPart: false, systems: e.system ? [{name:e.system}] : [], ...extra });
   for (const w of model.elements.filter((e) => e.kind === "wall")) {
     const t = model.type("wall", w.type), H = model.wallHeight(w), Lw = model.wallBuiltLength(w);
     const open = model.hosted(w.id).reduce((s, o) => { const sp = model.openingSpan(o); return s + (sp.width * sp.height) / 1e6; }, 0);

@@ -12,3 +12,5 @@ Read [the rendering guide](../../../docs/RENDERING.md) for implementation limits
 8. Save the returned PNG ZIP, manifest and hashes. Optional `video:true` adds VP9 WebM; retain PNGs when encoding is unsupported. `offline:true` returns GLB plus manifest for an independently installed Blender.
 9. Check `incomplete`, `error`, `videoError`, missing assets and unsupported UV/geometry diagnostics before claiming delivery. Cross-device pixels need not match even when inputs do.
 10. Report the tested commit, CI/device evidence and remaining hardware qualification. A render is presentation evidence, never construction approval.
+
+For optional quality effects, import local auxiliary HDR OIDN TZA weights explicitly, then set `render_profile {mode:"quality",denoise:"oidn",oidnWeights:"sha256:…",upscaler:"fsr",renderScale:0.67}`. Use the real imported hash. No weights are fetched implicitly. FSR is spatial EASU/RCAS, not temporal reconstruction. Run `render_capabilities {probe:true,qualify:true}` for a downloadable device-check report from the Render UI. Software-adapter checks cannot establish physical GPU, iPhone or Revit qualification. See docs/RENDERING.md.

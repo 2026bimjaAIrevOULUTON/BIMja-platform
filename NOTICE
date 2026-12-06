@@ -33,3 +33,6 @@ A CycloneDX SBOM is generated on every build (dist/sbom.cdx.json).
 External optional software: Blender/Cycles is independently installed and invoked locally; no Blender binary or Python runtime is included in BIMja. Blender retains its own GPL terms. ffmpeg and Playwright are CI validation tools, not shipped browser dependencies.
 
 PDF import: pdfjs-dist (Apache-2.0, Mozilla Foundation); QR codes: qrcode-generator (MIT, Kazuhiko Arase). Dependency licence texts are distributed by their packages.
+
+Issue #14 optional rendering: oidn-webgpu 0.6.2 (MIT, pissang); @pmndrs/upscaler 0.3.0 (MIT, Dennis Smolek, AMD EASU/RCAS). Their upstream licence notices are preserved in their packages. OIDN model weights are user-imported, not bundled or downloaded automatically.
+PDF: subset Roboto Regular/Bold (Apache-2.0, Google), licence in licenses/Roboto-LICENSE.txt; source and reproducible subset script in scripts/fonts/.
