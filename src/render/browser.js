@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { renderState, number, cameraAt, fail } from "./state.js";
+import { renderState, number, cameraAt, fail, canonical } from "./state.js";
 import { makeManifest, timelineState } from "./manifest.js";
 import { faceOf, projectUV } from "./uv.js";
 import { getAsset, putAsset, sha256 } from "./assets.js";
@@ -8,8 +8,9 @@ import { zip } from "../coord/zip.js";
 import { toBase64 } from "../cost/xlsx.js";
 
 export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toast}) {
+  let preview=null;
   let busy=false,sequence=0,abort=null,environmentTexture=null,pmremTarget=null;
-  const originals=new WeakMap(),applied=new WeakMap(),textures=new Map();
+  const originals=new WeakMap(),applied=new WeakMap(),textures=new Map(),ownedMeshes=new Set();
   const initial={tone:viewer.renderer.toneMapping,exposure:viewer.renderer.toneMappingExposure,background:viewer.scene.background.clone()};
   const sun=viewer.scene.children.find(x=>x.isDirectionalLight),sunPosition=sun.position.clone(),sunIntensity=sun.intensity;
   const read={kind:"view"},killed=()=>new URLSearchParams(location.search).get("quality")==="off";
@@ -20,7 +21,9 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     if(asset.mime==="image/vnd.radiance"){
       const {RGBELoader}=await import("three/examples/jsm/loaders/RGBELoader.js");
       const p=new RGBELoader().parse(asset.bytes);
-      t=new THREE.DataTexture(p.data,p.width,p.height,THREE.RGBAFormat,p.type);t.colorSpace=THREE.LinearSRGBColorSpace;
+      const ratio=Math.min(1,maxSize/Math.max(p.width,p.height)),w=Math.max(1,Math.round(p.width*ratio)),h=Math.max(1,Math.round(p.height*ratio));
+      const pixels=new p.data.constructor(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const from=(Math.floor(y/ratio)*p.width+Math.floor(x/ratio))*4;pixels.set(p.data.subarray(from,from+4),(y*w+x)*4);}
+      t=new THREE.DataTexture(pixels,w,h,THREE.RGBAFormat,p.type);t.colorSpace=THREE.LinearSRGBColorSpace;
       t.mapping=THREE.EquirectangularReflectionMapping;t.needsUpdate=true;
     }else{
       const bitmap=await createImageBitmap(new Blob([asset.bytes],{type:asset.mime}));
@@ -71,7 +74,9 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       }
       materialCache.set(key,mt);return mt;
     };
-    for(const mesh of viewer.meshes()){
+    const live=new Set(viewer.meshes());
+    for(const old of ownedMeshes)if(!live.has(old)){const data=applied.get(old);data?.geometry?.dispose();for(const m of data?.materials||[]){m.map?.dispose();m.normalMap?.dispose();m.dispose();}ownedMeshes.delete(old);}
+    for(const mesh of live){
       mesh.castShadow=mesh.receiveShadow=p.shadows;
       if(!originals.has(mesh))originals.set(mesh,{material:mesh.userData.baseMat,geometry:mesh.geometry});
       const original=originals.get(mesh);
@@ -90,7 +95,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       const mats=[original.material],owned=[],indices=new Map();
       for(const a of assignments){if(!indices.has(a.material)){
         // Each mesh owns clones, so subsequent updates cannot dispose another mesh's material.
-        const mt=(await makeMaterial(a.material)).clone();owned.push(mt);indices.set(a.material,mats.length);mats.push(mt);
+        const mt=(await makeMaterial(a.material)).clone();for(const k of ["map","normalMap"])if(mt[k])mt[k]=mt[k].clone();owned.push(mt);indices.set(a.material,mats.length);mats.push(mt);
       }}
       if(token!==sequence){geometry.dispose();owned.forEach(m=>m.dispose());return;}
       geometry.clearGroups();
@@ -107,10 +112,12 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));
       geometry.userData.uvSource=oldUV?"source-or-explicit-override":"generated-box";
       mesh.geometry=geometry;mesh.userData.baseMat=mats;mesh.material=mats;
-      applied.set(mesh,{signature,geometry,materials:owned});
+      applied.set(mesh,{signature,geometry,materials:owned});ownedMeshes.add(mesh);
     }
     // Cached templates are no longer used after per-mesh clones have been made.
-    for(const m of materialCache.values())m.dispose();
+    for(const m of materialCache.values()){m.map?.dispose();m.normalMap?.dispose();m.dispose();}
+    const used=new Set([r.environment.hdri,...Object.values(r.materials).flatMap(m=>[m.map,m.normalMap])].filter(Boolean).map(hash=>hash+"/"+p.maxTextureSize));
+    for(const [key,t]of textures)if(!used.has(key)){t.dispose();textures.delete(key);}
     viewer.highlight(viewer._hl||[],viewer._ghost);
   }
   const safeSync=()=>sync().catch(e=>toast("Render settings: "+e.message));
@@ -128,15 +135,21 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       try{const {createQuality}=await import("./backends/quality.js");q=await createQuality({width:16,height:16,mode:"webgpu"});out.webgpu=true;out.pathtracer="experimental";out.limits={maxTextureDimension2D:q.device.limits.maxTextureDimension2D,maxBufferSize:q.device.limits.maxBufferSize};}
       catch(e){out.reason=e.message;}finally{q?.dispose();}
     }else out.reason="WebGPU requires an explicit probe; WebGL remains active";
-    if(globalThis.VideoEncoder)for(const codec of ["vp09.00.10.08","avc1.42001f"]){
-      try{if((await VideoEncoder.isConfigSupported({codec,width:1280,height:720,bitrate:4000000,framerate:25})).supported)out.codecs.push(codec);}catch{}
+    if(a.codecs){
+      const {videoRuntimeReason}=await import("./video.js"),reason=videoRuntimeReason();
+      if(reason)out.videoReason=reason;
+      else try{if((await VideoEncoder.isConfigSupported({codec:"vp09.00.10.08",width:1280,height:720,bitrate:4000000,framerate:25})).supported)out.codecs.push("vp09.00.10.08");}catch(e){out.videoReason=e.message;}
     }
     return out;
   }
-  async function renderFrame(a={}){
+  async function renderFrame(a={},source=viewer){
     const r=renderState(bus.extra),width=Math.round(number(a.width??1280,64,7680,"width")),height=Math.round(number(a.height??720,64,4320,"height"));
     const mode=a.mode||r.profile.mode;
-    const frozen=snapshotViewer(viewer),ledger=resourceLedger(frozen.scene,width,height);
+    if(!["coordination","realtime","webgpu","quality"].includes(mode))fail("unknown renderer mode");
+    const samples=Math.round(number(a.samples??r.profile.samples,1,4096,"samples"));
+    const ledger=resourceLedger(source.scene,width,height);
+    if(ledger.estimatedBytes>512*1024*1024)throw Error("Render resource estimate exceeds 512 MiB; reduce textures or dimensions");
+    const frozen=snapshotViewer(source);
     frozen.camera.aspect=width/height;frozen.camera.updateProjectionMatrix();
     let q;
     try{
@@ -148,7 +161,8 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
         if(frozen.scene.environment?.mapping===THREE.CubeUVReflectionMapping)frozen.scene.environment=null;
         const {createQuality}=await import("./backends/quality.js");
         q=await createQuality({width,height,mode,exposure:r.profile.exposure,onLoss:reason=>toast("WebGL retained: "+reason)});
-        const dataURL=await q.render(frozen.scene,frozen.camera,{samples:a.samples??r.profile.samples,signal:abort?.signal});
+        if(a.transparent)frozen.scene.background=null;
+        const dataURL=await q.render(frozen.scene,frozen.camera,{samples,signal:abort?.signal});
         return {dataURL,renderer:mode,ledger};
       }
       const renderer=viewer.renderer,oldSize=renderer.getSize(new THREE.Vector2()),pixelRatio=renderer.getPixelRatio(),alpha=renderer.getClearAlpha();
@@ -158,9 +172,46 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       }finally{frozen.scene.background=oldBackground;renderer.setClearAlpha(alpha);renderer.setPixelRatio(pixelRatio);renderer.setSize(oldSize.x,oldSize.y,false);}
     }finally{q?.dispose();frozen.dispose();}
   }
+  function stopPreview(){if(!preview)return;const p=preview;preview=null;p.stopped=true;if(!p.running){p.engine?.renderer.domElement.remove();p.engine?.dispose();p.frozen?.dispose();} }
+  bus.register("render_preview",async a=>{
+    if(a.on===false){stopPreview();return {active:false};}
+    check();stopPreview();
+    if(killed())throw Error("Quality renderer disabled by ?quality=off");
+    if(viewer.section.constant<1e6)throw Error("Use WebGL for section views");
+    const mode=a.mode||"webgpu";if(!["webgpu","quality"].includes(mode))fail("preview mode must be webgpu or quality");
+    await sync();
+    const width=Math.min(1280,viewer.el.clientWidth),height=Math.max(64,Math.round(width*viewer.el.clientHeight/viewer.el.clientWidth));
+    const p={stopped:false,running:false,engine:null,frozen:null,rev:-1,pose:""};preview=p;
+    try{
+      const {createQuality}=await import("./backends/quality.js");
+      p.engine=await createQuality({width,height,mode,onLoss:reason=>{toast("WebGL retained: "+reason);stopPreview();}});
+      if(p.stopped){p.engine.dispose();return {active:false};}
+      const canvas=p.engine.renderer.domElement;Object.assign(canvas.style,{position:"absolute",inset:"0",width:"100%",height:"100%",pointerEvents:"none",zIndex:"1"});viewer.el.appendChild(canvas);
+      const tick=async()=>{
+        if(p.stopped)return;p.running=true;
+        try{
+          if(busy||document.hidden)return;
+          if(viewer.section.constant<1e6)throw Error("Section view switched back to WebGL");
+          const visibility=viewer.meshes().map(m=>[m.visible,[].concat(m.material).map(x=>x.uuid)]).flat().join("|");
+          if(p.rev!==bus.rev||p.visibility!==visibility){
+            p.frozen?.dispose();p.frozen=snapshotViewer(viewer);
+            if(resourceLedger(p.frozen.scene,width,height).estimatedBytes>512*1024*1024)throw Error("Preview exceeds memory budget");
+            if(p.frozen.scene.environment?.mapping===THREE.CubeUVReflectionMapping)p.frozen.scene.environment=null;
+            await p.engine.setLive(p.frozen.scene,p.frozen.camera,renderState(bus.extra).profile.samples);
+            p.rev=bus.rev;p.visibility=visibility;
+          }
+          const pose=JSON.stringify([viewer.camera.position.toArray(),viewer.camera.quaternion.toArray(),viewer.camera.fov]);
+          p.frozen.camera.copy(viewer.camera);p.frozen.camera.aspect=width/height;p.frozen.camera.updateProjectionMatrix();
+          await p.engine.tick(pose!==p.pose);p.pose=pose;
+        }catch(e){toast("WebGL retained: "+e.message);p.stopped=true;if(preview===p)preview=null;}
+        finally{p.running=false;if(p.stopped){p.engine.renderer.domElement.remove();p.engine.dispose();p.frozen?.dispose();}else requestAnimationFrame(tick);}
+      };
+      requestAnimationFrame(tick);return {active:true,mode,experimental:true};
+    }catch(e){stopPreview();throw e;}
+  },read);
   bus.register("render_capabilities",capabilities,read);
   bus.register("render_diagnostics",()=>resourceLedger(viewer.scene),read);
-  bus.register("render_cancel",()=>{abort?.abort();return {cancelled:!!abort};},read);
+  bus.register("render_cancel",()=>{stopPreview();abort?.abort();return {cancelled:!!abort};},read);
   bus.register("camera_preview",async a=>{
     check();const path=renderState(bus.extra).cameraPaths[a.id];if(!path)fail("unknown camera path");
     const time=number(a.time??0,0,path.keyframes.at(-1).t,"time"),c=cameraAt(path,time);
@@ -172,38 +223,75 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     setCamera(c);return c;
   },read);
   bus.register("render",async a=>{
-    check();busy=true;abort=new AbortController();viewer.renderLocked=true;
+    check();stopPreview();busy=true;abort=new AbortController();viewer.renderLocked=true;
     try{await sync();const result=await renderFrame(a);return a.details?result:result.dataURL;}
     finally{busy=false;abort=null;viewer.renderLocked=false;safeSync();}
   },read);
+  async function evidence(manifest){
+    viewer.scene.updateMatrixWorld(true);
+    const objects=[];
+    for(const mesh of viewer.meshes()){
+      const geometry={};for(const [key,attr]of Object.entries(mesh.geometry.attributes))
+        geometry[key]=await sha256(new Uint8Array(attr.array.buffer,attr.array.byteOffset,attr.array.byteLength));
+      if(mesh.geometry.index){const a=mesh.geometry.index.array;geometry.index=await sha256(new Uint8Array(a.buffer,a.byteOffset,a.byteLength));}
+      objects.push({id:String(mesh.userData.authoredId??mesh.userData.expressID),matrix:mesh.matrixWorld.toArray(),geometry});
+    }
+    manifest.geometry=objects;
+    manifest.sourceSHA256=await sha256(new TextEncoder().encode(canonical({project:bus.saveProject(),objects})));
+    manifest.rendererVersion=THREE.REVISION;
+    for(const frame of manifest.frames)if(!frame.camera)frame.camera={position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov};
+  }
+  async function offlinePackage(a,manifest){
+    if(viewer.section.constant<1e6)throw Error("Offline exchange with an active section is unsupported; disable section or export WebGL PNGs");
+    await sync();await evidence(manifest);
+    const frozen=snapshotViewer(viewer,{includeHidden:true}),files=[];
+    try{
+      const {GLTFExporter}=await import("three/examples/jsm/exporters/GLTFExporter.js");
+      const glb=await new GLTFExporter().parseAsync(frozen.scene,{binary:true,onlyVisible:false});
+      files.push({name:"scene.glb",data:new Uint8Array(glb)});
+      manifest.sceneSHA256=await sha256(glb);
+      manifest.elementMap=Object.fromEntries(manifest.geometry.map(o=>[o.id,o.id]));
+      for(const frame of manifest.frames)if(frame.timeline)for(const key of Object.keys(frame.timeline.elements))manifest.elementMap[key]=String(resolveElement(key));
+      if(manifest.environment.hdri){
+        const asset=await getAsset(manifest.environment.hdri);files.push({name:"environment.hdr",data:new Uint8Array(asset.bytes)});manifest.environment.file="environment.hdr";
+      }
+      files.push({name:"render-manifest.json",data:JSON.stringify(manifest,null,2)});
+      return {mime:"application/zip",file:"bimja-offline-render.zip",base64:toBase64(zip(files)),manifest,pixels:false};
+    }finally{frozen.dispose();}
+  }
   bus.register("render_4d",async a=>{
     if(a.manifest_only)return {manifest:makeManifest(bus,a),pixels:false};
-    check();const manifest=makeManifest(bus,a);
+    check();stopPreview();const manifest=makeManifest(bus,a);
+    if(a.offline){busy=true;viewer.renderLocked=true;try{return await offlinePackage(a,manifest);}finally{busy=false;viewer.renderLocked=false;safeSync();}}
     if(manifest.frames.length*manifest.width*manifest.height*4>512*1024*1024)throw Error("Frame sequence exceeds 512 MiB working budget; export shorter batches");
     busy=true;abort=new AbortController();viewer.renderLocked=true;
     const oldCamera={position:viewer.camera.position.toArray(),target:viewer.controls.target.toArray(),fov:viewer.camera.fov};
     const oldMeshes=viewer.meshes().map(m=>({m,visible:m.visible,material:m.material}));
-    const files=[];const rev=bus.rev;
+    const files=[];const rev=bus.rev;let video=null,jobScene=null;
+    if(a.video)try{const {createVideo}=await import("./video.js");video=await createVideo(manifest);}catch(e){manifest.videoError=e.message;}
     const active=new THREE.MeshStandardMaterial({color:0xff9900,wireframe:false,clippingPlanes:[viewer.section]});
     const delayed=new THREE.MeshStandardMaterial({color:0x8844ff,wireframe:true,clippingPlanes:[viewer.section]});
     try{
-      await sync();
+      await sync();await evidence(manifest);jobScene=snapshotViewer(viewer,{includeHidden:true});
+      const jobMeshes=jobScene.scene.children.filter(m=>m.isMesh).map(m=>({m,visible:m.visible,material:m.material}));
       for(const frame of manifest.frames){
         if(abort.signal.aborted)throw Error("Render cancelled");
         if(bus.rev!==rev)throw Error("Project changed during export; restart from the new revision");
-        setCamera(frame.camera);
-        for(const {m,visible} of oldMeshes){m.visible=visible;m.material=m.userData.baseMat;}
+        if(frame.camera){jobScene.camera.position.fromArray(frame.camera.position);jobScene.camera.lookAt(new THREE.Vector3(...frame.camera.target));jobScene.camera.fov=frame.camera.fov;jobScene.camera.updateProjectionMatrix();jobScene.camera.updateMatrixWorld();}
+        for(const {m,visible,material} of jobMeshes){m.visible=visible;m.material=material;}
         if(frame.timeline)for(const [key,status] of Object.entries(frame.timeline.elements)){
-          for(const m of viewer.byId.get(resolveElement(key))||[]){
+          for(const {m,material} of jobMeshes.filter(x=>x.m.userData.bimjaId===String(resolveElement(key)))){
             m.visible=!["hidden","removed"].includes(status)&&!m.userData.isSpace;
-            m.material=frame.timeline.variance?.[key]?.different?delayed:status==="active"?active:m.userData.baseMat;
+            m.material=frame.timeline.variance?.[key]?.different?delayed:status==="active"?active:material;
           }
         }
-        const result=await renderFrame({...a,width:manifest.width,height:manifest.height});
+        const result=await renderFrame({...a,width:manifest.width,height:manifest.height},jobScene);
         const bytes=Uint8Array.from(atob(result.dataURL.split(",")[1]),c=>c.charCodeAt(0));
         frame.sha256=await sha256(bytes);frame.renderer=result.renderer;files.push({name:frame.image,data:bytes});
+        if(video)try{await video.add(bytes,frame.index);}catch(e){manifest.videoError=e.message;video.dispose();video=null;}
         toast("Rendered frame "+(frame.index+1)+"/"+manifest.frames.length);
       }
+      if(video)try{const data=await video.finish();files.push({name:"render.webm",data});manifest.video={file:"render.webm",codec:"VP9",sha256:await sha256(data)};}catch(e){manifest.videoError=e.message;}
       files.push({name:"render-manifest.json",data:JSON.stringify(manifest,null,2)});
       return {mime:"application/zip",file:"bimja-render-frames.zip",base64:toBase64(zip(files)),manifest};
     }catch(e){
@@ -213,7 +301,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       return {mime:"application/zip",file:"bimja-render-partial.zip",base64:toBase64(zip(files)),manifest,incomplete:true,error:e.message};
     }finally{
       setCamera(oldCamera);for(const x of oldMeshes){x.m.visible=x.visible;x.m.material=x.material;}
-      active.dispose();delayed.dispose();busy=false;abort=null;viewer.renderLocked=false;safeSync();
+      jobScene?.dispose();video?.dispose();active.dispose();delayed.dispose();busy=false;abort=null;viewer.renderLocked=false;safeSync();
     }
   },read);
   return {sync:safeSync,importAsset:putAsset,capabilities};

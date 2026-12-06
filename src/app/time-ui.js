@@ -17,11 +17,12 @@ export function installTime({ bus, viewer, run, toast, resolveElement, selectIds
   bus.register("timeline", (a, cmd, b) => { stop(); const r = coreTimeline(a, cmd, b); show(r.date); return r; }, { kind: "view" });
   bus.register("animate", (a, cmd, b) => {
     const r = coreAnimate(a, cmd, b); stop();
-    if (a.play) { let i = 0; const f = r.frames; timer = setInterval(() => { if (i >= f.length) return stop(); show(f[i++].date); }, Math.max(60, +a.interval_ms || 250)); setPlaying(true); }
+    if (a.play) { let i = 0; const f = r.frames; timer = setInterval(() => { if(viewer.renderLocked)return; if (i >= f.length) return stop(); show(f[i++].date); }, Math.max(60, +a.interval_ms || 250)); setPlaying(true); }
     return r;
   }, { kind: "view" });
 
   function apply() {
+    if(viewer.renderLocked)return;
     const s = T(); if (!current || !s) return;
     const st = stateAt(s, current); const seen = new Set();
     for (const [ref, status] of st.elements) {
@@ -39,7 +40,7 @@ export function installTime({ bus, viewer, run, toast, resolveElement, selectIds
     if (sp) { const sl = $("#timeSlider"); sl.max = Math.round((toMs(sp.finish) - toMs(sp.start)) / DAY); sl.value = Math.round((toMs(date) - toMs(sp.start)) / DAY); }
     $("#timeLabel").textContent = date ? date.slice(0, 10) : "";
   }
-  function off() { stop(); current = null; viewer.meshes().forEach((m) => { if (!m.userData.isSpace) { m.visible = true; m.material = m.userData.baseMat; } }); renderGantt(); $("#timeLabel").textContent = "4D off"; }
+  function off() { if(viewer.renderLocked)return; stop(); current = null; viewer.meshes().forEach((m) => { if (!m.userData.isSpace) { m.visible = true; m.material = m.userData.baseMat; } }); renderGantt(); $("#timeLabel").textContent = "4D off"; }
   function stop() { if (timer) clearInterval(timer); timer = null; setPlaying(false); }
   const setPlaying = (on) => { $("#playTime").textContent = on ? "■ Stop" : "▶ Play"; $("#playTime").classList.toggle("on", on); };
 
