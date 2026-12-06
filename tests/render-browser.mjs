@@ -52,7 +52,22 @@ try{
       assert.equal(result.caps.qualityDisabled,true);assert.equal(result.pngHeader,"data:image/png;base64,");
       assert.equal(result.denied,false);assert.equal(result.frames,2);assert.equal(result.incomplete,false);
       assert.deepEqual(remote,[],"implicit network assets");assert.deepEqual(errors,[]);
-      await page.click("#renderWorkspace");await page.screenshot({path:"artifacts/render-"+name+".png"});
+      await page.click("#renderWorkspace");
+      await page.selectOption('#renderDialog [name=mode]',"realtime");
+      await page.click('#renderDialog [data-live]');
+      await page.waitForFunction(()=>!document.querySelector("#renderDialog").open);
+      await page.click("#renderWorkspace");
+      assert.equal(await page.locator('[data-download-still]').isDisabled(),true);
+      await page.fill('#renderDialog [name=width]',"320");await page.fill('#renderDialog [name=height]',"240");
+      let downloads=0;page.on("download",()=>downloads++);
+      await page.click('#renderDialog [data-still]');
+      await page.waitForFunction(()=>{const img=document.querySelector("[data-still-preview]");return !img.hidden&&img.complete&&img.naturalWidth===320;});
+      assert.equal(downloads,0,"preview must not trigger a download");
+      assert.equal(await page.locator('[data-download-still]').isDisabled(),false);
+      const downloaded=page.waitForEvent("download");await page.click('[data-download-still]');
+      assert.equal((await downloaded).suggestedFilename(),"bimja-render.png");
+      await page.screenshot({path:"artifacts/render-"+name+".png"});
+      assert.deepEqual(errors,[]);
       if(name==="chromium"){
         fs.mkdirSync("artifacts/offline",{recursive:true});
         for(const [file,data]of await unzip(Buffer.from(result.offline,"base64")))fs.writeFileSync("artifacts/offline/"+file,data);
