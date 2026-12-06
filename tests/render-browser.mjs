@@ -40,10 +40,9 @@ try{
         history.replaceState(null,"","/");
         const gpu=await run("render_capabilities",{probe:true});gpu.verified=[];
         if(gpu.webgpu)for(const mode of ["webgpu","quality"]){const output=await run("render",{mode,width:64,height:64,samples:1});if(!output.startsWith("data:image/png;base64,"))throw Error("Invalid "+mode+" output");gpu.verified.push(mode);}
-        const { SAMPLE_HOUSE } = await import("/src/app/sample-house.js");
-        await run("script", { commands: SAMPLE_HOUSE });
+        const overlayWall = await run("wall", {start:[0,0],end:[3000,0],height:3000});
         await run("sheets_auto");
-        const sheets = await run("sheet_locate", {element:"W1"});
+        const sheets = await run("sheet_locate", {element:overlayWall.id});
         if (!sheets.sheets.length) throw Error("Wall missing from sheets");
         const overlay = await run("sheet_overlay", {sheet:sheets.sheets[0].sheet});
         if (!(overlay.segments > 0)) throw Error("Sheet overlay is empty");
