@@ -1,11 +1,31 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-190 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+210 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
-Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [analytics](#analytics) · [code](#code) · [revit](#revit) · [qs](#qs) · [controls](#controls) · [im](#im) · [scan](#scan)
+Domains: [rendering](#rendering) · [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [analytics](#analytics) · [code](#code) · [revit](#revit) · [qs](#qs) · [controls](#controls) · [im](#im) · [scan](#scan)
+
+## rendering
+
+| Command | What it does | Args | Kind |
+|---|---|---|---|
+| `render_preview` | Start or stop an experimental live WebGPU raster or progressive path-traced preview; WebGL interaction remains available *(needs viewer)* | `on`: boolean; `mode`: webgpu\|quality? | view |
+| `render_capabilities` | Report runtime rendering support; probe:true initializes a WebGPU smoke render | `probe`: boolean?; `codecs`: boolean? (explicit VP9 probe) | read |
+| `render_settings` | Read versioned render profiles, materials, assets and camera paths | — | read |
+| `render_profile` | Set rendering tier, exposure, shadows, samples and texture budget | `mode`: coordination\|realtime\|webgpu\|quality; `exposure`: number?; `shadows`: boolean?; `samples`: number?; `maxTextureSize`: number? | write |
+| `environment` | Set local HDRI, studio light or geolocated sun without modifying engineering data | `studio`: boolean?; `hdri`: local asset hash\|null?; `sun`: {date,time,timezone?}\|null?; `background`: #rrggbb?; `rotation`: degrees? | write |
+| `render_asset` | Register locally imported asset metadata (bytes stay on the importing device) | `hash`: sha256:hex; `name`: string; `mime`: image MIME type; `bytes`: number; `licence`: string? | write |
+| `material_library` | Add a visual PBR material or remove an unassigned one | `material`: {id,name?,color?,roughness?,metalness?,opacity?,transmission?,ior?,map?,normalMap?,licence?,source?}?; `delete`: id? | write |
+| `material_assign` | Assign presentation materials to IDs and semantic faces; agents require human approval even with apply:true | `ids`: [element IDs]; `material`: id; `face`: all\|top\|bottom\|east\|west\|north\|south?; `projection`: existing\|box\|planar?; `scale`: [u,v]?; `offset`: [u,v]?; `rotation`: degrees? | write |
+| `material_suggest` | Suggest visual materials with evidence; never applies them | `ids`: [element IDs]? | read |
+| `camera_path` | Create a persisted camera path in viewer Y-up metres, or delete by ID | `id`: string?; `keyframes`: [{t,position:[x,y,z],target:[x,y,z],fov?,easing?}]?; `delete`: id? | write |
+| `camera_preview` | Preview a camera-path time, optionally checking movement collisions *(needs viewer)* | `id`: string; `time`: seconds?; `collision`: boolean? | view |
+| `render_manifest` | Generate deterministic still or 4D frame inputs without a GPU | `frames`: number?; `width`: number?; `height`: number?; `fps`: number?; `seed`: number?; `camera_path`: id?; `from`: date?; `to`: date?; `view`: planned\|baseline\|actual\|variance?; `baseline`: id? | read |
+| `render_4d` | Export PNG frames with SHA-256 evidence and manifest in browser; headless returns manifest only | `frames`: number?; `width`: number?; `height`: number?; `camera_path`: id?; `from`: date?; `to`: date?; `view`: planned\|baseline\|actual\|variance?; `mode`: coordination\|realtime\|webgpu\|quality?; `samples`: number?; `manifest_only`: boolean?; `offline`: boolean? (GLB and manifest for local Cycles); `video`: boolean? (VP9 WebM plus PNG frames); `fps`: number?; `seed`: number? | read |
+| `render_diagnostics` | Report geometry, texture and target memory estimates for the visible scene *(needs viewer)* | — | read |
+| `render_cancel` | Cancel a render job and retain completed frames *(needs viewer)* | — | view |
 
 ## session
 
@@ -80,7 +100,7 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | `isolate` | Highlight and frame elements, ghost the rest *(needs viewer)* | `ids`: array | view |
 | `section` | Horizontal section height 0..1 (1 = off) *(needs viewer)* | `height`: 0..1 | view |
 | `camera` | Fit the view (to elements, or all) *(needs viewer)* | `fit`: ids? | view |
-| `render` | PNG of the current view (data URL), max 1600 px *(needs viewer)* | `width`: number? | view |
+| `render` | PNG still; WebGL default, optional experimental WebGPU/path tracing *(needs viewer)* | `width`: number?; `height`: number?; `mode`: coordination\|realtime\|webgpu\|quality?; `samples`: number?; `transparent`: boolean?; `details`: boolean? | view |
 | `sheet_overlay` | Place a sheet's views in the 3D model at their cut planes (plans red, sections blue, elevations green) with opacity; off removes it *(needs viewer)* | `sheet`: id?; `viewport`: string?; `opacity`: number?; `off`: boolean?<br>e.g. `{"sheet":"D2","opacity":0.8}` | view |
 | `walkthrough` | First-person walk: WASD/arrows to move, drag to look, Q/E up/down, Esc to leave; stops at walls *(needs viewer)* | `on`: boolean; `eye_height`: m?; `speed`: m/s? | view |
 
@@ -148,6 +168,11 @@ Domains: [session](#session) · [author](#author) · [coord](#coord) · [view](#
 | Command | What it does | Args | Kind |
 |---|---|---|---|
 | `project_brief` | Set the project brief: name, client, project type (building, data_centre, excavation, airport, process_plant, institute, infrastructure, heritage), LOD target | `name`: string?; `client`: string?; `type`: string?; `description`: string?; `lod_target`: 100\|200\|300\|350\|400\|500?<br>e.g. `{"name":"Hyderabad DC1","client":"Example Co","type":"data_centre","lod_target":350}` | write |
+| `delivery_review` | Review delivery evidence and automatically dispatch every finding to its discipline agent | `scope`: string; `manifest`: object | write |
+| `blocker_dispatch` | Start a role investigation for a project blocker and inspect its model references | `scope`: string; `key`: string; `role`: role id; `message`: string; `action`: string; `assets`: [element id]? | write |
+| `blocker_tasks` | Read project investigations and their evidence history | `scope`: string?; `role`: role id? | read |
+| `blocker_progress` | Record the agent investigation, source evidence and next action | `id`: string; `evidence`: string; `result`: string; `next`: string | write |
+| `blocker_verify` | Record an independent check against evidence for a completed task | `id`: string; `evidence`: string; `check`: string | write |
 | `team_assemble` | Assemble the agent team from the project type: one lead per delivery stage (Planner, Surveyor, Architect, Coordinator, Draftsman, Estimator, Asset Manager), the Architect's design team, and the specialists the type needs; add or remove roles | `type`: string?; `add`: [role id]?; `remove`: [role id]?<br>e.g. `{"type":"data_centre","add":["acoustic_consultant"]}` | write |
 | `team` | The team: members, their stage, discipline, colour and actor id; with library: all roles, stages and project types | `library`: boolean? | read |
 | `responsibility_matrix` | Responsibility matrix (RACI) for the deliverables, from the assembled team | — | read |

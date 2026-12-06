@@ -38,10 +38,10 @@ export function installServerUI({ bus, toast }) {
   // forward local changes, in order
   bus.on((ev) => {
     if (ev.type !== "applied" || remote || !pid || !ev.entry?.name || NOT_SENT.has(ev.entry.name)) return;
-    const e = ev.entry; const body = { id: e.id, name: e.name, args: e.args || {}, rev: e.rev - 1, session: TAB };
-    queue = queue.then(async () => { try { const r = await api("POST", `/api/projects/${pid}/commands`, body);
-      if (!r.ok) await resync(`The server did not accept ${esc(e.name)}: ${esc(r.refusals?.[0]?.message || "refused")}. Reloaded the shared version.`); }
-      catch (err) { await resync(`Not saved to the server: ${esc(err.message)}. Reloaded the shared version.`).catch(() => info(`Not saved to the server: ${esc(err.message)}. You may be offline: keep working and save a local copy.`)); } });
+    const targetPid = pid; const e = ev.entry; const body = { id: e.id, name: e.name, args: e.args || {}, rev: e.rev - 1, session: TAB };
+    queue = queue.then(async () => { if (pid !== targetPid) return; try { const r = await api("POST", `/api/projects/${targetPid}/commands`, body);
+      if (pid === targetPid && !r.ok) await resync(`The server did not accept ${esc(e.name)}: ${esc(r.refusals?.[0]?.message || "refused")}. Reloaded the shared version.`); }
+      catch (err) { if (pid !== targetPid) return; await resync(`Not saved to the server: ${esc(err.message)}. Reloaded the shared version.`).catch(() => info(`Not saved to the server: ${esc(err.message)}. You may be offline: keep working and save a local copy.`)); } });
   });
 
   $("#srvLogin").onclick = async () => { try { me = (await api("POST", "/api/login", { email: $("#srvEmail").value, password: $("#srvPass").value })).user; $("#srvPass").value = ""; state(); await projects(); info(""); } catch (e) { info(esc(e.message)); } };

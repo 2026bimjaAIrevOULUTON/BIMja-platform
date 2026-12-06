@@ -2,9 +2,9 @@
 
 **[Open the live app](https://2026bimjaairevouluton.github.io/BIMja-platform/)** · [Run it on your PC](#run-it-on-your-pc) · [Connect an AI agent](BOOTSTRAP.md) · [What's new](docs/STATUS.md) · [Report a problem](https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues/new/choose)
 
-BIMja is a BIM platform that runs entirely in your browser. It models, coordinates, schedules (4D), costs (5D), draws and hands over a building on open standards (IFC), and runs a georeferenced digital twin. Your model is never uploaded.
+BIMja is a BIM platform that runs entirely in your browser. It models, coordinates, schedules (4D), costs (5D), draws and hands over a building on open standards (IFC), and runs a georeferenced digital twin. Models stay on your device unless you explicitly share them with a team server.
 
-People and AI agents use the same 190 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
+People and AI agents use the same 210 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
 
 ![BIMja showing an IFC house model, with the seven delivery stages across the top](docs/images/bimja-app.png)
 
@@ -35,9 +35,10 @@ People and AI agents use the same 190 commands. A person clicks in the app; an a
 | Analytics (Power BI) | Star-schema export (13 tables: project, level, zone, element, WBS, activities, progress periods, site records and status changes, cost lines, valuations) as CSV with a README of the relationships; full or delta (inserts, updates, deletions since the last export) for scheduled refresh |
 | Team server | Accounts, shared projects with roles (viewer, field, editor, manager, owner), every change run on the server and recorded in an audit log, live updates between browsers, photo storage and read-only Power BI keys; Docker image (see docs/SERVER.md) |
 | Scan to BIM | Point clouds in E57, LAS, LAZ, PLY, PTS, PTX, XYZ/CSV (Autodesk RCP/RCS through Revit); detects levels, slabs, walls with thickness, columns and pipes, models them with provenance and fit, and sends them to Revit |
+| Rendering | Realtime PBR, local texture/HDRI assets, semantic-face overrides, camera paths, 4D PNG/WebM exports and external Cycles scene exchange; optional experimental WebGPU preview/path tracing. [Guide](docs/RENDERING.md) |
 | Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
 
-Each capability is tested against an independent reference (IfcOpenShell, PROJ, BCF schema, real MQTT broker). The largest test builds a 120 MW data centre: 8 discipline models, about 5,800 elements and 34 drawing sheets with zero label overlaps.
+Core geometry, exchange and coordination capabilities are tested against independent references (IfcOpenShell, PROJ, BCF schema, real MQTT broker). The largest test builds a 120 MW data centre: 8 discipline models, about 5,800 elements and 34 drawing sheets with zero label overlaps.
 
 ## Run it on your PC
 You need [Node.js](https://nodejs.org) 20 or newer and [Git](https://git-scm.com).
@@ -75,10 +76,10 @@ bimja.describe();                              // counts, storeys, issues, bound
 ```
 
 ## Known limits
-- Ordinary walls are not yet solids in clash checks, so some wall clashes are missed.
+- Authored clash checks include ordinary walls (with hosted voids), floors and roofs. Review unsupported-element diagnostics; this is not a construction approval.
 - COBie export does not yet include systems or equipment spaces.
 - PDF fonts are not embedded; some viewers show "m²" as "m".
-- Tested in Chrome. Firefox and Safari are not yet verified.
+- Browser-engine regression checks run in CI. Physical Safari/iOS/Android and WebGPU hardware qualification remain separate; see the rendering guide.
 - Landmark samples are simplified studies, not survey-accurate models.
 
 Drawings and models made with BIMja must be checked by a qualified professional before they are used for design, construction or permit submission.

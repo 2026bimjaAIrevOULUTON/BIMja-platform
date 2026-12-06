@@ -87,7 +87,7 @@ assert.equal((await call("GET", `/api/projects/${P2.id}/analytics`, { token: key
 // ---------- photos
 const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082", "hex");
 r = await fetch(`${base}/api/projects/${P.id}/blobs/abcdef0123456789`, { method: "PUT", headers: { authorization: `Bearer ${SITE}`, "content-type": "image/png" }, body: png }); assert.equal(r.status, 200);
-r = await fetch(`${base}/api/projects/${P.id}/blobs/abcdef0123456789`, { headers: { authorization: `Bearer ${CLI}` } }); assert.equal(r.status, 200); assert.equal(Buffer.from(await r.arrayBuffer()).length, png.length);
+r = await fetch(`${base}/api/projects/${P.id}/blobs/abcdef0123456789`, { headers: { authorization: `Bearer ${CLI}` } }); assert.equal(r.status, 200); assert.equal(r.headers.get("cache-control"), "no-store"); assert.match(r.headers.get("content-security-policy"), /sandbox/); assert.equal(r.headers.get("content-disposition"), "attachment"); assert.equal(Buffer.from(await r.arrayBuffer()).length, png.length);
 assert.equal((await fetch(`${base}/api/projects/${P.id}/blobs/abcdef0123456789`, { headers: { authorization: `Bearer ${OUT}` } })).status, 404);
 
 // ---------- guards

@@ -1,4 +1,5 @@
 // IFC loading + indexing on top of web-ifc (MPL-2.0). Pure data layer: no DOM, so agents and tests can use it too.
+import { extractIfcUV } from "./render/ifc-uv.js";
 let WebIFC = null; // loaded lazily so the first page load stays small
 export const webifc = () => WebIFC;
 
@@ -32,7 +33,7 @@ export function openModel(api, bytes, onProgress = () => {}, { coordinateToOrigi
         positions[j] = vd[k]; positions[j + 1] = vd[k + 1]; positions[j + 2] = vd[k + 2];
         normals[j] = vd[k + 3]; normals[j + 1] = vd[k + 4]; normals[j + 2] = vd[k + 5];
       }
-      geoms.push({ positions, normals, index: new Uint32Array(id), matrix: Array.from(pg.flatTransformation), color: { ...pg.color } });
+      geoms.push({ geometryExpressID: pg.geometryExpressID, positions, normals, index: new Uint32Array(id), matrix: Array.from(pg.flatTransformation), color: { ...pg.color } });
       geo.delete();
     }
     meshes.push({ expressID: mesh.expressID, geometries: geoms });
@@ -40,7 +41,8 @@ export function openModel(api, bytes, onProgress = () => {}, { coordinateToOrigi
   });
 
   const index = buildIndex(api, modelID, meshes.map((m) => m.expressID));
-  return { modelID, schema, meshes, index };
+  const uvDiagnostics = extractIfcUV(api, modelID, WebIFC, meshes);
+  return { modelID, schema, meshes, index, uvDiagnostics };
 }
 
 function line(api, m, id, flat = false) {

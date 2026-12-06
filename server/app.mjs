@@ -126,7 +126,7 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
   on("GET", "/api/projects/:id/analytics/:table", async (req, res, p) => { reportAccess(req, p.id); const name = p.table.replace(/\.(csv|json)$/, ""); const T = buildTables((await busFor(p.id)).bus); const t = T[name] || E(404, `no table ${name}`);
     if (p.table.endsWith(".json")) return { table: name, rows: t.rows }; send(res, 200, toCsv(t.cols, t.rows), { "content-type": "text/csv; charset=utf-8" }); });
   on("PUT", "/api/projects/:id/blobs/:hash", async (req, res, p) => { member(need(req), p.id, "field"); const bytes = await readBody(req, 12e6); if (!/^[a-f0-9]{8,64}$/.test(p.hash)) E(400, "bad hash"); S.putBlob(p.id, p.hash, String(req.headers["content-type"] || "application/octet-stream").slice(0, 60), bytes); return { stored: p.hash, bytes: bytes.length }; });
-  on("GET", "/api/projects/:id/blobs/:hash", (req, res, p) => { member(need(req), p.id); const b = S.getBlob(p.id, p.hash) || E(404, "no such file"); send(res, 200, Buffer.from(b.bytes), { "content-type": b.mime, "cache-control": "private, max-age=31536000, immutable" }); });
+  on("GET", "/api/projects/:id/blobs/:hash", (req, res, p) => { member(need(req), p.id); const b = S.getBlob(p.id, p.hash) || E(404, "no such file"); send(res, 200, Buffer.from(b.bytes), { "content-type": b.mime, "cache-control": "no-store", "content-security-policy": "sandbox; default-src 'none'", "content-disposition": "attachment" }); });
 
   const securityHeaders = { "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "x-frame-options": "SAMEORIGIN", "permissions-policy": "geolocation=(self), camera=(self)" };
   async function serveStatic(req, res, url) {
