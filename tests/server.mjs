@@ -90,6 +90,14 @@ r = await fetch(`${base}/api/projects/${P.id}/blobs/abcdef0123456789`, { method:
 r = await fetch(`${base}/api/projects/${P.id}/blobs/abcdef0123456789`, { headers: { authorization: `Bearer ${CLI}` } }); assert.equal(r.status, 200); assert.equal(r.headers.get("cache-control"), "no-store"); assert.match(r.headers.get("content-security-policy"), /sandbox/); assert.equal(r.headers.get("content-disposition"), "attachment"); assert.equal(Buffer.from(await r.arrayBuffer()).length, png.length);
 assert.equal((await fetch(`${base}/api/projects/${P.id}/blobs/abcdef0123456789`, { headers: { authorization: `Bearer ${OUT}` } })).status, 404);
 
+// Proposal approval must retain the underlying command's authorization.
+const replacement = (await call("GET", `/api/projects/${P.id}`, {token:A})).body.snapshot;
+const elevated = await cmd(A, "load_project", {project:replacement}, {headers:{"x-bimja-agent":"manager"}});
+assert.ok(elevated.body.proposal, JSON.stringify(elevated.body));
+{
+  assert.equal((await cmd(ENG, "apply_proposal", {id:elevated.body.proposal})).status,403);
+}
+
 // ---------- guards
 assert.equal((await call("POST", `/api/projects/${P.id}/commands`, { token: ENG, body: { name: "describe" }, headers: { origin: "https://evil.example" } })).status, 403, "cross-site writes refused");
 assert.equal((await fetch(`${base}/api/projects/${P.id}/commands`, { method: "POST", headers: { authorization: `Bearer ${ENG}`, "content-type": "text/plain" }, body: "{}" })).status, 415);
