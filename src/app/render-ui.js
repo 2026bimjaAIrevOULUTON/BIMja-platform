@@ -1,7 +1,7 @@
 // Cross-stage render workspace. Loaded only when opened or called through a render command.
 export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   const dialog=document.querySelector("#renderDialog"),out=dialog.querySelector("[data-status]");
-  let first=null;
+  let first=null, still=null;
   const status=message=>{out.textContent=message;};
   const invoke=async(name,args={})=>{
     const result=await run(name,args);
@@ -11,12 +11,25 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   const act=(selector,fn)=>{dialog.querySelector(selector).onclick=async()=>{try{await fn();}catch(e){status(e.message);}};};
   act("[data-close]",()=>dialog.close());
   act("[data-probe]",async()=>status(JSON.stringify(await invoke("render_capabilities",{probe:true,codecs:true}),null,2)));
-  act("[data-live]",async()=>{const mode=dialog.querySelector("[name=mode]").value;await invoke("render_preview",{on:true,mode:mode==="quality"?"quality":"webgpu"});status("Experimental GPU preview active. Camera controls remain available.");dialog.close();});
+  const applyLook=async()=>{
+    const mode=dialog.querySelector("[name=mode]").value;
+    await invoke("render_preview",{on:false});
+    await invoke("render_profile",{mode,exposure:+dialog.querySelector("[name=exposure]").value,shadows:dialog.querySelector("[name=shadows]").checked});
+    await invoke("environment",{studio:dialog.querySelector("[name=studio]").checked});
+    await service.sync();return mode;
+  };
+  act("[data-live]",async()=>{
+    status("Starting live preview…");
+    const mode=await applyLook();
+    if(mode==="webgpu"||mode==="quality")await invoke("render_preview",{on:true,mode});
+    const message=mode==="quality"?"Experimental path-traced preview active.":mode==="webgpu"?"Experimental WebGPU preview active.":"Live WebGL preview active.";
+    status(message);dialog.close();toast(message+" Orbit the model to inspect it; reopen Live render to change settings.");
+  });
   act("[data-stop-live]",async()=>{await invoke("render_preview",{on:false});status("WebGL viewer active.");});
   act("[data-look]",async()=>{
     await invoke("render_profile",{mode:dialog.querySelector("[name=mode]").value,exposure:+dialog.querySelector("[name=exposure]").value,shadows:dialog.querySelector("[name=shadows]").checked});
     await invoke("environment",{studio:dialog.querySelector("[name=studio]").checked});
-    await service.sync();status("Look saved. WebGL remains the interactive viewer; optional WebGPU modes apply to exports.");
+    await service.sync();status("Look saved in the WebGL viewer. Start live preview to view the selected GPU mode.");
   });
   act("[data-sun]",async()=>{
     await invoke("environment",{sun:{date:dialog.querySelector("[name=sunDate]").value,time:dialog.querySelector("[name=sunTime]").value}});
@@ -54,8 +67,15 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   });
   dialog.querySelector("[name=preview]").oninput=async e=>{try{await invoke("camera_preview",{id:"tour",time:+e.target.value,collision:dialog.querySelector("[name=collision]").checked});}catch(error){status(error.message);}};
   act("[data-still]",async()=>{
-    status("Rendering…");const data=await invoke("render",{width:+dialog.querySelector("[name=width]").value,height:+dialog.querySelector("[name=height]").value,samples:+dialog.querySelector("[name=samples]").value});
-    const bytes=Uint8Array.from(atob(data.split(",")[1]),c=>c.charCodeAt(0));downloadBlob("bimja-render.png",new Blob([bytes],{type:"image/png"}));status("Still exported.");
+    still=null;dialog.querySelector("[data-download-still]").disabled=true;dialog.querySelector("[data-still-preview]").hidden=true;
+    status("Rendering preview…");await applyLook();const data=await invoke("render",{mode:dialog.querySelector("[name=mode]").value,width:+dialog.querySelector("[name=width]").value,height:+dialog.querySelector("[name=height]").value,samples:+dialog.querySelector("[name=samples]").value});
+    still=data;const image=dialog.querySelector("[data-still-preview]");image.src=data;image.hidden=false;
+    dialog.querySelector("[data-download-still]").disabled=false;status("Preview ready. Inspect the image below, then download this PNG.");
+  });
+  act("[data-download-still]",()=>{
+    if(!still)throw Error("Render a preview first");
+    const bytes=Uint8Array.from(atob(still.split(",")[1]),c=>c.charCodeAt(0));
+    downloadBlob("bimja-render.png",new Blob([bytes],{type:"image/png"}));status("Previewed PNG downloaded.");
   });
   act("[data-frames]",async()=>{
     status("Rendering frame sequence…");
