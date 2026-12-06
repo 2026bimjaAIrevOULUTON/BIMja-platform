@@ -90,6 +90,7 @@ export class Bus {
     const after = this.snapshot();
     const materialChange=isAgent&&requiresMaterialApproval(materialBefore,this,diff.modified);
     this.restore(before);
+    if (cmd.read_only && !ids.length && !materialChange) return { ok: true, rev: this.rev, changed: [], data };
 
     for (const id of ids) { const holder = this.lockedBy(id, cmd.actor); if (holder) return this.refuse(cmd, "locked", `${id} is being edited by ${holder}`, { holder }); }
     if (cmd.dry_run) return { ok: true, rev: this.rev, changed: ids, diff, dry_run: true, data };

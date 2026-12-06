@@ -1,5 +1,6 @@
 // 4D commands on the bus. Headless-safe: the browser adds visuals on top (src/app/time-ui.js).
 // State lives in bus.extra.time, so it is saved with the project, undone and replayed like the model.
+import { normCalendar, compile } from "../controls/calendar.js";
 import { parseSchedule, stateAt, frames, span, linkViolations, toMs, isoDate, emptySchedule, LINK_TYPES, ACTIVITY_TYPES, autoSequence } from "./schedule.js";
 
 const fail = (m, code = "bad_arg") => { throw Object.assign(new Error(m), { code }); };
@@ -50,10 +51,13 @@ export function installTime(bus) {
 
   bus.register("schedule_import", (a) => {
     const r = parseSchedule(a.xml ?? "", a.format || "auto"); if (!r.ok) fail(r.error);
-    const t = T(); const s = r.schedule;
+    const t = T(); const s = r.schedule; const warnings = [];
+    for (const [id, c] of Object.entries(s.calendars || {})) { try { compile(normCalendar(c, id)); } catch (e) { warnings.push(`calendar ${c.name || id} skipped: ${e.message}`); delete s.calendars[id]; for (const x of Object.values(s.activities)) if (x.calendar === id) delete x.calendar; if (s.calendar === id) delete s.calendar; } }
+    if (a.merge && s.calendars) { t.calendars = { ...(t.calendars || {}), ...s.calendars }; if (!t.calendar && s.calendar) t.calendar = s.calendar; }
     if (a.merge) { Object.assign(t.wbs, s.wbs); for (const [k, v] of Object.entries(s.activities)) t.activities[k] = { ...v, elements: t.activities[k]?.elements || [] }; t.links.push(...s.links.filter((l) => !t.links.some((x) => x.id === l.id))); }
     else bus.extra.time = { ...s, links: s.links };
-    return { name: s.name, source: s.source, activities: Object.keys(s.activities).length, wbs: Object.keys(s.wbs).length, links: s.links.length, span: span(s) };
+    return { name: s.name, source: s.source, activities: Object.keys(s.activities).length, wbs: Object.keys(s.wbs).length, links: s.links.length, span: span(s),
+      calendars: Object.entries(s.calendars || {}).map(([id, c]) => ({ id, name: c.name, activities: Object.values(s.activities).filter((x) => (x.calendar || s.calendar) === id).length })), default_calendar: s.calendar || null, ...(warnings.length ? { warnings } : {}) };
   });
 
   bus.register("timeline", (a) => {

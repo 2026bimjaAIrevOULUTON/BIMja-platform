@@ -25,6 +25,42 @@ export const ACTIVITY_TYPES = ["construct", "demolish", "temporary"];
 
 export const emptySchedule = () => ({ name: "", source: null, wbs: {}, activities: {}, links: [] });
 
+
+// ---- calendars from P6 XML and MS Project XML -> BIMja calendar definitions ({week, holidays, exceptions})
+const hm = (t, end = false) => { const m = /(\d{1,2}):(\d{2})/.exec(String(t || "")); if (!m) return null; let h = +m[1] + +m[2] / 60; if (end && h === 0) h = 24; if (end && +m[2] === 59) h = Math.round(h * 60 + 1) / 60; return Math.round(h * 1000) / 1000; };
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], SHORT = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const periods = (nodes, fromTag, toTag) => nodes.map((w) => [hm(txt(w, fromTag)), hm(txt(w, toTag), true)]).filter(([a, b]) => a != null && b != null && b > a);
+const d10 = (x) => String(x || "").slice(0, 10);
+function p6Calendars(root) {
+  const out = {};
+  for (const c of kids(root, "Calendar")) {
+    const id = txt(c, "ObjectId"); if (!id) continue; const week = {};
+    for (const h of kids(kid(c, "StandardWorkWeek"), "StandardWorkHours")) { const d = DAYS.indexOf(String(txt(h, "DayOfWeek") || "").toLowerCase()); if (d >= 0) week[SHORT[d]] = periods(kids(h, "WorkTime"), "Start", "Finish"); }
+    const holidays = [], exceptions = [];
+    for (const e of kids(kid(c, "HolidayExceptions"), "HolidayException")) { const date = d10(txt(e, "Date")); if (!date) continue; const ps = periods(kids(e, "WorkTime"), "Start", "Finish"); if (ps.length) exceptions.push({ date, hours: ps, name: "P6 exception" }); else holidays.push(date); }
+    if (Object.values(week).some((h) => h.length)) out[`p6-${id}`] = { name: txt(c, "Name") || `P6 calendar ${id}`, week, holidays, exceptions, source: "p6" };
+  }
+  return out;
+}
+function mspCalendars(root) {
+  const raw = {};
+  for (const c of kids(kid(root, "Calendars"), "Calendar")) {
+    const id = txt(c, "UID"); if (id == null) continue; const week = {}, holidays = [], exceptions = [];
+    for (const w of kids(kid(c, "WeekDays"), "WeekDay")) { const t = +txt(w, "DayType"); const working = txt(w, "DayWorking") === "1"; const ps = working ? periods(kids(kid(w, "WorkingTimes"), "WorkingTime"), "FromTime", "ToTime") : [];
+      if (t >= 1 && t <= 7) week[SHORT[t - 1]] = ps;
+      else if (t === 0) { const tp = kid(w, "TimePeriod"); const from = d10(txt(tp, "FromDate")), to = d10(txt(tp, "ToDate")); if (from) (ps.length ? exceptions.push({ from, to: to || from, hours: ps, name: "MS Project exception" }) : holidays.push({ from, to: to || from })); } }
+    for (const e of kids(kid(c, "Exceptions"), "Exception")) { const tp = kid(e, "TimePeriod"); const from = d10(txt(tp, "FromDate")), to = d10(txt(tp, "ToDate")); if (!from) continue; const ps = txt(e, "DayWorking") === "1" ? periods(kids(kid(e, "WorkingTimes"), "WorkingTime"), "FromTime", "ToTime") : [];
+      (ps.length ? exceptions.push({ from, to: to || from, hours: ps, name: txt(e, "Name") || "MS Project exception" }) : holidays.push({ from, to: to || from, name: txt(e, "Name") || "" })); }
+    raw[id] = { name: txt(c, "Name") || `Calendar ${id}`, base: txt(c, "BaseCalendarUID"), week, holidays, exceptions, isBase: txt(c, "IsBaseCalendar") === "1" };
+  }
+  const out = {};
+  for (const [id, c] of Object.entries(raw)) { // derived calendars inherit the weekdays and holidays of their base
+    const b = c.base && raw[c.base] && c.base !== id ? raw[c.base] : null; const week = { ...(b?.week || {}), ...c.week };
+    if (Object.values(week).some((h) => h.length)) out[`msp-${id}`] = { name: c.name, week, holidays: [...(b?.holidays || []), ...c.holidays], exceptions: [...(b?.exceptions || []), ...c.exceptions], source: "mspdi" };
+  }
+  return out;
+}
+
 /** Oracle Primavera P6 XML (APIBusinessObjects). Returns { ok:false, error } for anything it cannot read. */
 export function parseP6(xml) {
   let root; try { root = parseXML(String(xml)); } catch (e) { return { ok: false, error: `not XML: ${e.message}` }; }
@@ -38,7 +74,12 @@ export function parseP6(xml) {
     if (!Number.isFinite(toMs(start)) || !Number.isFinite(toMs(finish))) return { ok: false, error: `activity ${id} has no valid StartDate/FinishDate` };
     s.activities[id] = { id, code: txt(a, "Id") || id, name: txt(a, "Name") || "", start, finish, wbs: txt(a, "WBSObjectId") || null, status: txt(a, "Status") || null,
       percent: txt(a, "PercentComplete") != null ? +txt(a, "PercentComplete") : null, type: "construct", elements: [] };
+    const cal = txt(a, "CalendarObjectId"); if (cal) s.activities[id].calendar = `p6-${cal}`;
   }
+  s.calendars = { ...p6Calendars(root), ...p6Calendars(project) };
+  for (const a of Object.values(s.activities)) if (a.calendar && !s.calendars[a.calendar]) delete a.calendar;
+  const dc = txt(project, "ActivityDefaultCalendarObjectId"); if (dc && s.calendars[`p6-${dc}`]) s.calendar = `p6-${dc}`;
+  if (!Object.keys(s.calendars).length) delete s.calendars;
   for (const r of kids(project, "Relationship")) {
     const from = txt(r, "PredecessorActivityObjectId"), to = txt(r, "SuccessorActivityObjectId");
     if (!s.activities[from] || !s.activities[to]) continue; // same rule as ifc4d: links to activities outside the file are dropped
@@ -68,7 +109,11 @@ export function parseMSPDI(xml) {
     if (!Number.isFinite(toMs(start)) || !Number.isFinite(toMs(finish))) return { ok: false, error: `task ${uid} has no valid Start/Finish` };
     s.activities[uid] = { id: uid, code: txt(t, "OutlineNumber") || uid, name: txt(t, "Name") || "", start, finish, wbs: parents[uid], status: null,
       percent: txt(t, "PercentComplete") != null ? +txt(t, "PercentComplete") / 100 : null, milestone: txt(t, "Milestone") === "1" || start === finish, type: "construct", elements: [] };
+    const cal = txt(t, "CalendarUID"); if (cal != null && cal !== "-1") s.activities[uid].calendar = `msp-${cal}`;
   }
+  s.calendars = mspCalendars(root); for (const a of Object.values(s.activities)) if (a.calendar && !s.calendars[a.calendar]) delete a.calendar;
+  const pc = txt(root, "CalendarUID"); if (pc != null && s.calendars[`msp-${pc}`]) s.calendar = `msp-${pc}`;
+  if (!Object.keys(s.calendars).length) delete s.calendars;
   for (const t of tasks) {
     const to = txt(t, "UID");
     kids(t, "PredecessorLink").forEach((l, i) => {
