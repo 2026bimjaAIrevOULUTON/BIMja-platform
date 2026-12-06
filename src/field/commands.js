@@ -1,3 +1,4 @@
+import { dispatchField } from "../agents/blockers.js";
 // Site workflow commands. Each write stamps its time into its own args (`at`) the first time it runs, so the command log
 // keeps it and a replay gives the same dates. People are named with `by` (default: the command's actor).
 import { fieldState, upsert, transition, register, compose, permitConflicts, contractRefs, TYPES, PERMITS, CONTRACTS, REVIEW_CODES } from "./field.js";
@@ -24,12 +25,13 @@ export function installField(bus) {
 
   bus.register("field_record", (a, cmd) => {
     const now = stamp(a); checkEls(a.elements); checkAct(a.activity);
-    const r = upsert(S(), { ...a, }, { actor: who(a, cmd), now, project: project() }); return withRefs(r);
+    const r = upsert(S(), { ...a, }, { actor: who(a, cmd), now, project: project() }); dispatchField(bus,r); return withRefs(r);
   });
 
   bus.register("field_transition", (a, cmd) => {
     const now = stamp(a); if (!a.id || !a.to) fail("give id and to (the next status)");
     const r = transition(S(), a, { actor: who(a, cmd), now });
+    dispatchField(bus,r);
     const out = withRefs(r);
     if (r.type === "rfi" && r.status === "answered" && r.change && S().contract) out.contract_refs = contractRefs(S().contract, "rfi_change").clauses;
     if (r.type === "inspection" && r.result === "fail") out.next = `raise an NCR: field_draft {from:{kind:"inspection", id:"${r.id}"}}`;
@@ -40,6 +42,7 @@ export function installField(bus) {
     const now = stamp(a); const d = compose(a.from || {}, { element, record: (id) => S().records[id] });
     for (const k of ["assigned_to", "activity", "due"]) if (a[k] !== undefined) d[k] = a[k]; // the caller's values win; otherwise keep what the source gave (e.g. the inspection's activity)
     checkAct(d.activity); const r = upsert(S(), d, { actor: who(a, cmd), now, project: project() });
+    dispatchField(bus,r);
     return { ...withRefs(r), note: "drafted from model data: review the text, then issue it with field_transition" };
   });
 

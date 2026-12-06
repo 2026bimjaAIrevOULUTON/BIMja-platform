@@ -36,7 +36,7 @@ export class Viewer {
     });
     let last = performance.now();
     const loop = (now = performance.now()) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      if (this.walk) this._walkStep(dt); else this.controls.update(); this.renderer.render(this.scene, this.camera); };
+      if (!this.renderLocked) { if (this.walk) this._walkStep(dt); else this.controls.update(); this.renderer.render(this.scene, this.camera); } };
     loop(); this.resize();
   }
   meshes() { return [...this.root.children, ...this.auth.children, ...[...this.fed.values()].flatMap((g) => g.visible ? g.children : [])]; }
@@ -45,7 +45,7 @@ export class Viewer {
     this.removeModel(fid); const g = new THREE.Group(); g.name = fid; this.scene.add(g); this.fed.set(fid, g);
     const mats = new Map();
     for (const m of model.meshes) for (const geo of m.geometries) {
-      const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.BufferAttribute(geo.positions, 3)); bg.setAttribute("normal", new THREE.BufferAttribute(geo.normals, 3)); bg.setIndex(new THREE.BufferAttribute(geo.index, 1));
+      const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.BufferAttribute(geo.positions, 3)); bg.setAttribute("normal", new THREE.BufferAttribute(geo.normals, 3)); bg.setIndex(new THREE.BufferAttribute(geo.index, 1)); if(geo.uv) { bg.setAttribute("uv",new THREE.BufferAttribute(geo.uv,2)); bg.userData.uvSource=geo.uvSource; }
       const c = geo.color; const key = `${c.x.toFixed(2)}${c.y.toFixed(2)}${c.z.toFixed(2)}${c.w}`;
       if (!mats.has(key)) { const col = new THREE.Color(c.x, c.y, c.z).lerp(new THREE.Color(tint), 0.45); mats.set(key, new THREE.MeshStandardMaterial({ color: col, transparent: c.w < 1, opacity: c.w, side: THREE.DoubleSide, roughness: 0.8, clippingPlanes: [this.section] })); }
       const mesh = new THREE.Mesh(bg, mats.get(key)); mesh.applyMatrix4(new THREE.Matrix4().fromArray(geo.matrix));
@@ -72,7 +72,7 @@ export class Viewer {
   }
   setAuthored(group) {
     this.auth.children.slice().forEach((c) => { c.geometry.dispose(); this.auth.remove(c); });
-    for (const [id, list] of [...this.byId]) if (typeof id === "string") this.byId.delete(id);
+    for (const [id, list] of [...this.byId]) if (typeof id === "string" && !id.includes("#")) this.byId.delete(id);
     for (const c of group.children.slice()) { c.material = c.userData.baseMat; this.auth.add(c); (this.byId.get(c.userData.authoredId) || this.byId.set(c.userData.authoredId, []).get(c.userData.authoredId)).push(c); }
     this.highlight(this._hl || [], this._ghost);
   }
@@ -126,7 +126,7 @@ export class Viewer {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.BufferAttribute(g.positions, 3));
         geo.setAttribute("normal", new THREE.BufferAttribute(g.normals, 3));
-        geo.setIndex(new THREE.BufferAttribute(g.index, 1));
+        geo.setIndex(new THREE.BufferAttribute(g.index, 1)); if(g.uv) { geo.setAttribute("uv",new THREE.BufferAttribute(g.uv,2)); geo.userData.uvSource=g.uvSource; }
         const mesh = new THREE.Mesh(geo, matFor(g.color));
         mesh.applyMatrix4(new THREE.Matrix4().fromArray(g.matrix));
         mesh.userData = { expressID: m.expressID, ifcClass: cls, baseMat: mesh.material };
@@ -145,7 +145,7 @@ export class Viewer {
     return b;
   }
   /** Frame any object (e.g. the site terrain). */
-  fitObject(obj) { const b = new THREE.Box3().setFromObject(obj); if (b.isEmpty()) return; const c = b.getCenter(new THREE.Vector3()); const r = b.getSize(new THREE.Vector3()).length() / 2; this.controls.target.copy(c); this.camera.position.copy(c).add(new THREE.Vector3(1, 0.9, 1.1).normalize().multiplyScalar(r * 2)); this.camera.near = r / 200; this.camera.far = r * 60; this.camera.updateProjectionMatrix(); }
+  fitObject(obj) { const b = new THREE.Box3().setFromObject(obj); if (b.isEmpty()) return; const c = b.getCenter(new THREE.Vector3()); const r = b.getSize(new THREE.Vector3()).length() / 2; this.controls.target.copy(c); this.camera.position.copy(c).add(new THREE.Vector3(1, 0.9, 1.1).normalize().multiplyScalar(r * 2)); this.camera.near = r / 200; this.camera.far = r * 60; this.camera.lookAt(c); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(true); }
   fit(ids) {
     const b = this.box(ids); if (b.isEmpty()) return;
     const c = b.getCenter(new THREE.Vector3());
@@ -154,7 +154,7 @@ export class Viewer {
     this.controls.target.copy(c);
     const half = Math.min(this.camera.fov, 2 * Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) * 180 / Math.PI) * Math.PI / 360;
     this.camera.position.copy(c).add(new THREE.Vector3(1, 0.75, 1.1).normalize().multiplyScalar(Math.max(r * 2.2, (r / Math.sin(half)) * 1.05))); // whole bounding sphere in view, also on narrow screens
-    this.camera.near = r / 100; this.camera.far = r * 50; this.camera.updateProjectionMatrix();
+    this.camera.near = r / 100; this.camera.far = r * 50; this.camera.lookAt(c); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(true);
     if (!ids) { this.grid.position.set(c.x, b.min.y - 0.01, c.z); this.modelBox = b; }
   }
   highlight(ids = [], ghost = false) {
@@ -166,10 +166,10 @@ export class Viewer {
   setVisible(pred) { this.meshes().forEach((m) => (m.visible = pred(m.userData))); }
   xray(on) {
     const seen = new Set();
-    this.meshes().forEach((m) => { const mt = m.userData.baseMat; if (seen.has(mt)) return; seen.add(mt);
+    this.meshes().forEach((m) => { for (const mt of [].concat(m.userData.baseMat)) { if (seen.has(mt)) continue; seen.add(mt);
       if (on) { mt.userData.o ??= [mt.transparent, mt.opacity, mt.depthWrite]; mt.transparent = true; mt.opacity = Math.min(mt.opacity, 0.18); mt.depthWrite = false; }
       else if (mt.userData.o) { [mt.transparent, mt.opacity, mt.depthWrite] = mt.userData.o; }
-      mt.needsUpdate = true; });
+      mt.needsUpdate = true; } });
   }
   /** Horizontal section: t in [0,1] from bottom to top of the model; 1 = off. */
   setSection(t) {

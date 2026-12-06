@@ -22,3 +22,16 @@ ex("mass", { outline: [[0, 0], [1000, 0], [1000, 1000]], height: 1000 }, "agent:
 const T = bus.extra.team.members; assert.equal(ownerOf(T, "S").id, "structural_engineer"); assert.equal(ownerOf(T, "M").id, "hvac_consultant"); assert.equal(ownerOf(T, "E").id, "electrical_engineer"); assert.equal(ownerOf(T, "A").id, "architect");
 const replay = Bus.replay(bus.log, () => installCore(new Bus())); assert.deepEqual(replay.extra.team, bus.extra.team, "team replays");
 console.log(`ok team: ${Object.keys(PROJECT_TYPES).length} project types, data centre ${dc.length} agents, excavation ${exc.length}, RACI ${raci.rows.length} deliverables, delivery status, ownership, replay`);
+
+const issue = {scope:"entry-DD01",key:"threshold",role:"architect",message:"Threshold discrepancy",action:"Check the landing",assets:["missing"]};
+const task = ex("blocker_dispatch",issue).data;
+assert.equal(task.inspection.observations[0].missing,true);
+assert.equal(ex("blocker_dispatch",issue).data.id,task.id);
+assert.equal(ex("blocker_tasks",{}).data.tasks.length,1);
+assert.equal(ex("blocker_verify",{id:task.id,evidence:"D2",check:"checked"},"agent:architect").ok,false);
+assert.equal(ex("blocker_verify",{id:task.id,evidence:"D2",check:"checked"},"agent:coordinator").data.status,"verified");
+assert.equal(ex("blocker_dispatch",issue).data.status,"awaiting-evidence");
+const intake = ex("delivery_review",{scope:"pkg",manifest:{}}).data;
+assert.ok(intake.tasks.length && intake.open.length === intake.tasks.length);
+assert.deepEqual(ex("delivery_review",{scope:"pkg",manifest:{}}).data.tasks,intake.tasks);
+assert.equal(ex("blocker_dispatch",{...issue,role:"invalid"}).ok,false);

@@ -87,3 +87,13 @@ const ap = ok(run(b, "sheet_align", { sheet: "C-GA-101", level: "L1", picks: [{ 
 assert.ok(ap.residual_mm > 50, "a bad pick shows in the residual"); assert.ok(ap.warnings.some((w) => /residual|scale/.test(w)));
 assert.equal(run(b, "sheet_align", { sheet: "C-GA-101", picks: [{ paper: [1, 1], model: [0, 0] }] }).refusals[0].code, "bad_arg");
 console.log(`ok sheets: plan, sections, elevations and drafted GA anchored exactly, Revit import, a GA PDF re-aligned from its grid bubbles at 1:${ag.scale} (residual ${ag.residual_mm} mm), bad picks caught`);
+
+// Imported matrices must not place overlays at NaN or accept sheared projections.
+{
+  const { fromMatrix } = await import("../src/docs/sheetxf.js");
+  const identity = [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+  for (const m of [null, identity.slice(0,12), identity.map((v,i)=>i===12?NaN:v), [1,0,0,0,0.6,0.8,0,0,0,0,1,0,0,0,0,1]]) {
+    if (fromMatrix({m,paperBox:[0,0,100,100]}).anchored) throw new Error("invalid sheet matrix accepted");
+  }
+  if (!fromMatrix({m:identity,paperBox:[0,0,100,100]}).anchored) throw new Error("valid matrix rejected");
+}

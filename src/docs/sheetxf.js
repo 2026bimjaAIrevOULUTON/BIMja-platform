@@ -49,9 +49,13 @@ export function shows(vp, p) {
 
 /** Viewport record from an imported 4x4 sheet-to-model matrix (Revit export, manual alignment). */
 export function fromMatrix({ id, title, kind, m, paperBox, plane = null, depth = null, level = null, source }) {
+  const invalid = (reason) => ({ id, title, kind, anchored: false, source, reason });
+  if (!Array.isArray(m) || m.length !== 16 || !m.every(Number.isFinite) || !Array.isArray(paperBox) || paperBox.length !== 4 || !paperBox.every(Number.isFinite)) return invalid("invalid matrix or paper bounds");
+  if (Math.abs(m[3]) > 1e-9 || Math.abs(m[7]) > 1e-9 || Math.abs(m[11]) > 1e-9 || Math.abs(m[15] - 1) > 1e-9) return invalid("the matrix is not affine");
   const U = [m[0], m[1], m[2]], V = [m[4], m[5], m[6]]; const s = Math.hypot(...U);
   if (!(s > 0) || Math.abs(Math.hypot(...V) - s) / s > 1e-3) return { id, title, kind, anchored: false, source, reason: "the matrix is not a uniform-scale projection" };
   const u = U.map((x) => x / s), v = V.map((x) => x / s); let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  if (Math.abs(dot(u, v)) > 1e-6) return invalid("the projection axes are not orthogonal");
   const mm = [...m]; mm[8] = n[0]; mm[9] = n[1]; mm[10] = n[2];
   const isPlan = Math.abs(n[2]) > 0.999; if (isPlan && plane != null) { mm[14] = plane; mm[2] = 0; mm[6] = 0; } // plans sit at their cut plane
   const proj = isPlan ? "plan" : "custom";

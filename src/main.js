@@ -299,7 +299,16 @@ bus.register("select", (a) => { const e = typeof a.id === "string" && bus.model.
 bus.register("isolate", (a) => { const ids = a.ids || []; viewer.highlight(ids, ids.length > 0); if (ids.length) viewer.fit(ids); return { isolated: ids.length }; }, { kind: "view" });
 bus.register("section", (a) => { const t = Math.max(0, Math.min(1, Number(a.height ?? 1))); $("#section").value = t; viewer.setSection(t); return { section: t }; }, { kind: "view" });
 bus.register("camera", (a) => { viewer.fit(a.fit); return { ok: true }; }, { kind: "view" });
-bus.register("render", (a) => viewer.screenshot(Math.min(1600, a.width || 1600)), { kind: "view" });
+let rendering;
+const ensureRendering = () => rendering ||= Promise.all([import("./render/browser.js"), import("./app/render-ui.js")]).then(([engine,uiModule])=>{
+  const context={bus,viewer,run,toast,downloadBlob,resolveElement:resolveEl};
+  const service=engine.installRenderBrowser(context);
+  return uiModule.installRenderUI({...context,service});
+}).catch(e=>{rendering=null;throw e;});
+for(const name of ["render","render_preview","render_capabilities","render_diagnostics","render_cancel","camera_preview","render_4d"])
+  bus.register(name,async(a,cmd,b)=>{await ensureRendering();return bus.handlers.get(name).run(a,cmd,b);},{kind:"view"});
+bus.on(ev=>{if(ev.type==="applied"&&bus.extra.render)ensureRendering().catch(e=>toast(e.message));});
+document.querySelector("#renderWorkspace").onclick=()=>ensureRendering().then(ui=>ui.open()).catch(e=>toast(e.message));
 
 async function run(name, args = {}, opts = {}) {
   const r = bus.execute({ name, args, actor: opts.actor || "human", dry_run: opts.dry_run, apply: opts.apply, rev: opts.rev, session: opts.session, id: opts.id });

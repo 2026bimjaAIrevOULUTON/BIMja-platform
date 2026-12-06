@@ -1,3 +1,4 @@
+import { dispatch } from "../agents/blockers.js";
 // Coordination: federate models, run clashes (in a worker), issues with viewpoints, BCF in and out.
 // Registers the coord commands on the bus and wires the Coordination tab. Issues live in bus.extra.coord.
 import * as THREE from "three";
@@ -82,6 +83,10 @@ export function installCoordination({ bus, viewer, getMain, openIfcBytes, run, t
     (coord().viewpoints ||= {})[a.guid] = { guid: a.guid, camera: a.camera, selection: a.selection, snapshot: a.snapshot };
     return { guid: a.guid };
   });
+  const investigateIssue = t => {
+    if (!["closed","resolved"].includes(String(t.status).toLowerCase())) dispatch(bus,{scope:"coordination",key:t.guid,role:"coordinator",
+      message:t.title || "Coordination issue",action:t.description || "Review the linked elements, reproduce the issue and document a correction.",assets:t.elements || []});
+  };
   bus.register("issue", (a, cmd) => {
     const c = coord();
     if (a.id) { // update
@@ -89,7 +94,7 @@ export function installCoordination({ bus, viewer, getMain, openIfcBytes, run, t
       a.modified ||= new Date().toISOString().replace(/\.\d+Z$/, "Z");
       for (const k of ["title", "status", "priority", "assigned", "description"]) if (a[k] !== undefined) t[k] = a[k];
       if (a.comment) (t.comments ||= []).push({ guid: uuidFrom(`c/${cmd.id}`), date: a.modified, author: cmd.actor, text: String(a.comment) });
-      t.modified = a.modified; t.modifiedBy = cmd.actor; renderIssues(); return { guid: t.guid };
+      t.modified = a.modified; t.modifiedBy = cmd.actor; investigateIssue(t); renderIssues(); return { guid: t.guid };
     }
     if (!a.title) throw err("an issue needs a title");
     a.created ||= new Date().toISOString().replace(/\.\d+Z$/, "Z");
@@ -100,7 +105,7 @@ export function installCoordination({ bus, viewer, getMain, openIfcBytes, run, t
       labels: a.labels || [], created: a.created, author: cmd.actor, ...(a.assigned ? { assigned: a.assigned } : {}), ...(a.description ? { description: a.description } : {}),
       comments: [], viewpoints: vps, elements };
     if (!vps.length && elements.length) t.viewpoints.push({ guid: uuidFrom(`issue-vp/${cmd.id}`), selection: elements, camera: a.camera || viewer.getCameraBCF() });
-    c.issues.push(t); renderIssues(); return { guid: t.guid };
+    c.issues.push(t); investigateIssue(t); renderIssues(); return { guid: t.guid };
   });
   bus.register("bcf_export", () => { const bytes = exportBCF(coord().issues.map(({ elements, ...t }) => t)); let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return { bytes: bytes.length, base64: btoa(s), topics: coord().issues.length }; }, { kind: "read" });
   bus.register("bcf_import", async (a, cmd) => {
@@ -110,7 +115,7 @@ export function installCoordination({ bus, viewer, getMain, openIfcBytes, run, t
     const m = await run("bcf_merge", { topics: r.topics }, { actor: cmd.actor, apply: cmd.apply, session: cmd.session });
     return { topics: r.topics.length, errors: r.errors, merged: m.ok, ...(m.proposal ? { proposal: m.proposal } : {}) };
   }, { kind: "view" });
-  bus.register("bcf_merge", (a) => { const c = coord(); let added = 0; for (const t of a.topics || []) { if (c.issues.some((x) => x.guid === t.guid)) continue; c.issues.push({ ...t, elements: t.viewpoints?.[0]?.selection || [] }); added++; } renderIssues(); return { added }; });
+  bus.register("bcf_merge", (a) => { const c = coord(); let added = 0; for (const t of a.topics || []) { if (c.issues.some((x) => x.guid === t.guid)) continue; const issue = { ...t, elements: t.viewpoints?.[0]?.selection || [] }; c.issues.push(issue); investigateIssue(issue); added++; } renderIssues(); return { added }; });
 
   function currentSelectionGuids() { const id = window.__bimjaSelectedAuthored; const pid = bus.model.data.name || "BIMja project"; if (id) return [ifcGuid(`${pid}/el/${id}`)]; const g = window.bimja?.get?.(window.__bimjaSelectedIfc)?.globalId; return g ? [g] : []; }
 
