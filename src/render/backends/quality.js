@@ -10,6 +10,7 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
   if((effects.denoise==="oidn"||effects.upscaler==="fsr")&&mode!=="quality"){device.destroy();throw Error("OIDN/FSR require path-traced quality mode");}
   let disposed=false;
   let lost=null,renderer,tracer,denoiser,upscaler,denoiseError=null,liveScene=null,liveCamera=null;
+  device.addEventListener("uncapturederror",event=>{if(disposed)return;lost=event.error?.message||"WebGPU validation failed";onLoss(lost);});
   device.lost.then(info=>{if(disposed)return;lost=info.message||"WebGPU device lost";onLoss(lost);});
   const dispose=()=>{disposed=true;denoiser?.dispose();upscaler?.dispose();tracer?.dispose();renderer?.dispose();device.destroy();};
   try {
@@ -18,6 +19,7 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
     await renderer.init();
     const smoke=new Scene(),g=new BoxGeometry(),m=new MeshStandardMaterial(),c=new PerspectiveCamera(45,1,0.1,10);c.position.z=3;smoke.add(new Mesh(g,m));
     try{await renderer.renderAsync(smoke,c);await device.queue.onSubmittedWorkDone();}finally{g.dispose();m.dispose();}
+    if(lost)throw Error(lost);
     if(mode==="quality"){const {WebGPUPathTracer}=await import("three-gpu-pathtracer/webgpu");tracer=new WebGPUPathTracer(renderer);tracer.stableNoise=true;tracer.adaptiveFrameBudget=false;tracer.dynamicLowRes=false;tracer.renderDelay=0;tracer.fadeDuration=0;}
     if(tracer && effects.denoise==="oidn") {
       if(!effects.weightsUrl?.startsWith("blob:"))throw Error("Import local OIDN auxiliary TZA weights before enabling denoising");
