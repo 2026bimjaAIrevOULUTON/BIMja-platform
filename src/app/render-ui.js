@@ -10,11 +10,12 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   };
   const act=(selector,fn)=>{dialog.querySelector(selector).onclick=async()=>{try{await fn();}catch(e){status(e.message);}};};
   act("[data-close]",()=>dialog.close());
+  act("[data-qualify]",async()=>{status("Running disposable GPU checks; this can take several minutes…");await applyLook();const report=await invoke("render_capabilities",{probe:true,qualify:true});downloadBlob("bimja-device-check.json",new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));status("Device check: "+report.qualification?.status+". This is measured smoke-test evidence, not construction or universal hardware certification.");});
   act("[data-probe]",async()=>status(JSON.stringify(await invoke("render_capabilities",{probe:true,codecs:true}),null,2)));
   const applyLook=async()=>{
     const mode=dialog.querySelector("[name=mode]").value;
     await invoke("render_preview",{on:false});
-    await invoke("render_profile",{mode,exposure:+dialog.querySelector("[name=exposure]").value,shadows:dialog.querySelector("[name=shadows]").checked});
+    await invoke("render_profile",{mode,exposure:+dialog.querySelector("[name=exposure]").value,shadows:dialog.querySelector("[name=shadows]").checked,denoise:dialog.querySelector("[name=oidn]").checked?"oidn":"none",upscaler:dialog.querySelector("[name=fsr]").checked?"fsr":"none",renderScale:+dialog.querySelector("[name=renderScale]").value});
     await invoke("environment",{studio:dialog.querySelector("[name=studio]").checked});
     await service.sync();return mode;
   };
@@ -27,7 +28,7 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
   });
   act("[data-stop-live]",async()=>{await invoke("render_preview",{on:false});status("WebGL viewer active.");});
   act("[data-look]",async()=>{
-    await invoke("render_profile",{mode:dialog.querySelector("[name=mode]").value,exposure:+dialog.querySelector("[name=exposure]").value,shadows:dialog.querySelector("[name=shadows]").checked});
+    await invoke("render_profile",{mode:dialog.querySelector("[name=mode]").value,exposure:+dialog.querySelector("[name=exposure]").value,shadows:dialog.querySelector("[name=shadows]").checked,denoise:dialog.querySelector("[name=oidn]").checked?"oidn":"none",upscaler:dialog.querySelector("[name=fsr]").checked?"fsr":"none",renderScale:+dialog.querySelector("[name=renderScale]").value});
     await invoke("environment",{studio:dialog.querySelector("[name=studio]").checked});
     await service.sync();status("Look saved in the WebGL viewer. Start live preview to view the selected GPU mode.");
   });
@@ -35,6 +36,13 @@ export function installRenderUI({bus,viewer,run,toast,downloadBlob,service}) {
     await invoke("environment",{sun:{date:dialog.querySelector("[name=sunDate]").value,time:dialog.querySelector("[name=sunTime]").value}});
     await service.sync();status("Sun set from the project's geolocation and timezone.");
   });
+  dialog.querySelector("[name=oidnFile]").onchange=async e=>{
+    try{const file=e.target.files[0];if(!file)return;const asset=await service.importAsset(file);
+      if(asset.mime!=="application/x-oidn-tza")throw Error("Select an OIDN v2 TZA weights file");
+      await invoke("render_asset",asset);await invoke("render_profile",{oidnWeights:asset.hash});
+      status("OIDN weights stored locally: "+asset.hash+". Select quality mode and enable OIDN to use them.");
+    }catch(error){status(error.message);}finally{e.target.value="";}
+  };
   dialog.querySelector("[name=asset]").onchange=async e=>{
     try{
       const file=e.target.files[0];if(!file)return;

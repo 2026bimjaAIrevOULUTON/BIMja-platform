@@ -32,7 +32,7 @@ export function installRender(bus) {
   }));
   bus.register("render_asset",a=>edit(r=>{
     if(!/^sha256:[0-9a-f]{64}$/.test(a.hash||""))fail("invalid SHA-256 asset hash");
-    if(!["image/png","image/jpeg","image/webp","image/vnd.radiance"].includes(a.mime))fail("unsupported asset type");
+    if(!["image/png","image/jpeg","image/webp","image/vnd.radiance","application/x-oidn-tza"].includes(a.mime))fail("unsupported asset type");
     r.assets[a.hash]={hash:a.hash,name:String(a.name||"asset").replace(/[\\/]/g,"_").slice(0,120),mime:a.mime,
       bytes:number(a.bytes,1,64*1024*1024,"asset bytes"),licence:String(a.licence||"user-provided").slice(0,120),source:"local-import"};
     return r.assets[a.hash];

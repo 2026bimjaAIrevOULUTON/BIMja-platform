@@ -362,7 +362,7 @@ const timeUI = installTime({ bus, viewer, run, toast, resolveElement: resolveEl,
 // 5D prices the open IFC (its quantity sets) or, with no IFC open, the authored model
 { const elA = bus.cost.elements, spA = bus.cost.spaceOf, lvA = bus.cost.levels, prA = bus.cost.project;
   bus.cost.elements = () => (state.model ? state.model.index.elements : elA());
-  bus.cost.spaceOf = () => (state.model ? () => [] : spA());
+  bus.cost.spaceOf = () => (state.model ? rec => rec.spaceRefs || [] : spA());
   bus.cost.levels = () => (state.model ? [...new Set([...state.model.index.elements.values()].map((e) => e.storey).filter(Boolean))].map((name) => ({ name })) : lvA());
   bus.cost.project = () => (state.model ? state.fileName.replace(/\.ifc.*$/i, "") || "IFC model" : prA()); }
 installCostUI({ bus, run, toast, download, downloadBlob, resolveElement: resolveEl, selectIds: (ids) => { viewer.highlight(ids, true); viewer.fit(ids); } });

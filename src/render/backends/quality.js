@@ -1,13 +1,15 @@
 // Optional WebGPU engines. Imported only for a requested quality render.
+import {portableTextureViews} from "./texture-compat.js";
 import { WebGPURenderer, Scene, PerspectiveCamera, Mesh, BoxGeometry, MeshStandardMaterial, ACESFilmicToneMapping } from "three/webgpu";
-export async function createQuality({width,height,mode,exposure=1,onLoss=()=>{}}) {
+export async function createQuality({width,height,mode,exposure=1,effects={},onLoss=()=>{}}) {
   if(!globalThis.isSecureContext||!navigator.gpu)throw Error("WebGPU unavailable; use WebGL realtime");
   const adapter=await navigator.gpu.requestAdapter();if(!adapter)throw Error("No WebGPU adapter");
-  const device=await adapter.requestDevice();
+  const device=portableTextureViews(await adapter.requestDevice());
+  if((effects.denoise==="oidn"||effects.upscaler==="fsr")&&mode!=="quality"){device.destroy();throw Error("OIDN/FSR require path-traced quality mode");}
   let disposed=false;
-  let lost=null,renderer,tracer,liveScene=null,liveCamera=null;
+  let lost=null,renderer,tracer,denoiser,upscaler,denoiseError=null,liveScene=null,liveCamera=null;
   device.lost.then(info=>{if(disposed)return;lost=info.message||"WebGPU device lost";onLoss(lost);});
-  const dispose=()=>{disposed=true;tracer?.dispose();renderer?.dispose();device.destroy();};
+  const dispose=()=>{disposed=true;denoiser?.dispose();upscaler?.dispose();tracer?.dispose();renderer?.dispose();device.destroy();};
   try {
     renderer=new WebGPURenderer({device,antialias:true,alpha:true});
     renderer.setSize(width,height);renderer.toneMapping=ACESFilmicToneMapping;renderer.toneMappingExposure=exposure;
@@ -15,9 +17,19 @@ export async function createQuality({width,height,mode,exposure=1,onLoss=()=>{}}
     const smoke=new Scene(),g=new BoxGeometry(),m=new MeshStandardMaterial(),c=new PerspectiveCamera(45,1,0.1,10);c.position.z=3;smoke.add(new Mesh(g,m));
     try{await renderer.renderAsync(smoke,c);await device.queue.onSubmittedWorkDone();}finally{g.dispose();m.dispose();}
     if(mode==="quality"){const {WebGPUPathTracer}=await import("three-gpu-pathtracer/webgpu");tracer=new WebGPUPathTracer(renderer);tracer.stableNoise=true;tracer.dynamicLowRes=false;tracer.renderDelay=0;tracer.fadeDuration=0;}
-    return {renderer,device,
+    if(tracer && effects.denoise==="oidn") {
+      if(!effects.weightsUrl?.startsWith("blob:"))throw Error("Import local OIDN auxiliary TZA weights before enabling denoising");
+      const [{OIDNDenoiser},{initUNetFromURL}]=await Promise.all([import("three-gpu-pathtracer/webgpu"),import("oidn-webgpu")]);
+      denoiser=new OIDNDenoiser({initUNetFromURL,auxWeightsUrl:effects.weightsUrl,useAuxiliaryBuffers:true,maxTileSize:256});
+      denoiser.addEventListener("error",e=>{denoiseError=e.error||Error("OIDN failed");});tracer.setDenoiser(denoiser);
+    }
+    if(tracer && effects.upscaler==="fsr") {
+      const [{FSRUpscaler},{Upscaler}]=await Promise.all([import("three-gpu-pathtracer/webgpu"),import("@pmndrs/upscaler")]);
+      upscaler=new FSRUpscaler({Upscaler});tracer.setUpscaler(upscaler);tracer.renderScale=effects.renderScale??0.67;
+    }
+    return {renderer,device,adapterInfo:{vendor:adapter.info?.vendor||null,architecture:adapter.info?.architecture||null,device:adapter.info?.device||null,description:adapter.info?.description||null,isFallbackAdapter:adapter.info?.isFallbackAdapter??adapter.isFallbackAdapter??null},
     async setLive(scene,camera,samples=64){liveScene=scene;liveCamera=camera;if(tracer){tracer.maxSamples=samples;await tracer.setScene(scene,camera);}},
-    async tick(camera){if(lost)throw Error(lost);if(tracer){if(camera)tracer.updateCamera();tracer.renderSample();}else await renderer.renderAsync(liveScene,liveCamera);await device.queue.onSubmittedWorkDone();},
+    async tick(camera){if(lost)throw Error(lost);if(denoiseError)throw denoiseError;if(tracer){if(camera)tracer.updateCamera();tracer.renderSample();}else await renderer.renderAsync(liveScene,liveCamera);await device.queue.onSubmittedWorkDone();},
     async render(scene,camera,{samples=64,signal,timeout=180000}={}) {
       if(lost)throw Error(lost);
       device.pushErrorScope("out-of-memory");device.pushErrorScope("validation");
@@ -28,10 +40,10 @@ export async function createQuality({width,height,mode,exposure=1,onLoss=()=>{}}
           const start=performance.now();
           while(true){
             if(signal?.aborted)throw Error("Render cancelled");
-            if(lost)throw Error(lost);
+            if(lost)throw Error(lost);if(denoiseError)throw denoiseError;
             if(performance.now()-start>timeout)throw Error("Quality render timed out; reduce size/samples");
             tracer.renderSample();await device.queue.onSubmittedWorkDone();
-            if((await tracer.getSampleCountsAsync()).finished>=1)break;
+            if((await tracer.getSampleCountsAsync()).finished>=1 && (!denoiser || denoiser.complete))break;
             await new Promise(resolve=>requestAnimationFrame(resolve));
           }
           tracer.renderTo();await device.queue.onSubmittedWorkDone();
