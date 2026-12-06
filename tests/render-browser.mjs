@@ -40,7 +40,14 @@ try{
         history.replaceState(null,"","/");
         const gpu=await run("render_capabilities",{probe:true});gpu.verified=[];
         if(gpu.webgpu)for(const mode of ["webgpu","quality"]){const output=await run("render",{mode,width:64,height:64,samples:1});if(!output.startsWith("data:image/png;base64,"))throw Error("Invalid "+mode+" output");gpu.verified.push(mode);}
-        return {gpu,offline:offline.base64,video:frames.manifest.video||null,videoError:frames.manifest.videoError||null,sequence:frames.base64,caps,pngHeader:png.dataURL.slice(0,22),denied:denied.ok,frames:frames.manifest.frames.length,incomplete:frames.incomplete||false};
+        const overlayWall = await run("wall", {start:[0,0],end:[3000,0],height:3000});
+        await run("sheets_auto");
+        const sheets = await run("sheet_locate", {element:overlayWall.id});
+        if (!sheets.sheets.length) throw Error("Wall missing from sheets");
+        const overlay = await run("sheet_overlay", {sheet:sheets.sheets[0].sheet});
+        if (!(overlay.segments > 0)) throw Error("Sheet overlay is empty");
+        await run("sheet_overlay", {off:true});
+        return {overlaySegments:overlay.segments,gpu,offline:offline.base64,video:frames.manifest.video||null,videoError:frames.manifest.videoError||null,sequence:frames.base64,caps,pngHeader:png.dataURL.slice(0,22),denied:denied.ok,frames:frames.manifest.frames.length,incomplete:frames.incomplete||false};
       });
       assert.equal(result.caps.qualityDisabled,true);assert.equal(result.pngHeader,"data:image/png;base64,");
       assert.equal(result.denied,false);assert.equal(result.frames,2);assert.equal(result.incomplete,false);

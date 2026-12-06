@@ -5,10 +5,13 @@ import { PACKS, SHEET_KINDS, packSheets, penetrations, spools } from "./services
 import { toManifold, needKernel } from "../author/kernel.js";
 import { triangulate } from "../author/geom.js";
 import { toSVG, toPDF, toDXF } from "./render.js";
+import { toModel, toPaper, shows, fromMatrix } from "./sheetxf.js";
+import { fitSimilarity, similarityMatrix, sheetSize, scaleFrom, alignByGrids } from "./pdfsheet.js";
 import { xlsx, toBase64 } from "../cost/xlsx.js";
 import { zip } from "../coord/zip.js";
 import { schedule } from "../author/model.js";
 import { solidOf } from "../author/solids.js";
+import { modelTriangles } from "./mesh.js";
 
 const fail = (m, code = "bad_arg") => { throw Object.assign(new Error(m), { code }); };
 const KINDS = ["register", "ga", "elec", "mech", "roof", "fire_plan", "block_sld", "hall_section", "site_plan", "site", "site_section", "plan", "elevations", "sections", "isometric", "schedule", "service", "coordinated", "piping_iso", "spool", "bwic", "plant", "containment", "sld", "whitespace", "equipment", "fire"];
@@ -95,6 +98,102 @@ export function installDocs(bus) {
     if (f === "pdf") return { ...base, base64: toBase64(toPDF([comp], { title: s.title })) };
     fail("format must be svg, pdf or dxf");
   }, { kind: "read" });
+
+  // ---------- sheet-to-model anchors (overlay, shared issue pins, drawing checks build on these)
+  const compOf = (s) => (s.external ? { number: { container: s.number }, paper: "external", w: s.size_mm?.[0] || null, h: s.size_mm?.[1] || null, scale: null, viewports: s.viewports, items: s.viewports.filter((v) => v.anchored).flatMap((v) => { const [x0, y0, x1, y1] = v.paper_box; return [{ t: "poly", pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }]; }) } : composeSheet(bus.model, D(), withSite(s), {}));
+  const ext = () => (D().external ||= {});
+  const anySheet = (id) => D().sheets.find((s) => s.id === id) || ext()[id] || fail(`no sheet ${id}: run sheets_auto, sheet or revit_sheets first`, "no_such_element");
+  bus.register("sheet_transform", (a) => {
+    const s = anySheet(a.sheet); const c = compOf(s);
+    // self-check: send each grid intersection or level line through the transform and back
+    const vps = c.viewports.map((vp) => { if (!vp.anchored) return vp; const p0 = toModel(vp, [vp.paper_box[0], vp.paper_box[1]]); const back = toPaper(vp, p0).xy;
+      return { ...vp, round_trip_mm: Math.round(Math.hypot(back[0] - vp.paper_box[0], back[1] - vp.paper_box[1]) * 1e6) / 1e6 }; });
+    return { sheet: s.id, number: c.number.container, source: s.external ? s.source : "bimja", paper: c.paper, size_mm: [c.w, c.h], scale: c.scale, viewports: vps, anchored: vps.filter((v) => v.anchored).length,
+      note: "sheet_to_model is a 4x4 column-major matrix: paper [x, y, 0, 1] in mm to model [x, y, z, 1] in mm" };
+  }, { kind: "read" });
+  // centre of any authored element: masses from their solid, walls/openings/floors/roofs from their mesh, rooms from
+  // their boundary at the plan cut height (1.2 m above the level)
+  const centreOf = (e) => {
+    const s0 = e.kind === "mass" ? solidOf(e) : null; if (s0) return [(s0.xmin + s0.xmax) / 2, (s0.ymin + s0.ymax) / 2, (s0.zmin + s0.zmax) / 2];
+    const t = modelTriangles(bus.model).find((x) => x.id === e.id);
+    if (t?.tris?.length) { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < t.tris.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], t.tris[i + k]); hi[k] = Math.max(hi[k], t.tris[i + k]); } return lo.map((v, k) => (v + hi[k]) / 2); }
+    const b = e.boundary || e.points; if (b?.length) { const z = (bus.model.level(e.level)?.elevation || 0) + 1200; return [b.reduce((q, v) => q + v[0], 0) / b.length, b.reduce((q, v) => q + v[1], 0) / b.length, z]; }
+    fail(`cannot place ${e.kind} ${e.id} in 3D: pass point [x, y, z] instead`);
+  };
+  bus.register("sheet_locate", (a) => {
+    const p = a.point || (a.element ? centreOf(bus.model.elements.find((x) => x.id === a.element) || fail(`no element ${a.element}`, "no_such_element")) : fail("give point [x, y, z] (mm) or element"));
+    if (!Array.isArray(p) || p.length !== 3 || p.some((v) => !Number.isFinite(+v))) fail("point must be [x, y, z] in mm");
+    const hits = []; for (const s of [...D().sheets, ...Object.values(ext())]) { let c; try { c = compOf(s); } catch { continue; }
+      for (const vp of c.viewports) if (shows(vp, p)) { const { xy, depth } = toPaper(vp, p); hits.push({ sheet: s.id, number: c.number.container, title: s.title, viewport: vp.id, view: vp.title, kind: vp.kind, at_mm: xy.map((v) => Math.round(v * 10) / 10), depth_mm: Math.round(depth) }); } }
+    return { point: p.map((v) => Math.round(v)), sheets: hits };
+  }, { kind: "read" });
+  bus.register("sheet_segments", (a) => {
+    // the sheet's linework inside each anchored viewport, lifted into model coordinates (what sheet_overlay draws in 3D)
+    const s = anySheet(a.sheet); const c = compOf(s); const out = []; const lim = a.limit ?? 20000;
+    const inBox = (q, b) => q[0] >= b[0] - 0.5 && q[0] <= b[2] + 0.5 && q[1] >= b[1] - 0.5 && q[1] <= b[3] + 0.5;
+    for (const vp of c.viewports.filter((v) => v.anchored && (!a.viewport || v.id === a.viewport))) { const segs = [];
+      for (const it of c.items) { const pairs = it.t === "line" ? [it.p] : it.t === "poly" ? it.pts.map((q, i) => [q, it.pts[(i + 1) % it.pts.length]]) : [];
+        for (const [p, q] of pairs) if (inBox(p, vp.paper_box) && inBox(q, vp.paper_box) && segs.length < lim) segs.push([toModel(vp, p).map(Math.round), toModel(vp, q).map(Math.round)]); }
+      out.push({ viewport: vp.id, view: vp.title, kind: vp.kind, segments: segs }); }
+    return { sheet: s.id, number: c.number.container, viewports: out, count: out.reduce((n, v) => n + v.segments.length, 0) };
+  }, { kind: "read" });
+
+  // Revit sheets: the bridge exports each viewport's composed transform; they arrive as a proposal to apply
+  bus.register("revit_sheets", (a) => {
+    const st = (bus.extra.revit ||= { seq: 0, outbox: [], ids: {}, mirror: null, catalogue: null, inbox: [] });
+    const op = { op: "sheets" }; if (a.sheets) { if (!Array.isArray(a.sheets) || !a.sheets.length) fail("sheets must be a list of sheet numbers"); op.sheets = a.sheets.map((x) => String(x).slice(0, 60)); }
+    const o = { seq: ++st.seq, ...op }; st.outbox.push(o);
+    return { queued: 1, seq: [o.seq, o.seq], connected: !!bus.revitLink?.connected, note: "the BIMja Bridge sends each sheet's viewport transforms back; they arrive as a sheets_import proposal to apply" };
+  });
+  bus.register("sheets_import", (a) => {
+    const list = a.sheets; if (!Array.isArray(list) || !list.length) fail("no sheets in the import");
+    const src = a.source || "revit"; const out = [];
+    for (const sh of list) { const number = String(sh.number || "").slice(0, 60); if (!number) fail("every sheet needs a number");
+      const vps = []; (sh.viewports || []).forEach((v, i) => { const box = v.box_mm || v.paper_box; const regions = v.regions || (v.sheet_to_model ? [{ sheet_to_model: v.sheet_to_model }] : []);
+        if (!v.anchored || !regions.length) { vps.push({ id: `V${i + 1}`, title: v.view, kind: v.view_type, anchored: false, source: src, reason: v.reason || "not anchored" }); return; }
+        regions.forEach((r, k) => { const m = r.sheet_to_model; if (!Array.isArray(m) || m.length !== 16 || m.some((x) => !Number.isFinite(+x))) fail(`${number}: sheet_to_model must be 16 numbers`);
+          vps.push(fromMatrix({ id: regions.length > 1 ? `V${i + 1}.${k + 1}` : `V${i + 1}`, title: v.view, kind: v.view_type, m: m.map(Number), paperBox: box, plane: v.cut_plane_mm ?? null,
+            depth: v.cut_plane_mm != null && v.depth_bottom_mm != null ? { bottom: v.depth_bottom_mm, top: v.cut_plane_mm } : null, level: v.level || null, source: src })); }); });
+      ext()[number] = { id: number, external: true, source: src, model: a.model || null, number, title: sh.name || number, revision: sh.revision || "", size_mm: sh.size_mm || null, viewports: vps };
+      out.push({ sheet: number, viewports: vps.length, anchored: vps.filter((v) => v.anchored).length }); }
+    return { imported: out.length, sheets: out, note: "check alignment: run sheet_overlay on one sheet and confirm the grids sit on the model's grids" };
+  });
+
+  // drawings from other tools: the page's facts (read from the PDF by the app or an agent), then a picked alignment
+  bus.register("sheet_import", (a) => {
+    const name = String(a.name || "").slice(0, 200) || fail("give the file name"); const pages = a.pages; if (!Array.isArray(pages) || !pages.length) fail("give pages [{page, size_mm, texts?}] read from the PDF");
+    const out = [];
+    for (const p of pages) { const sz = p.size_mm; if (!Array.isArray(sz) || sz.length !== 2 || sz.some((v) => !(+v > 20))) fail(`page ${p.page}: size_mm must be [width, height] in mm`);
+      const texts = (p.texts || []).slice(0, 4000); const number = String(p.number || a.number || `${name.replace(/\.pdf$/i, "")}${pages.length > 1 ? `-p${p.page}` : ""}`).slice(0, 60);
+      ext()[number] = { id: number, external: true, source: "pdf", file: name, page: p.page || 1, number, title: String(p.title || name).slice(0, 200), revision: String(p.revision || ""), size_mm: sz,
+        sheet_size: sheetSize(sz), scale: p.scale ?? scaleFrom(texts.map((t) => t.text || t)), texts: texts.slice(0, 400), viewports: [] };
+      out.push({ sheet: number, page: p.page || 1, size_mm: sz, sheet_size: sheetSize(sz), scale: ext()[number].scale }); }
+    return { file: name, sheets: out, next: "align each page with sheet_align: two or more points picked on the paper and in the model (grid intersections work well)" };
+  });
+  bus.register("sheet_align", (a) => {
+    const s = ext()[a.sheet] || fail(`no imported sheet ${a.sheet}: sheet_import it first`, "no_such_element"); if (s.source === "revit") fail("Revit sheets are aligned by the bridge, not by hand");
+    const lvl0 = a.level ? bus.model.data.levels.find((l) => l.id === a.level || l.name === a.level) : null; const z0 = a.z != null ? +a.z : (lvl0 ? lvl0.elevation : 0) + (a.cut ?? 1200);
+    if ((a.mode || (a.picks ? "points" : "grids")) === "grids") {
+      const grids = (bus.model.data.grids || []).map((g) => ({ name: g.name, start: g.start || g.a, end: g.end || g.b })); if (grids.length < 2) fail("the model has no grids to match: add them with grid, or align with picks", "no_such_element");
+      const fit = alignByGrids(s.texts || [], grids, { stated: a.use_stated_scale === false ? null : s.scale });
+      const vp = fromMatrix({ id: "V1", title: s.title, kind: "plan", m: similarityMatrix(fit, z0), paperBox: [0, 0, s.size_mm[0], s.size_mm[1]], plane: z0, depth: { bottom: lvl0 ? lvl0.elevation : z0 - (a.cut ?? 1200), top: z0 }, level: lvl0?.id || null, source: "grids" });
+      vp.residual_mm = Math.round(fit.rms_mm * 10) / 10; s.viewports = [vp];
+      const warn = []; if (fit.matched.x.length + fit.matched.y.length < 3) warn.push("fewer than three grid lines matched: check the overlay"); if (s.scale && !fit.stated_scale_used && Math.abs(fit.s - s.scale) / s.scale > 0.02) warn.push(`fitted 1:${Math.round(fit.s)} differs from the stated 1:${s.scale}`);
+      return { sheet: s.id, mode: "grids", scale: Math.round(fit.s * 1000) / 1000, rotation_deg: 0, plane_mm: z0, residual_mm: vp.residual_mm, matched: fit.matched, bubbles: fit.bubbles, rejected_text: fit.rejected, warnings: warn };
+    }
+    const picks = a.picks; if (!Array.isArray(picks) || picks.length < 2) fail("give at least two picks [{paper: [x, y] mm, model: [x, y] mm}], or mode: grids");
+    for (const [i, p] of picks.entries()) if (![p.paper, p.model].every((q) => Array.isArray(q) && q.length >= 2 && q.slice(0, 2).every((v) => Number.isFinite(+v)))) fail(`picks[${i}]: paper and model must be [x, y]`);
+    const lvl = a.level ? bus.model.data.levels.find((l) => l.id === a.level || l.name === a.level) || fail(`no level ${a.level}`, "no_such_element") : null;
+    const z = a.z != null ? +a.z : (lvl ? lvl.elevation : 0) + (a.cut ?? 1200);
+    const fit = fitSimilarity(picks.map((p) => p.paper.map(Number)), picks.map((p) => p.model.map(Number)));
+    const scale = Math.round(fit.s * 1000) / 1000; const mirror = false;
+    const vp = fromMatrix({ id: "V1", title: s.title, kind: "plan", m: similarityMatrix(fit, z), paperBox: [0, 0, s.size_mm[0], s.size_mm[1]], plane: z, depth: { bottom: lvl ? lvl.elevation : z - (a.cut ?? 1200), top: z }, level: lvl?.id || null, source: picks.length === 2 ? "manual2" : "manual" });
+    vp.residual_mm = Math.round(fit.rms_mm * 10) / 10; vp.picks = picks; s.viewports = [vp];
+    const warn = []; if (s.scale && Math.abs(scale - s.scale) / s.scale > 0.02) warn.push(`fitted scale 1:${scale} differs from the sheet's stated 1:${s.scale} by more than 2%: check the picks`);
+    if (picks.length === 2) warn.push("two points fix the alignment exactly, so the residual cannot show a bad pick: add a third point to check it");
+    if (fit.rms_mm > 50) warn.push(`residual ${Math.round(fit.rms_mm)} mm: at least one pick is off`);
+    return { sheet: s.id, scale, rotation_deg: Math.round((fit.theta * 180) / Math.PI * 100) / 100, plane_mm: z, residual_mm: vp.residual_mm, residuals_mm: fit.residuals.map((r) => Math.round(r * 10) / 10), warnings: warn, mirrored: mirror };
+  });
 
   bus.register("register", () => ({ standard: D().standard, sheets: D().sheets.map((s) => ({ id: s.id, kind: s.kind, title: s.title, ...sheetNumber(D(), bus.model, s) })), register: D().register }), { kind: "read" });
 
