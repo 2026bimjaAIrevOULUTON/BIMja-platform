@@ -22,6 +22,7 @@ ok(run("redo"));assert.equal(bus.extra.render.assignments.length,1);
 const script=run("script",{commands:[{name:"material_assign",args:{ids:[wall],material:"concrete",face:"top"}}]},{actor:"agent:batch",apply:true});
 assert.ok(script.proposal,"script must not bypass material approval");
 assert.equal(bus.extra.render.assignments.length,1);
+assert.equal(run("reject_proposal",{id:script.proposal},{actor:"agent:test"}).ok,false);
 ok(run("reject_proposal",{id:script.proposal}));
 assert.equal(bus.log.at(-1).name,"proposal_rejected");
 const forged=bus.execute({name:"material_assign",args:{ids:[wall],material:"concrete",face:"east"},actor:"agent:test",apply:true,approvedBy:"human"});
@@ -63,3 +64,30 @@ assert.deepEqual(shot.ids,["federated#1"]);assert.ok(resourceLedger(shot.scene).
 const fake={auth:new THREE.Group(),byId:new Map([["federated#1",[mesh]],["wall1",[]]]),highlight(){}};
 Viewer.prototype.setAuthored.call(fake,new THREE.Group());assert.ok(fake.byId.has("federated#1"));
 console.log("ok render: approval enforcement, script/forgery, undo/save, paths, schedule variance/actual, UVs, immutable snapshot, federation IDs");
+
+const {loadKernel}=await import("../src/author/kernel.js");
+const {clashModel}=await import("../src/coord/model-clash.js");
+await loadKernel();
+const cb=installCore(new Bus());
+const cr=(name,args)=>ok(cb.execute({name,args,actor:"human"}));
+const cw=cr("wall",{start:[0,0],end:[4000,0]}).id;
+const cm=cr("mass",{outline:[[1000,-100],[1500,-100],[1500,100],[1000,100]],base:500,height:500}).id;
+assert.ok(clashModel(cb.model).clashes.some(c=>[c.a,c.b].includes(cw)&&[c.a,c.b].includes(cm)),"ordinary wall intersects mass");
+console.log("ok ordinary wall clash geometry");
+
+cr("door",{wall:cw,offset:1250});
+assert.ok(!clashModel(cb.model).clashes.some(c=>[c.a,c.b].includes(cw)&&[c.a,c.b].includes(cm)),"hosted opening is a void, not a false wall clash");
+const {extractIfcUV}=await import("../src/render/ifc-uv.js");
+const wrap=a=>a.map(row=>row.map(value=>({value})));
+const lines={1:{MappedTo:{value:2},TexCoords:{value:4},TexCoordIndex:wrap([[1,2,3]])},2:{Coordinates:{value:3},CoordIndex:wrap([[1,2,3]])},3:{CoordList:wrap(sourcePoints)},4:{TexCoordsList:wrap(texCoords)}};
+const testApi={GetLineIDsWithType:()=>({size:()=>1,get:()=>1}),GetLine:(_,id)=>lines[id]};
+const geometry={geometryExpressID:2,positions:new Float32Array([0,1,0,0,0,0,1,0,0]),normals:new Float32Array(9),index:new Uint32Array([1,2,0])};
+assert.equal(extractIfcUV(testApi,0,{IFCINDEXEDTRIANGLETEXTUREMAP:42},[{expressID:99,geometries:[geometry]}])[0].status,"mapped");
+assert.deepEqual([...geometry.uv],[0,0,1,0,0,1]);
+console.log("ok hosted wall void and IFC indexed map ingestion");
+
+const fitCamera=new THREE.PerspectiveCamera(45,1,0.1,5000);
+const fitBox=new THREE.Box3(new THREE.Vector3(0,0,0),new THREE.Vector3(2,2,2));
+Viewer.prototype.fit.call({box:()=>fitBox,camera:fitCamera,controls:{target:new THREE.Vector3()},grid:{position:new THREE.Vector3()}});
+const direction=new THREE.Vector3();fitCamera.getWorldDirection(direction);
+assert.ok(direction.dot(fitBox.getCenter(new THREE.Vector3()).sub(fitCamera.position).normalize())>0.99999,"fit aims immediately before the next animation frame");

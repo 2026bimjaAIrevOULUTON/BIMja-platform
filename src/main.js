@@ -302,8 +302,9 @@ const ensureRendering = () => rendering ||= Promise.all([import("./render/browse
   const service=engine.installRenderBrowser(context);
   return uiModule.installRenderUI({...context,service});
 }).catch(e=>{rendering=null;throw e;});
-for(const name of ["render","render_capabilities","render_diagnostics","render_cancel","camera_preview","render_4d"])
+for(const name of ["render","render_preview","render_capabilities","render_diagnostics","render_cancel","camera_preview","render_4d"])
   bus.register(name,async(a,cmd,b)=>{await ensureRendering();return bus.handlers.get(name).run(a,cmd,b);},{kind:"view"});
+bus.on(ev=>{if(ev.type==="applied"&&bus.extra.render)ensureRendering().catch(e=>toast(e.message));});
 document.querySelector("#renderWorkspace").onclick=()=>ensureRendering().then(ui=>ui.open()).catch(e=>toast(e.message));
 
 async function run(name, args = {}, opts = {}) {
