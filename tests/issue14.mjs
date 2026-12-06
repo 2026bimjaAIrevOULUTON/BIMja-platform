@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {cobieSheets, COBIE_SHEETS} from '../src/cost/cost.js';
+import {cobieSheets, authoredSpaceOf} from '../src/cost/cost.js';
 import {applyHandoverRelations} from '../src/cost/ifc-relations.js';
 import {Bus} from '../src/core/bus.js';import {installCore} from '../src/core/handlers.js';
 import {authoredRecords} from '../src/author/records.js';
@@ -21,7 +21,13 @@ assert.deepEqual(rows.Component.map(r=>r[4]),['Plant','Plant (2)','n/a']);
 assert.equal(rows.System[0][4],'Pump,Pump (2)');assert.equal(rows.Issue.length,2);
 assert.equal(rows.Issue[0][8],'Pump (2) (2)');
 rows=cobieSheets(records,{assets:{5:{space:'room2',system:'Domestic water'}}});assert.equal(rows.Issue.length,0);assert.equal(rows.System.length,2);
+assert.equal(cobieSheets(records,{assets:{5:{space:'2',system:'Domestic water'}}}).Component[2][4],'Plant (2)');
 assert.deepEqual(rows,cobieSheets(records,{assets:{5:{space:'room2',system:'Domestic water'}}}));
+// A solid whose vertices lie in a concave room can still bridge its outside notch.
+const notch={id:'room',kind:'room',level:'L',boundary:[[0,0],[4000,0],[4000,4000],[3000,4000],[3000,1000],[1000,1000],[1000,4000],[0,4000]]};
+const bridge={id:'pump',kind:'mass',level:'L',outline:[[500,500],[3500,500],[3500,3500],[500,3500]],height:500};
+const fake={data:{elements:{pump:bridge}},elements:[notch,bridge],levelAbove:()=>null};
+assert.deepEqual(authoredSpaceOf(fake)({id:'pump'}),[],'crossing a concave notch must not invent equipment containment');
 // Actual authored equipment inside a room, then explicit IFC relations reopened with web-ifc.
 const b=installCore(new Bus()),run=(name,args)=>{const r=b.execute({name,args,actor:'human'});assert.ok(r.ok,JSON.stringify(r));return r.data;};
 run('walls',{points:[[0,0],[5000,0],[5000,5000],[0,5000]],closed:true});
