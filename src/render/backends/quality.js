@@ -64,7 +64,8 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
             const counts=await tracer.getSampleCountsAsync();if(counts.finished>=1 && (!denoiser || denoiser.complete))break;
             await new Promise(resolve=>requestAnimationFrame(resolve));
           }
-          tracer.renderTo();dataURL=await capture();
+          // The final count readback must reach the presentation state (fade/FSR) before capture.
+          tracer.renderSample();tracer.renderTo();dataURL=await capture();
         }else{renderer.render(scene,camera);dataURL=await capture();}
       }catch(e){failure=e;}
       let validation,oom;
