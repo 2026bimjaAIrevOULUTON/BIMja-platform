@@ -140,18 +140,33 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       if(reason)out.videoReason=reason;
       else try{if((await VideoEncoder.isConfigSupported({codec:"vp09.00.10.08",width:1280,height:720,bitrate:4000000,framerate:25})).supported)out.codecs.push("vp09.00.10.08");}catch(e){out.videoReason=e.message;}
     }
+    if(a.qualify){
+      if(!out.webgpu)out.qualification={status:"blocked",reason:out.reason||"Run the GPU probe first",hardwareAttested:false};
+      else{let effects;try{effects=await qualityEffects(renderState(bus.extra).profile,"quality");const {qualifyGPU}=await import("./backends/qualify.js");out.qualification=await qualifyGPU(effects);}catch(e){out.qualification={status:"failed",reason:e.message,hardwareAttested:false};}finally{if(effects?.weightsUrl)URL.revokeObjectURL(effects.weightsUrl);}}
+    }
     return out;
+  }
+  async function qualityEffects(profile,mode){
+    const effects={denoise:profile.denoise||"none",upscaler:profile.upscaler||"none",renderScale:profile.renderScale??0.67};
+    if((effects.denoise!=="none"||effects.upscaler!=="none")&&mode!=="quality")throw Error("Select Live path tracing to use OIDN or FSR, or disable them for realtime rendering");
+    if(effects.denoise==="oidn"){
+      const asset=await getAsset(profile.oidnWeights||"");if(asset.mime!=="application/x-oidn-tza")throw Error("OIDN requires imported auxiliary TZA weights");
+      if(await sha256(asset.bytes)!==profile.oidnWeights)throw Error("OIDN weight hash mismatch");
+      effects.weightsUrl=URL.createObjectURL(new Blob([asset.bytes]));
+    }
+    return effects;
   }
   async function renderFrame(a={},source=viewer){
     const r=renderState(bus.extra),width=Math.round(number(a.width??1280,64,7680,"width")),height=Math.round(number(a.height??720,64,4320,"height"));
     const mode=a.mode||r.profile.mode;
     if(!["coordination","realtime","webgpu","quality"].includes(mode))fail("unknown renderer mode");
+    if(mode!=="quality"&&(r.profile.denoise==="oidn"||r.profile.upscaler==="fsr"))throw Error("OIDN/FSR require quality mode; disable them for realtime export");
     const samples=Math.round(number(a.samples??r.profile.samples,1,4096,"samples"));
     const ledger=resourceLedger(source.scene,width,height);
     if(ledger.estimatedBytes>512*1024*1024)throw Error("Render resource estimate exceeds 512 MiB; reduce textures or dimensions");
     const frozen=snapshotViewer(source);
     frozen.camera.aspect=width/height;frozen.camera.updateProjectionMatrix();
-    let q;
+    let q,effects;
     try{
       if(ledger.estimatedBytes>512*1024*1024)throw Error("Render resource estimate exceeds 512 MiB; reduce textures or frame dimensions");
       if(["quality","webgpu"].includes(mode)){
@@ -160,7 +175,8 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
         // PMREM CubeUV is a WebGL-specific resource. A local equirectangular HDRI is portable.
         if(frozen.scene.environment?.mapping===THREE.CubeUVReflectionMapping)frozen.scene.environment=null;
         const {createQuality}=await import("./backends/quality.js");
-        q=await createQuality({width,height,mode,exposure:r.profile.exposure,onLoss:reason=>toast("WebGL retained: "+reason)});
+        effects=await qualityEffects(r.profile,mode);
+        q=await createQuality({width,height,mode,effects,exposure:r.profile.exposure,onLoss:reason=>toast("WebGL retained: "+reason)});
         if(a.transparent)frozen.scene.background=null;
         const dataURL=await q.render(frozen.scene,frozen.camera,{samples,signal:abort?.signal});
         return {dataURL,renderer:mode,ledger};
@@ -170,9 +186,9 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       try{renderer.setPixelRatio(1);renderer.setSize(width,height,false);if(a.transparent){frozen.scene.background=null;renderer.setClearAlpha(0);}
         renderer.render(frozen.scene,frozen.camera);return {dataURL:renderer.domElement.toDataURL("image/png"),renderer:"webgl",ledger};
       }finally{frozen.scene.background=oldBackground;renderer.setClearAlpha(alpha);renderer.setPixelRatio(pixelRatio);renderer.setSize(oldSize.x,oldSize.y,false);}
-    }finally{q?.dispose();frozen.dispose();}
+    }finally{q?.dispose();if(effects?.weightsUrl)URL.revokeObjectURL(effects.weightsUrl);frozen.dispose();}
   }
-  function stopPreview(){if(!preview)return;const p=preview;preview=null;p.stopped=true;if(!p.running){p.engine?.renderer.domElement.remove();p.engine?.dispose();p.frozen?.dispose();} }
+  function stopPreview(){if(!preview)return;const p=preview;preview=null;p.stopped=true;if(!p.running){p.engine?.renderer.domElement.remove();p.engine?.dispose();p.frozen?.dispose();if(p.stopped&&p.effects?.weightsUrl){URL.revokeObjectURL(p.effects.weightsUrl);p.effects.weightsUrl=null;}} }
   bus.register("render_preview",async a=>{
     if(a.on===false){stopPreview();return {active:false};}
     check();stopPreview();
@@ -181,17 +197,19 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     const mode=a.mode||"webgpu";if(!["webgpu","quality"].includes(mode))fail("preview mode must be webgpu or quality");
     await sync();
     const width=Math.min(1280,viewer.el.clientWidth),height=Math.max(64,Math.round(width*viewer.el.clientHeight/viewer.el.clientWidth));
-    const p={stopped:false,running:false,engine:null,frozen:null,rev:-1,pose:""};preview=p;
+    const p={stopped:false,running:false,engine:null,frozen:null,effects:null,rev:-1,pose:"",profile:JSON.stringify(renderState(bus.extra).profile)};preview=p;
     try{
       const {createQuality}=await import("./backends/quality.js");
-      p.engine=await createQuality({width,height,mode,onLoss:reason=>{toast("WebGL retained: "+reason);stopPreview();}});
-      if(p.stopped){p.engine.dispose();return {active:false};}
+      p.effects=await qualityEffects(renderState(bus.extra).profile,mode);
+      p.engine=await createQuality({width,height,mode,effects:p.effects,exposure:renderState(bus.extra).profile.exposure,onLoss:reason=>{toast("WebGL retained: "+reason);stopPreview();}});
+      if(p.stopped){p.engine.dispose();if(p.effects?.weightsUrl)URL.revokeObjectURL(p.effects.weightsUrl);return {active:false};}
       const canvas=p.engine.renderer.domElement;Object.assign(canvas.style,{position:"absolute",inset:"0",width:"100%",height:"100%",pointerEvents:"none",zIndex:"1"});viewer.el.appendChild(canvas);
       const tick=async()=>{
         if(p.stopped)return;p.running=true;
         try{
           if(busy||document.hidden)return;
           if(viewer.section.constant<1e6)throw Error("Section view switched back to WebGL");
+          if(p.profile!==JSON.stringify(renderState(bus.extra).profile))throw Error("Render settings changed; restart the preview to apply them");
           const visibility=viewer.meshes().map(m=>[m.visible,[].concat(m.material).map(x=>x.uuid)]).flat().join("|");
           if(p.rev!==bus.rev||p.visibility!==visibility){
             p.frozen?.dispose();p.frozen=snapshotViewer(viewer);
@@ -204,7 +222,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
           p.frozen.camera.copy(viewer.camera);p.frozen.camera.aspect=width/height;p.frozen.camera.updateProjectionMatrix();
           await p.engine.tick(pose!==p.pose);p.pose=pose;
         }catch(e){toast("WebGL retained: "+e.message);p.stopped=true;if(preview===p)preview=null;}
-        finally{p.running=false;if(p.stopped){p.engine.renderer.domElement.remove();p.engine.dispose();p.frozen?.dispose();}else requestAnimationFrame(tick);}
+        finally{p.running=false;if(p.stopped){p.engine.renderer.domElement.remove();p.engine.dispose();p.frozen?.dispose();if(p.stopped&&p.effects?.weightsUrl){URL.revokeObjectURL(p.effects.weightsUrl);p.effects.weightsUrl=null;}}else requestAnimationFrame(tick);}
       };
       requestAnimationFrame(tick);return {active:true,mode,experimental:true};
     }catch(e){stopPreview();throw e;}

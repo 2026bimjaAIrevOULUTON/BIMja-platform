@@ -91,3 +91,14 @@ const fitBox=new THREE.Box3(new THREE.Vector3(0,0,0),new THREE.Vector3(2,2,2));
 Viewer.prototype.fit.call({box:()=>fitBox,camera:fitCamera,controls:{target:new THREE.Vector3()},grid:{position:new THREE.Vector3()}});
 const direction=new THREE.Vector3();fitCamera.getWorldDirection(direction);
 assert.ok(direction.dot(fitBox.getCenter(new THREE.Vector3()).sub(fitCamera.position).normalize())>0.99999,"fit aims immediately before the next animation frame");
+
+assert.equal(profile({denoise:"oidn",upscaler:"fsr",renderScale:0.67}).denoise,"oidn");
+assert.throws(()=>profile({oidnWeights:"https://example.com/model.tza"}));
+assert.throws(()=>profile({renderScale:0.1}));
+assert.throws(()=>profile({denoise:"fake"}));
+{
+ const {portableTextureViews}=await import('../src/render/backends/texture-compat.js');
+ const device={createTexture:()=>({createView:d=>d})};portableTextureViews(device);
+ const texture=device.createTexture({});assert.deepEqual(texture.createView({format:'rgba8unorm',swizzle:'rgba'}),{format:'rgba8unorm'});
+ assert.deepEqual(texture.createView({swizzle:'bgra'}),{swizzle:'bgra'});
+}

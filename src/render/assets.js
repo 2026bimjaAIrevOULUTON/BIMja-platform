@@ -16,12 +16,13 @@ export async function putAsset(file) {
   else if(b[0]===255 && b[1]===216 && b[2]===255)mime="image/jpeg";
   else if(new TextDecoder().decode(b.slice(0,4))==="RIFF"&&new TextDecoder().decode(b.slice(8,12))==="WEBP")mime="image/webp";
   else if(new TextDecoder().decode(b.slice(0,10)).startsWith("#?RADIANCE")||new TextDecoder().decode(b.slice(0,6))==="#?RGBE")mime="image/vnd.radiance";
-  else throw Error("Supported local assets: PNG, JPEG, WebP and Radiance HDR");
-  if(mime!=="image/vnd.radiance"){
+  else if(b.length>=16 && b[0]===0xd7 && b[1]===0x41 && b[2]===2)mime="application/x-oidn-tza";
+  else throw Error("Supported local assets: PNG, JPEG, WebP, Radiance HDR and OIDN v2 TZA weights");
+  if(mime.startsWith("image/") && mime!=="image/vnd.radiance"){
     const bitmap=await createImageBitmap(new Blob([bytes],{type:mime}));
     const valid=bitmap.width<=8192&&bitmap.height<=8192;bitmap.close();
     if(!valid)throw Error("Image exceeds 8192 pixels per dimension");
-  } else {
+  } else if(mime==="image/vnd.radiance") {
     const head=new TextDecoder().decode(b.slice(0,8192)),size=head.match(/[-+]Y\s+(\d+)\s+[-+]X\s+(\d+)/);
     if(!size || +size[1]>8192 || +size[2]>8192)throw Error("Unsupported or oversized HDR dimensions");
   }
