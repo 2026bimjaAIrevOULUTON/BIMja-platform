@@ -105,3 +105,7 @@ npm run build    # static site in dist/
 npm run budget   # first-load size gate (600 KB gzipped)
 ```
 Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages. If the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, it also deploys to Cloudflare Pages (project `bimja-platform`). Handover notes for developers: [docs/HANDOVER.md](docs/HANDOVER.md).
+
+## Construction-logistics pilot roadmap
+
+See [4D construction logistics and cinematic pilot](docs/4D-LOGISTICS-PILOT.md) for the assessed baseline, equipment/haul-road/excavation development plan, Unity/SketchUp/Blender integration boundaries and acceptance gates. This is a proposed capability roadmap; articulated equipment simulation and those external adapters are not yet shipped.
