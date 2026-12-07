@@ -106,12 +106,33 @@ assert.equal((await call("POST", "/api/login", { body: { email: "eng@example.com
 assert.equal((await call("POST", "/api/me/password", { token: CLI, body: { current: "client-pass-123", next: "client-pass-456" } })).status, 200);
 assert.equal((await call("GET", "/api/me", { token: CLI })).status, 401, "changing the password ends sessions");
 
+// ---------- review fixes: undo groups, undo ownership, revoked live listeners
+{ assert.equal((await call("POST", "/api/users", { token: A, body: { email: "eng2@example.com", name: "Eng2", password: "engineer2-pass-123" } })).status, 200);
+  const E2 = await login("eng2@example.com", "engineer2-pass-123"); await call("POST", `/api/projects/${P.id}/members`, { token: A, body: { email: "eng2@example.com", role: "editor" } });
+  const walls = async () => Object.values((await call("GET", `/api/projects/${P.id}`, { token: A })).body.snapshot.model.elements).filter((e) => e.kind === "wall").length;
+  const w0 = await walls();
+  await cmd(ENG, "walls", { points: [[0, 9000], [1000, 9000]] }, { session: "s-eng-1" });
+  await cmd(E2, "walls", { points: [[0, 9500], [1000, 9500]] }, { session: "s-e2-1" }); await cmd(E2, "walls", { points: [[0, 9800], [1000, 9800]] }, { session: "s-e2-2" });
+  assert.equal(await walls(), w0 + 3);
+  r = await cmd(E2, "undo"); assert.ok(r.body.ok); assert.equal(await walls(), w0 + 2, "one undo reverses one change (each change keeps its own session)");
+  r = await cmd(E2, "undo"); assert.ok(r.body.ok); assert.equal(await walls(), w0 + 1);
+  r = await cmd(E2, "undo"); assert.equal(r.status, 409, "a third undo would remove the other editor's change"); assert.match(r.body.error, /eng@example.com/);
+  assert.equal(await walls(), w0 + 1);
+  // a member removed from the project stops receiving live changes at once
+  const got = []; const ac2 = new AbortController(); let ended = false;
+  const st = fetch(`${base}/api/projects/${P.id}/events`, { headers: { authorization: `Bearer ${E2}` }, signal: ac2.signal }).then(async (res) => { const rd = res.body.getReader();
+    for (;;) { const { value, done } = await rd.read().catch(() => ({ done: true })); if (done) { ended = true; break; } got.push(new TextDecoder().decode(value)); } });
+  await new Promise((r) => setTimeout(r, 150));
+  await call("POST", `/api/projects/${P.id}/members`, { token: A, body: { email: "eng2@example.com", role: "none" } });
+  await cmd(ENG, "field_record", { type: "rfi", title: "Confidential after removal", by: "Eng" });
+  for (let i = 0; i < 40 && !ended; i++) await new Promise((r) => setTimeout(r, 50)); ac2.abort(); await st.catch(() => {});
+  assert.ok(ended, "the removed member's stream is closed"); assert.ok(!got.join("").includes("Confidential after removal"), "and gets no further changes"); }
 // ---------- persistence across a restart
 const revNow = (await call("GET", `/api/projects/${P.id}`, { token: A })).body.project.rev;
 await new Promise((r) => server.close(r)); server = await createServer({ db }); await new Promise((r) => server.listen(0, r)); base = `http://127.0.0.1:${server.address().port}`;
 const A2 = await login("admin@example.com", "admin-pass-123"); const g = (await call("GET", `/api/projects/${P.id}`, { token: A2 })).body;
 assert.equal(g.project.rev, revNow); assert.equal(g.snapshot.rev, revNow); assert.ok(g.snapshot.model.levels.some((l) => l.name === "Level 3"), "the agent's approved level persists");
-assert.equal(Object.keys(g.snapshot.extra.field.records).length, 1, "site records persist");
+assert.equal(Object.keys(g.snapshot.extra.field.records).length, 2, "site records persist");
 r = await cmd(A2, "walls", { points: [[0, 0], [2000, 0]] }); assert.equal(r.body.rev, revNow + 1, "revs continue after a restart");
 await new Promise((r) => server.close(r)); rmSync(dir, { recursive: true, force: true });
 console.log(`ok server: accounts (scrypt, HttpOnly cookies, rate limit), roles viewer/field/editor/manager/owner with row-level access, ${audit.length} audited commands, live events, undo rule, agent proposals, Power BI key (CSV), photos, cross-site guard, restart keeps rev ${revNow}`);

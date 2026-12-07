@@ -27,7 +27,8 @@ export function installServerUI({ bus, toast }) {
     const g = await api("GET", `/api/projects/${id}`); pid = id; role = g.role; adopt(g.snapshot); es?.close();
     es = new EventSource(`/api/projects/${id}/events`);
     es.onmessage = (m) => { const ev = JSON.parse(m.data);
-      if (ev.type === "command") { if (ev.entry.session === TAB) return;
+      if (ev.type === "hello") { if (ev.rev !== bus.rev) resync("Caught up with changes made while this tab was disconnected."); return; } // (re)connect: catch up
+      if (ev.type === "command") { if (ev.entry.origin === TAB) return;
         if (ev.rev !== bus.rev + 1) return void resync("Reloaded from the server to stay in step.");
         remote = true; try { bus.execute({ ...ev.entry, id: `${ev.entry.id}:r`, apply: true }); } finally { remote = false; }
         if (bus.rev !== ev.rev) resync("Reloaded from the server to stay in step."); else toast?.(`${ev.by}: ${ev.entry.name}`); }
@@ -38,7 +39,7 @@ export function installServerUI({ bus, toast }) {
   // forward local changes, in order
   bus.on((ev) => {
     if (ev.type !== "applied" || remote || !pid || !ev.entry?.name || NOT_SENT.has(ev.entry.name)) return;
-    const targetPid = pid; const e = ev.entry; const body = { id: e.id, name: e.name, args: e.args || {}, rev: e.rev - 1, session: TAB };
+    const targetPid = pid; const e = ev.entry; const body = { id: e.id, name: e.name, args: e.args || {}, rev: e.rev - 1, session: e.session ?? null, origin: TAB }; // keep the undo session; the tab travels separately
     queue = queue.then(async () => { if (pid !== targetPid) return; try { const r = await api("POST", `/api/projects/${targetPid}/commands`, body);
       if (pid === targetPid && !r.ok) await resync(`The server did not accept ${esc(e.name)}: ${esc(r.refusals?.[0]?.message || "refused")}. Reloaded the shared version.`); }
       catch (err) { if (pid !== targetPid) return; await resync(`Not saved to the server: ${esc(err.message)}. Reloaded the shared version.`).catch(() => info(`Not saved to the server: ${esc(err.message)}. You may be offline: keep working and save a local copy.`)); } });
