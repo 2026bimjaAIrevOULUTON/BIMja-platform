@@ -51,7 +51,11 @@ export class Model {
   defaultLevel() { return this.data.levels[0].id; }
   levelAbove(levelId) { const ls = [...this.data.levels].sort((a, b) => a.elevation - b.elevation); const i = ls.findIndex((l) => l.id === levelId); return ls[i + 1] || null; }
   type(kind, name) { const t = this.data.types[kind]?.[name]; return t || fail(`no ${kind} type "${name}". Types: ${Object.keys(this.data.types[kind] || {}).join(", ")}`); }
-  newId(prefix) { return `${prefix}${this.data.nextId++}`; }
+  /** A new id that is not already used by a level, element, grid or zone (the default levels L1/L2 predate the counter). */
+  newId(prefix) {
+    const d = this.data; const taken = (id) => !!d.elements?.[id] || (d.levels || []).some((l) => l.id === id) || (d.grids || []).some((g) => g.id === id) || (d.zones || []).some((z) => z.id === id);
+    let id; do { id = `${prefix}${d.nextId++}`; } while (taken(id)); return id;
+  }
 
   /** Run one command. {dry_run} validates and reports without changing the model. */
   execute(cmd, { dry_run = false, record = true, inScript = false } = {}) {
