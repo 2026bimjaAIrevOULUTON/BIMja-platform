@@ -1,6 +1,141 @@
 # Status
 
-## 2026-11-22: 120 MW AI factory pilot at Shadnagar (site selection, federation, LOD 400)
+## Current status: 8 December 2026
+
+This is the starting point for any new session or agent working on BIMja. It records what is on `main`, what was verified and how, what is open, and the next capability work. Earlier dated entries follow under [History](#history).
+
+### How this was checked
+
+The check ran on `main` at `1c9b969` (PR #21), using a fresh clone with `npm ci` and Node 22.
+
+| Check | Result |
+|---|---|
+| `npm test` (38 suites in `package.json`) | Pass |
+| `npm run build`, `budget`, `sbom` | Pass. First load is 538,390 of 614,400 gzip bytes (about 76 KB headroom) |
+| `tests/logistics-browser.mjs` (Chromium) | Pass |
+| `tests/render-browser.mjs` (Chromium) | Pass. CI also runs Firefox, WebKit and software WebGPU |
+| `npm run review:delivery` on the bundled example | Pass |
+| GitHub Actions on `main` (deploy, Pages, Revit add-in builds 2025–2027) | Green for every push from PR #9 to PR #21 |
+| Live site | Same build: 215 commands, render and logistics workspaces present, a sample project runs end to end with no page errors |
+| `npm audit --omit=dev` | One high-severity advisory (`ws`); fixed in #22 |
+
+The checks found defects, which were fixed and tested:
+
+- **PR #22 (team server):** four review findings from #12 were still open on `main`:
+  - a second undo could remove a colleague's change;
+  - undo grouping differed between a tab and the server, so the models drifted apart;
+  - a removed member kept receiving live changes;
+  - a reconnected tab did not catch up.
+
+  A two-user browser check reproduces the drift and the stale tab on the old code, and shows both fixed. The PR also updates `ws`.
+- **PR #23 (ids):** the first level added to a new project reused the id `L1`. Ids are now never reused.
+- **Documentation:** the README listed COBie systems and embedded PDF fonts as missing, though #19 added both. `docs/SETUP.md` still said 105 commands. This update corrects both.
+
+### What BIMja does today
+
+There are 215 commands, and every one is reachable from the UI, from `window.bimja` and from the runner. Over MCP, the 179 that do not need the 3D view run headless. All of them go through one command bus, which keeps an attributed, undoable log. Agent writes are proposals until a person applies them.
+
+| Area | Commands | What works |
+|---|---|---|
+| Authoring and geometry | 26 | Levels, walls, doors, windows, floors, rooms, roofs, mass/revolve/sweep/boolean/array, families with parameters, IFC export |
+| Information management (ISO 19650) | 25 | Standards, naming check and fix, TIDP/MIDP, LOIN, IDS, CDE states, BEP, audit |
+| Revit bridge | 17 | Two-way commands with the BIMja Bridge add-in (Revit 2025–2027 builds in CI); sheet-transform export; API search |
+| Site and field | 16 | Survey import (CSV, DXF, LandXML, LAS, PLY), grading, site report; RFIs, submittals, inspections, NCRs and permits to work with FIDIC/NEC references; photos; QR codes; offline app |
+| Rendering | 15 | WebGL by default; optional realtime PBR, WebGPU raster and path tracing; OIDN denoising and FSR; materials with approvals; camera paths; frozen 4D renders; PNG, WebM and Blender/Cycles exchange |
+| Documents | 15 | Drafted sheets with QA, drawing packs, ISO 19650 publish (PDF with embedded fonts, DXF, register); sheets anchored to the model; PDF alignment from grid bubbles |
+| Session and agents | 13 | describe, script (atomic batches), log, proposals, apply/reject, undo/redo, pause agents |
+| Geo and twin | 15 | Geolocation, CRS, city context from OSM, sun and solar studies, live sensors (MQTT), history |
+| Project controls | 11 | Working calendars (UAE midday break, P6 and MS Project calendars), CPM, DCMA 14-point, EVM with earned schedule, delay risk (Monte Carlo), dashboard |
+| Team and delivery | 10 | Project brief, agent team by project type (8 types), RACI, delivery status, delivery review, blocker investigations dispatched to role agents with independent verification |
+| Coordination | 9 | Federation, clash (masses, walls with voids, floors, roofs), issues, BCF import, export and merge |
+| 3D view | 9 | Selection, isolate, section, walkthrough, sheet overlay |
+| Cost and handover | 8 | 5D estimate, assets, COBie with system and space links, handover checks |
+| 4D | 6 | Activities, links, P6/MSPDI import, auto sequence, timeline, animation |
+| Scan to BIM | 6 | E57/LAS/PLY/PTS/PTX import, wall/column/pipe detection, modelling with provenance, deviation |
+| 4D logistics | 5 | Equipment with joints, routes, timed zones, excavation cells, material ledger, swept-envelope screening, Blender and Unity exports |
+| Analytics, QS, code, handover | 9 | Power BI star schema (full and delta); NRM2 BOQ and valuations; Dubai Building Code screening and RFIs |
+
+The **team server** (`server/`, Docker) adds:
+- accounts and project roles (viewer, field, editor, manager, owner);
+- server-side command execution with an audit log;
+- live updates between browsers;
+- photo storage;
+- read-only Power BI keys.
+
+### Not yet verified (needs real hardware or software)
+
+- The BIMja Bridge add-in has not been run inside a real Revit session; CI only builds it. This covers sheet export and the face-finish round trip.
+- Rendering on physical GPUs (integrated, discrete, mobile) and native iPhone Safari (tracked in #14).
+- Unity Editor execution of the logistics binding (only the timestamp selector is compiled and tested).
+- The Docker image is not built in CI.
+
+### Open known limits
+
+- Drafted sheet kinds assume a single storey. For towers, use generic `plan` and `service` sheets, which have no QA gate.
+- `auto_sequence` is a generic rise-by-rise sequence, not a programme.
+- Team server:
+  - undo after a server restart is not available;
+  - proposals made through the server are not kept across restarts;
+  - no SSO or two-factor sign-in;
+  - SQLite only.
+- Bundle headroom is about 76 KB. New features should load lazily.
+
+## Next development: capability, agents and platform
+
+Licensing, pilots and launch are a separate discussion and are not covered here. In priority order:
+
+### 1. Agents that plan, act, check and hand over
+
+Today, agents are external clients (Claude, Codex, any MCP client) driving commands. The team, RACI and blocker commands give them roles and tasks, but the loop of choosing work, doing it, checking it and handing over lives in each client. Build that loop into the platform, so every client behaves the same:
+
+- **Work queue.** Generalise the `blocker_*` tasks into one queue for every deliverable and issue (`task_claim`, `task_update`, `task_complete`). Each task names an owner role, its inputs, its acceptance checks and its due stage. `delivery_status` reads from it.
+- **Acceptance checks per task.** A task is done only when its checks pass: drawing QA, clash pairs, IDS, code screening, DCMA, quantities against the estimate. The checks run as commands, and their results attach to the proposal.
+- **Role permissions.** Enforce the RACI, so each `agent:<role>` may only run its commands. For example, the Estimator does not move walls. Refuse with a typed reason.
+- **Proposal review.** Show what a proposal changes before it is applied: a 3D highlight of the elements, a property diff, the check results, and which task it serves. Apply or reject per proposal or per task.
+- **Hand-over notes.** When a task closes, record what was done, what was assumed, what was checked and what is open. The next role reads it through `describe`.
+- **Agent evaluation suite.** Scripted briefs (house, data hall, excavation, tower) run through MCP and are scored on checks passed, refusals, steps and replay identity. Run it in CI, so behaviour changes are measured rather than guessed.
+- **Smaller tool surface.** Group the 179 MCP tools by stage and role, with a `commands {for: role}` filter, so a client loads only the tools it needs.
+
+### 2. Drawings and model together (Revizto-style)
+
+- 2D sheet and 3D view side by side and linked: click on the sheet to go there in 3D, select in 3D to show it on the sheet.
+- Issue pins shared between sheet and model (built on `sheet_locate` and BCF).
+- A drag-to-align screen for PDFs, using two or three points with a live residual.
+- Overlay two revisions of a sheet, with the changes highlighted.
+- Markups on sheets attached to issues and viewpoints.
+
+### 3. Platform connectors (the Revit bridge first)
+
+- Prove the Revit round trip on a real project: create, modify, parameters, sheets with transforms, and families. Record what works per Revit version.
+- Then AutoCAD and Civil 3D add-ins on the same bridge protocol (alignments, corridors, surfaces from BIMja site data).
+- One bridge protocol and capability list, so agents can ask which connected application can do a step.
+
+### 4. Model and documentation depth
+
+- Multi-storey drafted sheets with the QA gate (towers, residences).
+- Scan to BIM: more element types (slabs, beams, ducts), progress from photos against the 4D plan.
+- Clash: rules (clearance, soft clashes), grouping and auto-assignment to roles.
+- Quantities: NRM2 for MEP and finishes; valuations from site progress.
+
+### 5. Platform robustness
+
+- Keep first load under budget: load workspaces lazily (rendering, logistics, docs).
+- Team server: persist proposals, undo across restarts, and a PostgreSQL store option.
+- Performance targets for large models (5,000+ elements is the current data-centre test) on mid-range laptops.
+
+## Working on BIMja from a new chat
+
+1. Read `AGENTS.md`, then `skills/bimja/SKILL.md` for operating it, and this file for the current state.
+2. `git clone`, `npm ci`, `npm test` (about 8 minutes). Browser suites: `tests/render-browser.mjs` and `tests/logistics-browser.mjs` (Playwright).
+3. After changing commands, run `node scripts/gen-skill-commands.mjs`. The parity test fails if any command is unreachable.
+4. Open a PR against `main`. The pull-request workflow runs the full regression, IFC checks, build/budget/SBOM and browser jobs.
+5. Update this file's **Current status** section when a capability lands or a limit is lifted.
+
+## History
+
+Dated entries from before 8 December 2026, newest first. Command counts in them were true at the time.
+
+### 2026-11-22: 120 MW AI factory pilot at Shadnagar (site selection, federation, LOD 400)
 
 **Site selection.** Six Indian locations scored on power, policy, hazard, climate, water, fibre, land and ecosystem; Hyderabad south won (3.90/5) ahead of Jamnagar (3.45). Hypothetical 500 × 330 m plot at 17.0885° N, 78.205° E, ~400 m south-west of the Shadnagar substation on OpenStreetMap, clear of the old NH 7, the railway and overhead lines. Full study, sources and vendor shortlist: the shareable doc "BIMja 120 MW AI data centre pilot: site selection and design basis".
 
@@ -18,7 +153,7 @@
 
 **Open.** OpenUSD export for Omniverse DSX; detection/suppression vendors; Uniclass codes for the data-centre families; ETAP/Cadence verification.
 
-## 2026-11-22: Red and black UI, seven stages, agent team, drawing packs
+### 2026-11-22: Red and black UI, seven stages, agent team, drawing packs
 
 **UI.** BIMja red (#e63346) on near-black across the app. The rail is now the seven delivery stages (Brief, Site, Design, Coordinate, Document, Construct, Handover) with a stage bar and status dots; the old panels sit as sub-tabs under each stage. New Brief pane (project brief, team, RACI, run a delivery) and Live twin pane (live data and sensors).
 
@@ -42,7 +177,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 
 **Next.** Data centre from scratch with multi-model federation (one model per discipline/package), then reels, then Money Maker.
 
-## 2026-11-22: City context in layers, live site data, faster scripts
+### 2026-11-22: City context in layers, live site data, faster scripts
 
 **What moved**
 - **City from OpenStreetMap.**
@@ -100,7 +235,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - Open-Meteo weather was rate-limited (429) from this build machine's shared IP. Air quality and USGS worked live. From a user's own browser the limits are per user.
 - The city is flat at ground level; there is no terrain under it yet.
 
-## 2026-11-21: Five landmarks through every stage; location and simulation twin
+### 2026-11-21: Five landmarks through every stage; location and simulation twin
 
 **What moved**
 - **Landmarks at Taj level of detail.** All five are built only from commands, with cut openings, sweeps, arrays and families:
@@ -184,7 +319,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - Google Maps imagery needs a Google Maps Platform key. The Google Maps link opens the location; the basemap command takes any tile URL the user has rights to.
 - Discipline clashes in the landmark studies are mostly intentional modelling overlaps (e.g. cornice and wall). They show the tool working, not design errors.
 
-## 2026-11-21: D3 geometry kernel, LOD 350 landmarks, isometric drawings
+### 2026-11-21: D3 geometry kernel, LOD 350 landmarks, isometric drawings
 
 **What moved**
 - **Geometry kernel:** Manifold (Apache-2.0, 202 KB WebAssembly), lazy-loaded at startup, off the first paint. Commands stay synchronous and replayable once it has loaded.
@@ -244,7 +379,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
   - O&M cut sheets;
   - LOIN/federation strategy documents.
 
-## 2026-11-21: D2 site from survey (terrain, contours, grading, earthworks, site drawings)
+### 2026-11-21: D2 site from survey (terrain, contours, grading, earthworks, site drawings)
 
 **What moved**
 - **Survey readers:**
@@ -284,7 +419,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - One platform per site; no retaining walls, roads or drainage falls yet.
 - Breaklines from DXF are sampled as points (no constrained TIN).
 
-## 2026-11-21: D1 drawing engine (plans, elevations, sections, schedules → PDF, DXF, Excel; ISO 19650)
+### 2026-11-21: D1 drawing engine (plans, elevations, sections, schedules → PDF, DXF, Excel; ISO 19650)
 
 **What moved**
 - **Drawing views from the model** (headless, the same in the browser, MCP and CI):
@@ -325,7 +460,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - Sections cut the whole model at its middle by default.
 - No site plan yet (D2).
 
-## 2026-11-21: Free-form modelling (mass, revolve) and five landmark massing studies
+### 2026-11-21: Free-form modelling (mass, revolve) and five landmark massing studies
 
 **What moved**
 - **`mass`:** extrude any outline. It can taper (top_scale), shift (setbacks, cantilevers), twist, and lean about a pivot.
@@ -353,7 +488,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - Masses carry no type, so the handover check flags "type" on them.
 - Landmark colours are display-only (not written to IFC).
 
-## 2026-11-21: M8 (late items). Walkthrough, twin history and MQTT done; NWD cut
+### 2026-11-21: M8 (late items). Walkthrough, twin history and MQTT done; NWD cut
 
 **What moved**
 - **`walkthrough`:** first-person walk in the 3D view. WASD or arrows to move, drag to look, Q/E for up/down, Shift to run, Esc to leave. It starts at eye height facing the most open direction, and stops 0.3 m short of any wall.
@@ -380,7 +515,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 **Single next step**
 - Run the app on Firefox and Safari, then do one end-to-end agent session over MCP on a real laptop.
 
-## 2026-11-21: M7 (5D cost, assets, COBie). Gate PASSED
+### 2026-11-21: M7 (5D cost, assets, COBie). Gate PASSED
 
 **What moved**
 - **Wall joins fixed (found by the gate):** walls used to overlap at corners and T-junctions, so per-element volumes double-counted about 3% at corners. Walls now butt-join (one wall runs through, the other stops at its face), the exported geometry has no overlaps, and wall quantities follow the built length.
@@ -405,7 +540,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 **Single next step**
 - M8 (cuttable): walkthrough, historical twin series in IndexedDB, MQTT, NWD read. Then cross-browser testing (Firefox, Safari).
 
-## 2026-11-21: M6 (4D scheduling). Gate PASSED
+### 2026-11-21: M6 (4D scheduling). Gate PASSED
 
 **What moved**
 - **Commands (all headless, MCP and UI):** `activity` (add/edit/delete; construct, demolish or temporary; `after` adds a finish-to-start link), `link` (by element id/GlobalId, or a rule: kind + level for authored, IFC class + storey for an open IFC; the rule is resolved once and recorded in the log), `schedule_import`, `auto_sequence`, `timeline`, `animate`.
@@ -429,7 +564,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 **Single next step**
 - M7: 5D. `cost` (unit rates on quantities), `asset`, `cobie`.
 
-## 2026-11-21: M5 (georeferencing and digital twin). Gate PASSED
+### 2026-11-21: M5 (georeferencing and digital twin). Gate PASSED
 
 **What moved**
 - **`crs`:** EPSG code, never a bare lat/long.
@@ -467,7 +602,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - M6: 4D. Activities, P6 XML / MSPDI import, linking tasks to elements, timeline and animation.
 
 
-## 2026-11-21: M4 (coordination: federation, clash, issues, BCF). Gate PASSED
+### 2026-11-21: M4 (coordination: federation, clash, issues, BCF). Gate PASSED
 
 **What moved**
 - **`federate`:** open more IFC models alongside the main one. Each is tinted, can be toggled, and its element ids are prefixed per model.
@@ -506,7 +641,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - M5: georeferencing (IfcMapConversion/IfcProjectedCRS read and write, EPSG via proj4js, basemap) and the digital twin (sensor bindings, simulated feed, alerts).
 
 
-## 2026-11-21: M3 (modelling UI and IFC/glTF export). Gate PASSED
+### 2026-11-21: M3 (modelling UI and IFC/glTF export). Gate PASSED
 
 **What moved**
 - **Plan view** (Create → Draw in plan):
@@ -544,7 +679,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - M4: federate (with coordinate alignment), BVH clash, issues, viewpoints, BCF import/export.
 
 
-## 2026-11-21: M1 (command bus and two actors). Gate PASSED (Chrome); Firefox and Safari not yet verified
+### 2026-11-21: M1 (command bus and two actors). Gate PASSED (Chrome); Firefox and Safari not yet verified
 
 **What moved**
 - **Command bus** (`src/core/bus.js`):
@@ -580,7 +715,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - M3: plan-view drawing tools and IFC4/glTF export with the round-trip gate.
 
 
-## 2026-11-21: M0 (foundation). Gate PASSED
+### 2026-11-21: M0 (foundation). Gate PASSED
 
 **What moved**
 - Code is now in `2026bimjaAIrevOULUTON/BIMja-platform`. The repo's initial commit is kept in the history.
@@ -610,11 +745,11 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
 - M1: the command bus. One `execute({id, name, args, rev, actor, session, dry_run})` drives UI, `window.bimja` and MCP, with a log, replay, attribution, `stale_rev` and soft locks.
 - The attached-mode spike runs first: does a GitHub Pages tab reach `ws://127.0.0.1` in Chrome, Firefox and Safari?
 
-## Drafting engine (Nov 2026)
+### Drafting engine (Nov 2026)
 `src/docs/draft.js` composes drafted plans (`sheet {kind: ga|elec|mech, zone}`) on paper at a fixed scale (1:100 default, ISO 5455 fallback): poché walls, door swings and marks, grids with bubbles, dimension chains, tagged equipment, services as single lines with size and CL level, busway and tray, legend, general notes, key plan and (E) a typical single-line diagram. A label placer refuses overlaps; every `drawing` returns `qa {overlaps, missing, small, tags}`. The data centre pilot issues 12 drafted sheets (4 halls × GA/E/M), all at 1:100 on A0 with 0 overlaps (asserted in `tests/datacentre.mjs`).
 Not yet redone to this standard: roof plan, sections/elevations, fire/plumbing sheets, the older auto packs; IFC export does not yet carry grids.
 
-## Data hall rebuild from published reference designs (Nov 2026)
+### Data hall rebuild from published reference designs (Nov 2026)
 The pilot's halls were re-planned from a study of published GB300 / AI data-hall designs (NVIDIA DSX and SuperPOD, Vertiv RD027–030, Schneider RD108/RD101, OCP ODC 0.7, CEA draft 2022): report `reports/AI data hall drawing study.md` (outside the repo).
 - Each hall is single-bank: electrical gallery (28 line rooms, 4N/3 power, 7 blocks × A–D) south, data hall in the middle (14 pods of 2 × 8 GB300 NVL72 + 2 network racks per row, 7.3 m pitch, contained hot aisle), mechanical gallery (28 CDUs 1 + 1 per pod, 15 fan walls) north; south service block and north back-of-house with dock; transformer / generator yards and a 33 kV substation to the south.
 - Busways 4 × 800 A per row; TCS DN200, FWS DN700, CHW DN400 sized from flow (1.5 L/min/kW, ≤ 2.1 m/s); roof: 22 adiabatic dry coolers + 6 chillers.
@@ -622,7 +757,7 @@ The pilot's halls were re-planned from a study of published GB300 / AI data-hall
 - Hall A issues 8 sheets at 1:100 on A0 (HA1/HA2 × GA, E, M, roof), all with 0 overlaps and no missing labels (tests/datacentre.mjs).
 Still assumed: NBC 2016 egress distances, dry-cooler duty at Hyderabad conditions, room sizes, transformer spacing. Not yet drawn: yard layout, per-block SLD sheets, sections, fire/sprinkler plans.
 
-## Pilot drawing set completed (Nov 2026)
+### Pilot drawing set completed (Nov 2026)
 `dcStages()` now issues 46 sheets: drawing register, site plan (1:1000), Hall A at 1:100 in two parts (GA, electrical, mechanical, roof, fire and sprinkler), Hall A yards (1:200), sections A-A (1:100) and B-B (1:200), seven power-block single lines (4N/3, with line-load tables), and GA / E / M / roof plans for halls B–D.
 New drafting: `src/docs/draft2.js` (`block_sld`, `hall_section` with `cut {axis, at, look, depth, from, to, name}`, `site_plan`), `fire_plan` kind in draft.js (rated walls, FD ratings, exits, sprinklers), yard fire walls and roads, `drawing_setup {notes: {…, F}}`. Pre-action sprinklers are modelled (valve set, DN150 main, DN50 branches).
 QA: every scaled sheet has 0 overlapping labels and nothing unplaced (tests/datacentre.mjs).
