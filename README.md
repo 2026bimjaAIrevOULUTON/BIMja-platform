@@ -108,7 +108,7 @@ Each push to `main` runs the tests, builds the site and publishes it to GitHub P
 
 ## Construction-logistics pilot roadmap
 
-See [4D construction logistics and cinematic pilot](docs/4D-LOGISTICS-PILOT.md) for the assessed baseline, equipment/haul-road/excavation development plan, Unity/SketchUp/Blender integration boundaries and acceptance gates. This is a proposed capability roadmap; articulated equipment simulation and those external adapters are not yet shipped.
+See [4D construction logistics and cinematic pilot](docs/4D-LOGISTICS-PILOT.md) for the assessed baseline, equipment/haul-road/excavation development plan, Unity/SketchUp/Blender integration boundaries and acceptance gates. The original roadmap is now partially implemented: the browser logistics runtime and external adapter sources are shipped. See the runtime guide below for tested behaviour and remaining production gates.
 
 ### 4D site logistics
 Open **4D logistics → Synthetic pilot** for equipment, haul routes, excavation cells, staging and material stock, with deterministic seeking and conservative hazard screening. [Runtime guide and qualification boundaries](docs/LOGISTICS.md). This synthetic pilot is not an approved construction method or production cinematic qualification.
