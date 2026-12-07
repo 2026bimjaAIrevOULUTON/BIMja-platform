@@ -17,3 +17,5 @@ console.log('logistics: determinism, seeking, ledger, schema, joint limits, rout
 
 {const x=pilot();x.loads[0].end=45;assert.ok(validate(parseScenario(x)).findings.some(f=>f.rule==='loading-interlock'));x.loads[0].reach=1;assert.ok(validate(parseScenario(x)).findings.some(f=>f.rule==='loading-reach'));}
 {const x=pilot();x.terrain.push({...x.terrain[0],id:'overlap'});assert.throws(()=>parseScenario(x));}
+
+{const x={...pilot(),duration:1.05,equipment:[],routes:[],zones:[],terrain:[],transactions:[],phases:[],loads:[]};const b=bake(parseScenario(x),30);assert.equal(b.frames.length,33);assert.equal(b.frames.at(-1).time,1.05);}
