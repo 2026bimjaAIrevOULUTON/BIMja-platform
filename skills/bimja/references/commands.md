@@ -1,11 +1,21 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-210 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+215 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
-Domains: [rendering](#rendering) · [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [analytics](#analytics) · [code](#code) · [revit](#revit) · [qs](#qs) · [controls](#controls) · [im](#im) · [scan](#scan)
+Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#session) · [author](#author) · [coord](#coord) · [view](#view) · [cost](#cost) · [site](#site) · [geo](#geo) · [twin](#twin) · [brief](#brief) · [handover](#handover) · [docs](#docs) · [time](#time) · [analytics](#analytics) · [code](#code) · [revit](#revit) · [qs](#qs) · [controls](#controls) · [im](#im) · [scan](#scan)
+
+## logistics
+
+| Command | What it does | Args | Kind |
+|---|---|---|---|
+| `logistics_import` | Import a versioned construction logistics scenario or synthetic pilot | `scenario`: object?; `demo`: boolean? | write |
+| `logistics_validate` | Screen motion, routes, swept envelopes and material capacity; never certifies site safety | — | read |
+| `logistics_state` | Evaluate equipment, excavation and material ledger at a deterministic presentation time | `time`: seconds | read |
+| `logistics_export` | Export versioned JSON with deterministic baked poses for external animation | `fps`: 1–60?; `bake`: boolean? | read |
+| `logistics_preview` | Open logistics preview or seek to a time *(needs viewer)* | `time`: seconds?; `on`: boolean? | view |
 
 ## rendering
 
