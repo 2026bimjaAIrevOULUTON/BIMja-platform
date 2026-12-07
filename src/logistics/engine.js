@@ -10,7 +10,7 @@ export function parseScenario(input){
   const s=structuredClone(input);
   if(!s||s.version!==1||s.units!=='m'||s.up!=='Z')fail('Expected logistics version 1, metres, Z-up');
   if(!finite(s.duration)||s.duration<=0||s.duration>86400)fail('duration must be 0–86400 seconds');
-  if(!finite(s.days)||s.days<=0||!/^\d{4}-\d{2}-\d{2}$/.test(s.start)||!Number.isFinite(Date.parse(s.start)))fail('Valid start date and positive construction days required');
+  if(!finite(s.days)||s.days<=0||!/^\d{4}-\d{2}-\d{2}$/.test(s.start)||(!Number.isFinite(Date.parse(s.start))||new Date(s.start).toISOString().slice(0,10)!==s.start))fail('Valid start date and positive construction days required');
   for(const k of ['equipment','routes','zones','terrain','transactions','phases'])if(!Array.isArray(s[k])||s[k].length>2000)fail(k+' must be a bounded array');
   if(s.equipment.length>100||s.routes.reduce((n,r)=>n+(r.points?.length||0),0)>10000)fail('Scenario exceeds equipment/route complexity limits');
   const ids=new Set();const id=x=>{if(typeof x.id!=='string'||! /^[\w.-]{1,80}$/.test(x.id)||ids.has(x.id))fail('Missing or duplicate ID');ids.add(x.id);};
@@ -24,7 +24,8 @@ export function parseScenario(input){
   }
   for(const p of s.phases)interval(p);
   for(const c of s.terrain){if(!vector(c.min)||!vector(c.max)||c.min.some((x,i)=>x>=c.max[i])||!finite(c.cutAt)||c.cutAt<0||c.cutAt>s.duration||!finite(c.swell)||c.swell<=0||!s.zones.some(z=>z.id===c.yard))fail('Invalid excavation cell');}
-  for(const t of s.transactions){if(!finite(t.t)||t.t<0||t.t>s.duration||!finite(t.amount)||!['import','export','consume','transfer'].includes(t.kind)||t.amount<=0||!s.zones.some(z=>z.id===t.from)||t.kind==='transfer'&&!s.zones.some(z=>z.id===t.to))fail('Invalid loose-m3 transaction');}
+  for(let i=0;i<s.terrain.length;i++)for(const b of s.terrain.slice(i+1)){const a=s.terrain[i];if(a.min.every((v,j)=>v<b.max[j]&&a.max[j]>b.min[j]))fail('Overlapping excavation cells would double-count volume');}
+  for(const t of s.transactions){if(!finite(t.t)||t.t<0||t.t>s.duration||!finite(t.amount)||!['import','export','consume','transfer'].includes(t.kind)||t.amount<=0||!s.zones.some(z=>z.id===t.from)||t.kind==='transfer'&&!s.zones.some(z=>z.id===t.to))fail('Invalid loose-m3 transaction');if(t.compactionFactor!==undefined&&(t.kind!=='consume'||!finite(t.compactionFactor)||t.compactionFactor<=0))fail('Supply positive loose-to-compacted factor on a consumption only');}
   for(const l of s.loads||[]){interval(l);if(!s.equipment.some(e=>e.id===l.source)||!s.equipment.some(e=>e.id===l.target)||!finite(l.reach)||l.reach<=0||!finite(l.volume)||l.volume<=0)fail('Invalid loading event');}
   return s;
 }
@@ -37,10 +38,10 @@ export function equipmentPose(s,e,t){let position=[...e.at],yaw=e.yaw||0,speed=0
   return {id:e.id,type:e.type,position,yaw,speed,travel,route,joints,active:active(e,t),radius:e.radius};
 }
 export function evaluate(s,t){if(!finite(t)||t<0||t>s.duration)fail('Time outside scenario');
-  const stock=Object.fromEntries(s.zones.map(z=>[z.id,0]));let bank=0,loose=0,exported=0,imported=0,consumed=0;
+  const stock=Object.fromEntries(s.zones.map(z=>[z.id,0]));let bank=0,loose=0,exported=0,imported=0,consumed=0,compacted=0;
   const cuts=s.terrain.filter(c=>c.cutAt<=t);for(const c of cuts){const v=c.max.reduce((n,x,i)=>n*(x-c.min[i]),1);bank+=v;loose+=v*c.swell;stock[c.yard]+=v*c.swell;}
-  for(const x of s.transactions.filter(x=>x.t<=t)){if(x.kind==='import'){stock[x.from]+=x.amount;imported+=x.amount;}else{stock[x.from]-=x.amount;if(x.kind==='transfer')stock[x.to]+=x.amount;else if(x.kind==='export')exported+=x.amount;else consumed+=x.amount;}}
-  return {time:t,date:new Date(Date.parse(s.start)+t/s.duration*s.days*86400000).toISOString(),phase:s.phases.find(p=>active(p,t))?.name||'Complete',equipment:s.equipment.map(e=>equipmentPose(s,e,t)).filter(e=>e.active),zones:s.zones.filter(z=>active(z,t)).map(z=>z.id),cuts:cuts.map(c=>c.id),ledger:{unit:'loose m3',bank_m3:bank,cut_loose_m3:loose,imported,exported,consumed,stock,balance:loose+imported-exported-consumed-Object.values(stock).reduce((a,b)=>a+b,0)}};
+  for(const x of s.transactions.filter(x=>x.t<=t)){if(x.kind==='import'){stock[x.from]+=x.amount;imported+=x.amount;}else{stock[x.from]-=x.amount;if(x.kind==='transfer')stock[x.to]+=x.amount;else if(x.kind==='export')exported+=x.amount;else {consumed+=x.amount;if(x.compactionFactor)compacted+=x.amount*x.compactionFactor;}}}
+  return {time:t,date:new Date(Date.parse(s.start)+t/s.duration*s.days*86400000).toISOString(),phase:s.phases.find(p=>active(p,t))?.name||'Complete',equipment:s.equipment.map(e=>equipmentPose(s,e,t)).filter(e=>e.active),zones:s.zones.filter(z=>active(z,t)).map(z=>z.id),cuts:cuts.map(c=>c.id),ledger:{unit:'loose m3',bank_m3:bank,cut_loose_m3:loose,imported,exported,consumed,compacted_m3:compacted,stock,balance:loose+imported-exported-consumed-Object.values(stock).reduce((a,b)=>a+b,0)}};
 }
 // Conservative swept bounding boxes include every traversed route vertex, never only frame endpoints.
 function bounds(s,e,a,b){const ps=[equipmentPose(s,e,a).position,equipmentPose(s,e,b).position];for(const m of e.moves){if(m.start>=b||m.end<=a)continue;const r=s.routes.find(r=>r.id===m.route),len=routeLength(r);const f=t=>{const u=Math.max(0,Math.min(1,(t-m.start)/(m.end-m.start)));return len*u*u*(3-2*u);};let d=0;for(let i=0;i<r.points.length;i++){if(i)d+=distance(r.points[i-1],r.points[i]);if(d>=f(a)&&d<=f(b))ps.push(r.points[i]);}}return {min:[0,1,2].map(i=>Math.min(...ps.map(p=>p[i]))-(i===2?0:e.radius+Math.max(0,s.clearance||0)/2)),max:[0,1,2].map(i=>Math.max(...ps.map(p=>p[i]))+(i===2?e.size[2]:e.radius+Math.max(0,s.clearance||0)/2))};}
@@ -54,4 +55,4 @@ export function validate(s){const findings=[];const add=(rule,ids,interval,detai
   for(const t of times){const v=evaluate(s,t);for(const z of s.zones){const n=v.ledger.stock[z.id];if(n< -1e-6||n>z.capacity+1e-6)add('yard-capacity',[z.id],[t,t],`Loose m3 stock ${n}; capacity ${z.capacity}`);}}
   return {evaluator:VERSION,fingerprint:fingerprint(s),status:findings.length?'review-required':'screened-only',certified:false,assumptions:s.assumptions||[],findings};
 }
-export function bake(s,fps=30){if(!Number.isInteger(fps)||fps<1||fps>60||s.duration*fps>30000)fail('Bake limited to 30000 frames at 1–60 fps');return {version:1,evaluator:VERSION,fingerprint:fingerprint(s),units:'m',up:'Z',fps,scenario:s,validation:validate(s),frames:Array.from({length:Math.ceil(s.duration*fps)+1},(_,i)=>evaluate(s,Math.min(s.duration,i/fps)))};}
+export function bake(s,fps=30){if(!Number.isInteger(fps)||fps<1||fps>60||(s.duration*fps>30000||s.duration*fps*Math.max(1,s.equipment.length)>500000))fail('Bake limited to 30000 frames at 1–60 fps');return {version:1,evaluator:VERSION,fingerprint:fingerprint(s),units:'m',up:'Z',fps,scenario:s,validation:validate(s),frames:Array.from({length:Math.ceil(s.duration*fps)+1},(_,i)=>evaluate(s,Math.min(s.duration,i/fps)))};}
