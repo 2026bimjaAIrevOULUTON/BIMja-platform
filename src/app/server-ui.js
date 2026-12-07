@@ -27,7 +27,10 @@ export function installServerUI({ bus, toast }) {
     const g = await api("GET", `/api/projects/${id}`); pid = id; role = g.role; adopt(g.snapshot); es?.close();
     es = new EventSource(`/api/projects/${id}/events`);
     es.onmessage = (m) => { const ev = JSON.parse(m.data);
-      if (ev.type === "hello") { if (ev.rev !== bus.rev) resync("Caught up with changes made while this tab was disconnected."); return; } // (re)connect: catch up
+      // (re)connect: let this tab's pending changes reach the server first, then compare with the server's current
+      // revision and reload only if they still differ (a pending edit can put this tab ahead of the hello revision)
+      if (ev.type === "hello") { const target = pid; queue = queue.then(async () => { if (pid !== target) return;
+        const g = await api("GET", `/api/projects/${target}`); if (pid === target && g.project.rev !== bus.rev) { role = g.role; adopt(g.snapshot); info("Caught up with changes made while this tab was disconnected."); state(); } }).catch(() => {}); return; }
       if (ev.type === "command") { if (ev.entry.origin === TAB) return;
         if (ev.rev !== bus.rev + 1) return void resync("Reloaded from the server to stay in step.");
         remote = true; try { bus.execute({ ...ev.entry, id: `${ev.entry.id}:r`, apply: true }); } finally { remote = false; }
