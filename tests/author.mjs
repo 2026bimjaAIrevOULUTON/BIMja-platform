@@ -37,3 +37,10 @@ m.redo(); assert.ok(!m.data.elements.W1); m.undo();
 const d1 = m.elements.find(e=>e.mark==="D01"); const o0=d1.offset; m.execute({ cmd: "move", ids: [d1.id], by: [500, 0] }); assert.equal(m.el(d1.id).offset, o0+500);
 console.log("ok author:", JSON.stringify(m.execute({cmd:"inspect"}).counts), "rooms", JSON.stringify(rooms));
 export { m };
+
+{ // ids are never reused: the first level added after the default L1/L2 used to get id L1 again
+  const { Bus } = await import("../src/core/bus.js"); const { installCore } = await import("../src/core/handlers.js");
+  const b = installCore(new Bus()); for (const [n, e] of [["Level 3", 6000], ["Level 4", 9000]]) b.execute({ name: "level", args: { name: n, elevation: e }, actor: "human" });
+  const ids = b.model.data.levels.map((l) => l.id); if (new Set(ids).size !== ids.length) throw new Error(`duplicate level ids ${ids}`);
+  console.log(`ok author ids: levels ${ids.join(", ")} unique`);
+}
