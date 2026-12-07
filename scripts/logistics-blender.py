@@ -37,8 +37,9 @@ for z in s['zones']:
 for i,f in enumerate(data['frames']):
  present={e['id']:e for e in f['equipment']}
  for id,o in rigs.items():
-  e=present.get(id);o.hide_render=e is None;o.hide_viewport=e is None
-  o.keyframe_insert('hide_render',frame=i+1);o.keyframe_insert('hide_viewport',frame=i+1)
+  e=present.get(id)
+  for part in [o,*o.children_recursive]:
+   part.hide_render=e is None;part.hide_viewport=e is None;part.keyframe_insert('hide_render',frame=i+1);part.keyframe_insert('hide_viewport',frame=i+1)
   if e:
    o.location=e['position'];o.rotation_euler=(0,0,e['yaw']);o.keyframe_insert('location',frame=i+1);o.keyframe_insert('rotation_euler',frame=i+1)
    for key,joint in joints[id].items():
