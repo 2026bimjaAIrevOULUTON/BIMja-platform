@@ -1,0 +1,19 @@
+// Original procedural demonstration assets; not manufacturer machines or approved site inputs.
+export function pilot(){
+ const duration=120;const zone=(id,type,min,max,capacity=0)=>({id,type,min,max,capacity,start:0,end:duration,source:'synthetic demonstration'});
+ const equipment=(id,type,at,size,radius,start=0)=>({id,type,at,size,radius,start,end:duration,maxSpeed:8,maxAcceleration:3,licence:'BIMja original procedural geometry',moves:[],limits:{slew:[-180,180],boom:[-80,80],stick:[-100,100],bucket:[-90,90],bed:[0,55],hoist:[0,10]},poses:[]});
+ const excavator=equipment('EX01','excavator',[-12,0,0],[5,2.8,3],4,12);
+ excavator.poses=[{t:12,joints:{slew:0,boom:15,stick:-40,bucket:35}},{t:22,joints:{slew:0,boom:-20,stick:20,bucket:-40}},{t:30,joints:{slew:75,boom:35,stick:-20,bucket:40}},{t:38,joints:{slew:75,boom:35,stick:-20,bucket:-30}},{t:46,joints:{slew:0,boom:15,stick:-40,bucket:35}}];
+ const truck=equipment('TR01','tipper',[-10,8,0],[6,2.6,3],3.5,15);truck.moves=[{route:'haul-out',start:40,end:60},{route:'return',start:67,end:90}];truck.poses=[{t:15,joints:{bed:0}},{t:60,joints:{bed:0}},{t:63,joints:{bed:45}},{t:66,joints:{bed:0}}];
+ const truck2=equipment('TR02','tipper',[22,16,0],[6,2.6,3],3.5,5);
+ const loader=equipment('LD01','loader',[18,-10,0],[4,2.5,3],3,75);loader.moves=[{route:'yard',start:80,end:110}];
+ const crane=equipment('CR01','crane',[4,-10,0],[7,3,3.5],12,70);crane.poses=[{t:70,joints:{slew:0,boom:40,hoist:2}},{t:85,joints:{slew:70,boom:55,hoist:7}},{t:95,joints:{slew:100,boom:40,hoist:3}}];
+ const mixer=equipment('MX01','mixer',[25,-14,0],[7,2.6,3.5],4,90);const person=equipment('P01','person',[-28,-15,0],[.5,.5,1.8],.4);person.moves=[{route:'walk',start:5,end:115}];
+ return {version:1,name:'BIMja synthetic 4D logistics pilot',units:'m',up:'Z',start:'2026-12-07',days:40,duration,seed:20,clearance:1,maxGrade:.1,modelRevision:'synthetic',scheduleRevision:'pilot-1',drawingIssueStatus:'WIP',assumptions:['Fictional site and original simplified rigs. No surveyed terrain or machine load chart.','Time compressed: 40 construction days in 120 presentation seconds.','Clearance 1 m and grade 10% are demonstration inputs, not approved design criteria.','Conservative hazard screening; corner steering, bearing capacity, excavation slopes and lift engineering require review.'],equipment:[excavator,truck,truck2,loader,crane,mixer,person],
+ routes:[{id:'haul-out',width:7,points:[[-10,8,0],[15,8,0],[24,8,0],[24,-2,0]]},{id:'return',width:7,points:[[24,-2,0],[30,-2,0],[30,20,0],[-10,20,0],[-10,8,0]]},{id:'yard',width:6,points:[[18,-10,0],[18,-18,0]]},{id:'walk',width:2,points:[[-28,-15,0],[-28,20,0]]}],
+ zones:[zone('pedestrian','pedestrian',[-30,-20,-.1],[-26,25,2]),zone('emergency','emergency',[-25,-25,-.1],[35,-22,4]),zone('spoil','yard',[20,-7,0],[30,3,5],2000),zone('rebar','yard',[10,-20,0],[23,-12,3],100),zone('topsoil','yard',[-22,15,0],[-14,22,4],500),zone('welfare','welfare',[-24,-18,0],[-17,-10,3]),zone('holding','staging',[18,12,0],[29,20,3]),zone('crane-pad','staging',[0,-16,0],[8,-7,1])],
+ terrain:[{id:'cut-A',min:[-18,-7,-1],max:[-8,4,0],cutAt:22,swell:1.2,yard:'topsoil'},{id:'cut-B',min:[-18,-7,-3],max:[-8,4,-1],cutAt:40,swell:1.2,yard:'spoil'},{id:'cut-C',min:[-8,-7,-3],max:[2,4,0],cutAt:56,swell:1.2,yard:'spoil'}],
+ loads:[{source:'EX01',target:'TR01',start:30,end:38,reach:9,volume:15}],
+ transactions:[{t:65,kind:'export',from:'spoil',amount:15},{t:75,kind:'import',from:'rebar',amount:30},{t:90,kind:'consume',from:'rebar',amount:20},{t:110,kind:'consume',from:'spoil',amount:180,compactionFactor:.85}],
+ phases:['Mobilise and segregate access','Strip topsoil','Excavate, load and haul','Formation inspection and blinding','Rebar, formwork and crane lift','Concrete, cure and strip','Backfill and relocate yards'].map((name,i)=>({id:'phase-'+i,name,start:[0,12,25,65,75,95,110][i],end:[12,25,65,75,95,110,120][i]}))};
+}
