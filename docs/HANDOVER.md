@@ -1,3 +1,5 @@
+> This handover is from 18–21 Nov 2026 and is kept for history. For the current state, verification and next steps, start from [STATUS.md](STATUS.md).
+
 # BIMja: handover (18–21 Nov 2026)
 
 What has been built, where it lives, what was decided, and what is still open. Written so a new person (or a new Claude session) can pick up without the chat history.
