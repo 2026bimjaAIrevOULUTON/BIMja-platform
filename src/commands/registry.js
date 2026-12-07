@@ -9,6 +9,11 @@ const c = (name, domain, help, o = {}) => ({ name, domain, help, status: "live",
 const stub = (name, domain, help, milestone) => ({ name, domain, help: `${help} (arrives in ${milestone})`, status: "stub", args: {}, refusals: ["not_implemented"], milestone });
 
 export const REGISTRY = [
+  c("logistics_import","logistics","Import a versioned construction logistics scenario or synthetic pilot",{args:{scenario:"object?",demo:"boolean?"},ui_path:"#logisticsWorkspace"}),
+  c("logistics_validate","logistics","Screen motion, routes, swept envelopes and material capacity; never certifies site safety",{kind:"read",ui_path:"#logisticsWorkspace"}),
+  c("logistics_state","logistics","Evaluate equipment, excavation and material ledger at a deterministic presentation time",{kind:"read",args:{time:"seconds"},ui_path:"#logisticsWorkspace"}),
+  c("logistics_export","logistics","Export versioned JSON with deterministic baked poses for external animation",{kind:"read",args:{fps:"1–60?",bake:"boolean?"},ui_path:"#logisticsWorkspace"}),
+  c("logistics_preview","logistics","Open logistics preview or seek to a time",{kind:"view",needs:"viewer",args:{time:"seconds?",on:"boolean?"},ui_path:"#logisticsWorkspace"}),
   c("render_preview","rendering","Start or stop an experimental live WebGPU raster or progressive path-traced preview; WebGL interaction remains available",{kind:"view",needs:"viewer",args:{on:"boolean",mode:"webgpu|quality?"},ui_path:"#renderWorkspace"}),
   c("render_capabilities", "rendering", "Report runtime rendering support; probe:true initializes a WebGPU smoke render", {"kind":"read","args":{"probe":"boolean?","qualify":"boolean?","codecs":"boolean? (explicit VP9 probe)"},"ui_path":"#renderWorkspace"}),
   c("render_settings", "rendering", "Read versioned render profiles, materials, assets and camera paths", {"kind":"read","ui_path":"#renderWorkspace"}),

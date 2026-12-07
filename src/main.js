@@ -299,6 +299,10 @@ bus.register("select", (a) => { const e = typeof a.id === "string" && bus.model.
 bus.register("isolate", (a) => { const ids = a.ids || []; viewer.highlight(ids, ids.length > 0); if (ids.length) viewer.fit(ids); return { isolated: ids.length }; }, { kind: "view" });
 bus.register("section", (a) => { const t = Math.max(0, Math.min(1, Number(a.height ?? 1))); $("#section").value = t; viewer.setSection(t); return { section: t }; }, { kind: "view" });
 bus.register("camera", (a) => { viewer.fit(a.fit); return { ok: true }; }, { kind: "view" });
+let logisticsUI;
+const ensureLogistics=()=>logisticsUI ||= import("./logistics/browser.js").then(m=>m.installLogisticsUI({bus,viewer,run,downloadBlob})).catch(e=>{logisticsUI=null;throw e;});
+bus.register("logistics_preview",async(a,cmd,b)=>{await ensureLogistics();return bus.handlers.get("logistics_preview").run(a,cmd,b);},{kind:"view"});
+document.querySelector("#logisticsWorkspace").onclick=()=>ensureLogistics().then(ui=>ui.open()).catch(e=>toast(e.message));
 let rendering;
 const ensureRendering = () => rendering ||= Promise.all([import("./render/browser.js"), import("./app/render-ui.js")]).then(([engine,uiModule])=>{
   const context={bus,viewer,run,toast,downloadBlob,resolveElement:resolveEl};

@@ -19,6 +19,7 @@ import { installScan } from "../scan/commands.js";
 import { installControls } from "../controls/commands.js";
 import { installField } from "../field/commands.js";
 import { installMedia } from "../field/media.js";
+import { installLogistics } from "../logistics/commands.js";
 import { installRender } from "../render/commands.js";
 import { installQS } from "../qs/commands.js";
 import { installCode } from "../code/commands.js";
@@ -88,6 +89,7 @@ export function installCore(bus) {
   installCode(bus);
   installAnalytics(bus);
   installRender(bus);
+  installLogistics(bus);
   return bus;
 }
 

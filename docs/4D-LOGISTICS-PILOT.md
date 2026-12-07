@@ -1,11 +1,11 @@
 # 4D construction logistics and cinematic pilot
-Status: proposed implementation plan, not a delivered simulator or approved method statement.
+Status: original PR20 specification. A partial runtime is now implemented; see [LOGISTICS.md](LOGISTICS.md) for exact delivered scope and remaining acceptance gates. This document preserves the full target.
 Assessment date: 7 December 2026. Source baseline: 6d78b72e8ce1264676277615f9e6deb35875043a.
 
 ## Decision
 Keep BIMja as the authoritative model/schedule/identity and review layer. Extend its deterministic 4D evaluator to drive equipment, terrain phases and logistics. Use external Blender/Cycles as the first cinematic delivery route because an offline scene export already exists. Add a separate Unity adapter for interactive equipment rehearsal and optional desktop HDRP output. SketchUp Web is an optional asset/layout authoring input. Puter Blender Web is an experimental authoring/rendering compatibility track, not the production dependency.
 
-This update defines capabilities and acceptance criteria; it adds no runtime commands or implemented equipment simulator. Do not increase the documented command count or mark these capabilities shipped.
+The original PR20 update defined capabilities and acceptance criteria only. The subsequent runtime adds five logistics commands; production gates below remain mandatory where not evidenced in LOGISTICS.md.
 
 ## Evidence and access
 - Current registry exposes activity dependencies and timeline visibility, named model zones, field permits and H&S records. These are useful foundations, not swept-volume equipment safety checks.
