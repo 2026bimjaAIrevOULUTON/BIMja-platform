@@ -1,0 +1,44 @@
+[
+  {
+    "browser": "chromium",
+    "passed": true,
+    "result": {
+      "overlaySegments": 51,
+      "gpu": {
+        "headless": false,
+        "webgl": true,
+        "realtime": true,
+        "manifest": true,
+        "webgpu": false,
+        "pathtracer": false,
+        "qualityDisabled": false,
+        "codecs": [],
+        "offline": "external-local-adapter",
+        "reason": "No WebGPU adapter",
+        "verified": []
+      },
+      "video": {
+        "file": "render.webm",
+        "codec": "VP9",
+        "sha256": "sha256:fa9aeffa78ed7685c4ee70bddc3d5e0b07a8835c0bf3fc123fe6991cdcd1845c"
+      },
+      "videoError": null,
+      "caps": {
+        "headless": false,
+        "webgl": true,
+        "realtime": true,
+        "manifest": true,
+        "webgpu": false,
+        "pathtracer": false,
+        "qualityDisabled": true,
+        "codecs": [],
+        "offline": "external-local-adapter",
+        "reason": "WebGPU requires an explicit probe; WebGL remains active"
+      },
+      "pngHeader": "data:image/png;base64,",
+      "denied": false,
+      "frames": 2,
+      "incomplete": false
+    }
+  }
+]
