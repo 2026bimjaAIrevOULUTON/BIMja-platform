@@ -61,6 +61,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: npx playwright install --with-deps chromium firefox
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg blender xvfb python3-numpy
+      - run: node tests/logistics-blender.mjs
       - run: node tests/logistics-browser.mjs
       - run: xvfb-run -a node tests/render-browser.mjs
         env:

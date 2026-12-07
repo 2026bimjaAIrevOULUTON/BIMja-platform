@@ -14,6 +14,6 @@ export function pilot(){
  zones:[zone('pedestrian','pedestrian',[-30,-20,-.1],[-26,25,2]),zone('emergency','emergency',[-25,-25,-.1],[35,-22,4]),zone('spoil','yard',[20,-7,0],[30,3,5],2000),zone('rebar','yard',[10,-20,0],[23,-12,3],100),zone('topsoil','yard',[-22,15,0],[-14,22,4],500),zone('welfare','welfare',[-24,-18,0],[-17,-10,3]),zone('holding','staging',[18,12,0],[29,20,3]),zone('crane-pad','staging',[0,-16,0],[8,-7,1])],
  terrain:[{id:'cut-A',min:[-18,-7,-1],max:[-8,4,0],cutAt:22,swell:1.2,yard:'topsoil'},{id:'cut-B',min:[-18,-7,-3],max:[-8,4,-1],cutAt:40,swell:1.2,yard:'spoil'},{id:'cut-C',min:[-8,-7,-3],max:[2,4,0],cutAt:56,swell:1.2,yard:'spoil'}],
  loads:[{source:'EX01',target:'TR01',start:30,end:38,reach:9,volume:15}],
- transactions:[{t:65,kind:'export',from:'spoil',amount:15},{t:75,kind:'import',from:'rebar',amount:30},{t:90,kind:'consume',from:'rebar',amount:20},{t:110,kind:'consume',from:'spoil',amount:180}],
+ transactions:[{t:65,kind:'export',from:'spoil',amount:15},{t:75,kind:'import',from:'rebar',amount:30},{t:90,kind:'consume',from:'rebar',amount:20},{t:110,kind:'consume',from:'spoil',amount:180,compactionFactor:.85}],
  phases:['Mobilise and segregate access','Strip topsoil','Excavate, load and haul','Formation inspection and blinding','Rebar, formwork and crane lift','Concrete, cure and strip','Backfill and relocate yards'].map((name,i)=>({id:'phase-'+i,name,start:[0,12,25,65,75,95,110][i],end:[12,25,65,75,95,110,120][i]}))};
 }
