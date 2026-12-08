@@ -77,10 +77,10 @@ bimja.describe();                              // counts, storeys, issues, bound
 
 ## Known limits
 - Authored clash checks include ordinary walls (with hosted voids), floors and roofs. Review unsupported-element diagnostics; this is not a construction approval.
-- COBie export does not yet include systems or equipment spaces.
-- PDF fonts are not embedded; some viewers show "m²" as "m".
+- PDF text uses embedded Roboto (Latin repertoire); non-Latin scripts are not yet supported.
 - Browser-engine regression checks run in CI. Physical Safari/iOS/Android and WebGPU hardware qualification remain separate; see the rendering guide.
 - Landmark samples are simplified studies, not survey-accurate models.
+- Current status, what was verified and the next development plan: [docs/STATUS.md](docs/STATUS.md).
 
 Drawings and models made with BIMja must be checked by a qualified professional before they are used for design, construction or permit submission.
 
