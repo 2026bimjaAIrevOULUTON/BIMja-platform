@@ -1,0 +1,27 @@
+{
+ "about": "Geolocate the model (Dubai), sun position and a solar study on the roof.",
+ "commands": [
+  {
+   "name": "geolocate",
+   "args": {
+    "lat": 25.2048,
+    "lon": 55.2708,
+    "timezone": 4
+   }
+  },
+  {
+   "name": "sun",
+   "args": {
+    "date": "2026-06-21",
+    "time": "12:00"
+   }
+  },
+  {
+   "name": "solar_study",
+   "args": {
+    "date": "2026-06-21",
+    "step_min": 60
+   }
+  }
+ ]
+}
