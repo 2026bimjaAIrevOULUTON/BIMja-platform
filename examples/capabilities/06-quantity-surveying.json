@@ -1,0 +1,46 @@
+{
+ "about": "NRM2 bill of quantities measured from the model, progress at month end, then an interim valuation with 5% retention.",
+ "commands": [
+  {
+   "name": "auto_sequence",
+   "args": {
+    "start": "2026-01-05"
+   }
+  },
+  {
+   "name": "cost",
+   "args": {
+    "sample": true
+   }
+  },
+  {
+   "name": "progress",
+   "args": {
+    "data_date": "2026-03-31",
+    "updates": [
+     {
+      "activity": "A01",
+      "percent": 100
+     },
+     {
+      "activity": "A02",
+      "percent": 60
+     }
+    ]
+   }
+  },
+  {
+   "name": "boq",
+   "args": {
+    "format": "xlsx"
+   }
+  },
+  {
+   "name": "valuation",
+   "args": {
+    "date": "2026-03-31",
+    "retention_percent": 5
+   }
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "about": "ISO 19650 set-up: project standard, a naming check with automatic fix, and the information-management audit score.",
+ "commands": [
+  {
+   "name": "im_setup",
+   "args": {
+    "project_code": "BJA",
+    "originator": "BJA",
+    "starter": true
+   }
+  },
+  {
+   "name": "im_naming",
+   "args": {
+    "names": [
+     "bja_bja_zz_zz_m3_a_1"
+    ],
+    "fix": true
+   }
+  },
+  {
+   "name": "im_audit",
+   "args": {}
+  }
+ ]
+}

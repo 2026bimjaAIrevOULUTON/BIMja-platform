@@ -1,0 +1,23 @@
+{
+ "about": "The delivery team of role agents for the project type, the responsibility matrix and delivery status.",
+ "commands": [
+  {
+   "name": "team_assemble",
+   "args": {
+    "type": "building"
+   }
+  },
+  {
+   "name": "team",
+   "args": {}
+  },
+  {
+   "name": "responsibility_matrix",
+   "args": {}
+  },
+  {
+   "name": "delivery_status",
+   "args": {}
+  }
+ ]
+}

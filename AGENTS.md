@@ -1,7 +1,7 @@
 # Agents working on or with BIMja
 
 To **operate** BIMja (build models, drawings, schedules, cost, handover), use the skill in `skills/bimja/`:
-read `skills/bimja/SKILL.md` first. It covers connecting (MCP attached/headless, or the runner
+read `skills/bimja/SKILL.md` first, and `CAPABILITIES.md` for a runnable example of each capability. It covers connecting (MCP attached/headless, or the runner
 `node skills/bimja/scripts/bimja.mjs plan.json --out out/`), every command family and the drawing QA rule.
 Codex finds it via `.codex/skills/bimja`; Cursor and Claude Code can read it from here.
 
