@@ -104,7 +104,7 @@ export class Bus {
     // commit
     this.restore(after);
     this.rev++; this.history.push(diff);
-    this.undoStack.push({ session: cmd.session, before }); this.redoStack = [];
+    this.undoStack.push({ session: cmd.session, before, actor: cmd.actor }); this.redoStack = [];
     const entry = { id: cmd.id, name: cmd.name, args: cmd.args, actor: cmd.actor, session: cmd.session, rev: this.rev, changed: ids };
     this.log.push(entry);
     const result = { ok: true, rev: this.rev, changed: ids, diff, data };
@@ -138,13 +138,18 @@ export class Bus {
     this.emit({type:"proposal_rejected",id:pid});return ok;
   }
 
+  /** Who made the changes the next undo (or redo) would reverse: every actor in that session group. */
+  undoActors() { const st = this.undoStack; if (!st.length) return []; const session = st[st.length - 1].session; const out = new Set();
+    for (let i = st.length - 1; i >= 0; i--) { out.add(st[i].actor); if (session == null || i === 0 || st[i - 1].session !== session) break; } return [...out].filter(Boolean); }
+  redoActors() { return (this.redoStack[this.redoStack.length - 1]?.actors || []).filter(Boolean); }
   /** Undo the last session (an agent's whole run undoes as one step). */
   undo() {
     if (!this.undoStack.length) return false;
     const session = this.undoStack[this.undoStack.length - 1].session; const cur = this.snapshot();
     let first;
-    do { first = this.undoStack.pop(); } while (session != null && this.undoStack.length && this.undoStack[this.undoStack.length - 1].session === session);
-    this.redoStack.push({ session, after: cur, before: first.before });
+    const actors = new Set();
+    do { first = this.undoStack.pop(); actors.add(first.actor); } while (session != null && this.undoStack.length && this.undoStack[this.undoStack.length - 1].session === session);
+    this.redoStack.push({ session, after: cur, before: first.before, actors: [...actors] });
     const elsBefore = clone(this.model.data.elements); this.restore(first.before);
     const diff = diffElements(elsBefore, this.model.data.elements); this.rev++; this.history.push(diff);
     this.log.push({ id: uid(), name: "undo", args: {}, actor: "human", session, rev: this.rev, changed: changedIds(diff) });
@@ -152,7 +157,7 @@ export class Bus {
   }
   redo() {
     const r = this.redoStack.pop(); if (!r) return false;
-    const elsBefore = clone(this.model.data.elements); this.undoStack.push({ session: r.session, before: r.before }); this.restore(r.after);
+    const elsBefore = clone(this.model.data.elements); this.undoStack.push({ session: r.session, before: r.before, actor: r.actors?.[0] }); this.restore(r.after);
     const diff = diffElements(elsBefore, this.model.data.elements); this.rev++; this.history.push(diff);
     this.log.push({ id: uid(), name: "redo", args: {}, actor: "human", session: r.session, rev: this.rev, changed: changedIds(diff) });
     this.emit({ type: "applied", entry: this.log[this.log.length - 1], result: { diff } }); return true;

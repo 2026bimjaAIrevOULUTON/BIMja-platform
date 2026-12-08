@@ -57,7 +57,7 @@
     "three-gpu-pathtracer": "0.0.30",
     "three-mesh-bvh": "0.10.0",
     "web-ifc": "^0.0.79",
-    "ws": "8.18.3"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "aedes": "1.2.0",

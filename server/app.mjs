@@ -40,7 +40,7 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
       for (const r of REGISTRY) if (r.needs === "viewer") bus.register(r.name, () => { throw Object.assign(new Error(`${r.name} needs the browser view`), { code: "unavailable" }); }, { kind: "read" });
       const snap = S.snapshot(projectId);
       if (snap?.model) { bus.model.data = JSON.parse(JSON.stringify(snap.model)); bus.extra = JSON.parse(JSON.stringify(snap.extra || {})); bus.rev = snap.rev || 0; bus.log = snap.log || []; }
-      return { bus, clients: new Set(), blobsSaved: new Set() };
+      return { pid: projectId, bus, clients: new Set(), blobsSaved: new Set() };
     })().catch((e) => { hot.delete(projectId); throw e; }));
     return hot.get(projectId);
   }
@@ -52,7 +52,12 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
   const who = (req) => S.sessionUser(cookie(req, "bimja_session") || (bearer(req)?.startsWith("bjk_") ? null : bearer(req)));
   const need = (req) => who(req) || E(401, "sign in first");
   const member = (u, pid, min = "viewer") => { if (!S.project(pid)) E(404, "no such project"); const role = S.role(pid, u.id); if (!role) E(404, "no such project"); if (rank(role) < rank(min)) E(403, `needs the ${min} role (you are ${role})`); return role; };
-  const sse = (h, ev) => { const line = `data: ${JSON.stringify(ev)}\n\n`; for (const c of h.clients) c.write(line); };
+  // live listeners: each remembers its user and session; a listener whose session ended or who left the project is
+  // cut off before the next event (and checked again on every keep-alive and after member or password changes)
+  const stillAllowed = (h, c) => { const u = S.sessionUser(c.token); return !!(u && u.id === c.uid && S.role(h.pid, c.uid)); };
+  const prune = (h) => { for (const c of h.clients) if (!stillAllowed(h, c)) { h.clients.delete(c); try { c.res.end(); } catch {} } };
+  const pruneAll = async () => { for (const hp of hot.values()) { try { prune(await hp); } catch {} } };
+  const sse = (h, ev) => { prune(h); const line = `data: ${JSON.stringify(ev)}\n\n`; for (const c of h.clients) c.res.write(line); };
   const persistBlobs = (pid, h) => { for (const [hash, data] of h.bus.blobs || []) if (!h.blobsSaved.has(hash)) { const m = /^data:([^;]+);base64,/.exec(data); S.putBlob(pid, hash, m?.[1] || "application/octet-stream", Buffer.from(String(data).replace(/^data:[^,]+,/, ""), "base64")); h.blobsSaved.add(hash); } };
 
   const routes = [];
@@ -69,9 +74,9 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
     res.setHeader("set-cookie", `bimja_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${14 * 86400}${secureCookies ? "; Secure" : ""}`);
     return { user: S.user(u.id), ...(req.headers["x-bimja-client"] === "cli" ? { token } : {}) };
   });
-  on("POST", "/api/logout", async (req, res) => { S.endSession(cookie(req, "bimja_session") || bearer(req)); res.setHeader("set-cookie", "bimja_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"); return { ok: true }; });
+  on("POST", "/api/logout", async (req, res) => { S.endSession(cookie(req, "bimja_session") || bearer(req)); await pruneAll(); res.setHeader("set-cookie", "bimja_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"); return { ok: true }; });
   on("GET", "/api/me", (req) => ({ user: need(req) }));
-  on("POST", "/api/me/password", async (req) => { const u = need(req); const b = await json(req); if (!checkPassword(b.current, S.userByEmail(u.email).pass)) E(403, "current password is wrong"); S.setPassword(u.id, b.next); return { ok: true, note: "signed out everywhere: sign in again" }; });
+  on("POST", "/api/me/password", async (req) => { const u = need(req); const b = await json(req); if (!checkPassword(b.current, S.userByEmail(u.email).pass)) E(403, "current password is wrong"); S.setPassword(u.id, b.next); await pruneAll(); return { ok: true, note: "signed out everywhere: sign in again" }; });
   on("GET", "/api/users", (req) => { const u = need(req); if (!u.admin) E(403, "admins only"); return { users: S.users() }; });
   on("POST", "/api/users", async (req) => { const u = who(req); const b = await json(req); if (!(u?.admin || allowSignup)) E(403, "admins create accounts"); return { user: S.createUser({ ...b, admin: u?.admin ? !!b.admin : false }) }; });
 
@@ -79,7 +84,7 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
   on("POST", "/api/projects", async (req) => { const u = need(req); const b = await json(req); const name = String(b.name || "").trim() || E(400, "give the project a name");
     const snap = b.project ? (b.project.format === "bimja-project" ? b.project : E(400, "project must be a .bimja.json (format bimja-project)")) : null; return { project: S.createProject({ name, userId: u.id, snapshot: snap }) }; });
   on("GET", "/api/projects/:id", async (req, res, p) => { const u = need(req); const role = member(u, p.id); const h = await busFor(p.id); return { project: S.project(p.id), role, snapshot: h.bus.saveProject() }; });
-  on("DELETE", "/api/projects/:id", async (req, res, p) => { const u = need(req); member(u, p.id, "owner"); const hp = hot.get(p.id); hot.delete(p.id); if (hp) (await hp).clients.forEach((c) => c.end()); S.deleteProject(p.id); return { deleted: p.id }; });
+  on("DELETE", "/api/projects/:id", async (req, res, p) => { const u = need(req); member(u, p.id, "owner"); const hp = hot.get(p.id); hot.delete(p.id); if (hp) (await hp).clients.forEach((c) => c.res.end()); S.deleteProject(p.id); return { deleted: p.id }; });
   on("GET", "/api/projects/:id/members", (req, res, p) => { member(need(req), p.id); return { members: S.members(p.id) }; });
   on("POST", "/api/projects/:id/members", async (req, res, p) => {
     const u = need(req); const mine = member(u, p.id, "manager"); const b = await json(req); const target = S.userByEmail(b.email) || E(404, `no account for ${b.email}: an admin creates it first`);
@@ -87,7 +92,7 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
     const cur = S.role(p.id, target.id);
     if ((role === "owner" || cur === "owner") && mine !== "owner") E(403, "only an owner grants or removes the owner role");
     if (cur === "owner" && role !== "owner" && S.owners(p.id) <= 1) E(409, "a project keeps at least one owner");
-    S.setMember(p.id, target.id, role); return { members: S.members(p.id) };
+    S.setMember(p.id, target.id, role); await pruneAll(); return { members: S.members(p.id) };
   });
   on("POST", "/api/projects/:id/commands", async (req, res, p) => {
     const u = need(req); const role = member(u, p.id); const b = await json(req); const name = String(b.name || "");
@@ -96,7 +101,10 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
     const h = await busFor(p.id); const bus = h.bus;
     const agent = typeof req.headers["x-bimja-agent"] === "string" && /^[a-z0-9_-]{1,40}$/i.test(req.headers["x-bimja-agent"]) ? `agent:${req.headers["x-bimja-agent"]}` : null;
     const actor = agent || `user:${u.email}`;
-    if (name === "undo" || name === "redo") { const last = [...bus.log].reverse().find((e) => e.name !== "undo" && e.name !== "redo"); if (name === "undo" && last && last.actor !== actor && rank(role) < rank("manager")) E(409, `the last change is ${last.actor}'s: undo your own changes, or ask a manager`); }
+    // undo and redo reverse whole session groups: every person in the group must be you (agents' changes count as
+    // nobody's), unless you are a manager
+    if ((name === "undo" || name === "redo") && rank(role) < rank("manager")) { const other = (name === "undo" ? bus.undoActors() : bus.redoActors()).find((a) => a !== actor && !String(a).startsWith("agent:"));
+      if (other) E(409, `the change to ${name} is ${other}'s: ${name} your own changes, or ask a manager`); }
     if ((name === "apply_proposal" || name === "reject_proposal") && agent) E(403, "people apply proposals");
     if (name === "apply_proposal") {
       const proposal = bus.proposals.get(b.args?.id);
@@ -104,20 +112,22 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
     }
     const before = bus.rev;
     const r = bus.execute({ id: b.id, name, args: b.args || {}, rev: b.rev, actor, session: b.session, apply: agent ? false : true });
+    const origin = typeof b.origin === "string" ? b.origin.slice(0, 40) : null;
     if (r.ok && bus.rev !== before) {
       persistBlobs(p.id, h); const entry = bus.log[bus.log.length - 1];
       // the audit records what changed: for apply_proposal that is the agent's command, approved by this person
       const rec = { name: entry?.name ?? name, args: entry?.args ?? b.args ?? {}, actor: name === "undo" || name === "redo" ? actor : entry?.actor ?? actor };
       S.commit(p.id, { rev: bus.rev, snapshot: bus.saveProject(), entry: { user_id: u.id, ...rec } });
-      sse(h, { type: "command", rev: bus.rev, entry: { id: entry?.id, ...rec, session: b.session || null }, by: u.email });
+      sse(h, { type: "command", rev: bus.rev, entry: { id: entry?.id, ...rec, session: b.session || null, origin }, by: u.email });
     } else if (r.ok && r.proposal) sse(h, { type: "proposal", id: r.proposal, name, actor });
     const { diff, ...rest } = r; return rest;
   });
   on("GET", "/api/projects/:id/events", async (req, res, p) => {
-    member(need(req), p.id); const h = await busFor(p.id);
+    const u = need(req); member(u, p.id); const h = await busFor(p.id);
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
-    res.write(`data: ${JSON.stringify({ type: "hello", rev: h.bus.rev })}\n\n`); h.clients.add(res);
-    const ping = setInterval(() => res.write(": ping\n\n"), 25000); req.on("close", () => { clearInterval(ping); h.clients.delete(res); });
+    const c = { res, uid: u.id, token: cookie(req, "bimja_session") || bearer(req) };
+    res.write(`data: ${JSON.stringify({ type: "hello", rev: h.bus.rev })}\n\n`); h.clients.add(c);
+    const ping = setInterval(() => { if (!stillAllowed(h, c)) { h.clients.delete(c); res.end(); } else res.write(": ping\n\n"); }, 25000); req.on("close", () => { clearInterval(ping); h.clients.delete(c); });
     return undefined; // streaming
   });
   on("GET", "/api/projects/:id/audit", (req, res, p, url) => { member(need(req), p.id); return { entries: S.audit(p.id, { after: +url.searchParams.get("after") || 0, limit: +url.searchParams.get("limit") || 200 }) }; });
@@ -156,6 +166,6 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
     send(res, 404, { error: "no such endpoint" });
   }
   server.store = S; server.hot = hot;
-  server.on("close", async () => { for (const hp of hot.values()) { try { for (const c of (await hp).clients) c.end(); } catch {} } S.close(); });
+  server.on("close", async () => { for (const hp of hot.values()) { try { for (const c of (await hp).clients) c.res.end(); } catch {} } S.close(); });
   return server;
 }
