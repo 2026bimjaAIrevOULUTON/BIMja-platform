@@ -1,0 +1,27 @@
+{
+ "about": "4D construction logistics: the synthetic pilot (equipment, routes, zones, excavation, material ledger), its screening checks and a baked export for Blender or Unity.",
+ "commands": [
+  {
+   "name": "logistics_import",
+   "args": {
+    "demo": true
+   }
+  },
+  {
+   "name": "logistics_validate",
+   "args": {}
+  },
+  {
+   "name": "logistics_state",
+   "args": {
+    "time": 120
+   }
+  },
+  {
+   "name": "logistics_export",
+   "args": {
+    "fps": 2
+   }
+  }
+ ]
+}

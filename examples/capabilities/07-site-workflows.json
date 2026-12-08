@@ -1,0 +1,37 @@
+{
+ "about": "Site records under FIDIC 2017: an RFI and an NCR with their state changes and the register as Excel.",
+ "commands": [
+  {
+   "name": "field_setup",
+   "args": {
+    "contract": "fidic2017"
+   }
+  },
+  {
+   "name": "field_record",
+   "args": {
+    "type": "rfi",
+    "title": "Lintel level at door D1",
+    "by": "Site Engineer"
+   }
+  },
+  {
+   "name": "field_record",
+   "args": {
+    "type": "ncr",
+    "title": "Honeycombing at slab edge",
+    "by": "QA/QC Engineer"
+   }
+  },
+  {
+   "name": "field_register",
+   "args": {}
+  },
+  {
+   "name": "field_register",
+   "args": {
+    "format": "xlsx"
+   }
+  }
+ ]
+}

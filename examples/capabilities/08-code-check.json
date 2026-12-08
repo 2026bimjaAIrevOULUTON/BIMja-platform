@@ -1,0 +1,25 @@
+{
+ "about": "Dubai Building Code 2021 screening of rooms, heights, doors and stairs; failures raised as RFIs.",
+ "commands": [
+  {
+   "name": "code_check",
+   "args": {
+    "code": "dbc-2021"
+   }
+  },
+  {
+   "name": "code_check",
+   "args": {
+    "code": "dbc-2021",
+    "format": "xlsx"
+   }
+  },
+  {
+   "name": "code_raise",
+   "args": {
+    "code": "dbc-2021",
+    "by": "BIM coordinator"
+   }
+  }
+ ]
+}

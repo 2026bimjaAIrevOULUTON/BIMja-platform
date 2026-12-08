@@ -1,0 +1,23 @@
+{
+ "about": "Power BI star schema (13 CSV tables and a README of the relationships).",
+ "commands": [
+  {
+   "name": "auto_sequence",
+   "args": {
+    "start": "2026-01-05"
+   }
+  },
+  {
+   "name": "cost",
+   "args": {
+    "sample": true
+   }
+  },
+  {
+   "name": "analytics_export",
+   "args": {
+    "mode": "full"
+   }
+  }
+ ]
+}

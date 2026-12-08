@@ -1,0 +1,84 @@
+{
+ "about": "Structure as its own discipline model, clash it against the architecture, and export one IFC per discipline.",
+ "commands": [
+  {
+   "name": "mass",
+   "args": {
+    "outline": [
+     [
+      -115,
+      -115
+     ],
+     [
+      185,
+      -115
+     ],
+     [
+      185,
+      185
+     ],
+     [
+      -115,
+      185
+     ]
+    ],
+    "height": 3000,
+    "discipline": "S",
+    "name": "Column C1",
+    "ifc_class": "IfcColumn",
+    "color": "#8c8c8c"
+   }
+  },
+  {
+   "name": "mass",
+   "args": {
+    "outline": [
+     [
+      2900,
+      -115
+     ],
+     [
+      3200,
+      -115
+     ],
+     [
+      3200,
+      185
+     ],
+     [
+      2900,
+      185
+     ]
+    ],
+    "height": 3000,
+    "discipline": "S",
+    "name": "Column C2",
+    "ifc_class": "IfcColumn",
+    "color": "#8c8c8c"
+   }
+  },
+  {
+   "name": "federation",
+   "args": {}
+  },
+  {
+   "name": "clash_model",
+   "args": {
+    "a": "S",
+    "b": "A"
+   }
+  },
+  {
+   "name": "export_ifc",
+   "args": {
+    "discipline": "S"
+   }
+  },
+  {
+   "name": "export_ifc",
+   "args": {
+    "discipline": "A"
+   }
+  }
+ ]
+}

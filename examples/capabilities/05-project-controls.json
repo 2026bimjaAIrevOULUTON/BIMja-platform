@@ -1,0 +1,96 @@
+{
+ "about": "Baseline, working calendar, progress at a data date, then critical path, DCMA 14-point check, earned value, delay risk and the controls dashboard.",
+ "commands": [
+  {
+   "name": "auto_sequence",
+   "args": {
+    "start": "2026-01-05"
+   }
+  },
+  {
+   "name": "cost",
+   "args": {
+    "sample": true
+   }
+  },
+  {
+   "name": "budget",
+   "args": {
+    "from_estimate": true
+   }
+  },
+  {
+   "name": "calendar",
+   "args": {
+    "id": "site",
+    "preset": "6x10",
+    "holidays": [
+     "2026-02-02"
+    ],
+    "default": true
+   }
+  },
+  {
+   "name": "schedule_baseline",
+   "args": {
+    "name": "BL1"
+   }
+  },
+  {
+   "name": "progress",
+   "args": {
+    "data_date": "2026-02-10",
+    "updates": [
+     {
+      "activity": "A01",
+      "percent": 100,
+      "actual_finish": "2026-01-20",
+      "actual_cost": 120000
+     },
+     {
+      "activity": "A02",
+      "percent": 40,
+      "actual_cost": 150000
+     }
+    ]
+   }
+  },
+  {
+   "name": "cpm",
+   "args": {
+    "data_date": "2026-02-10"
+   }
+  },
+  {
+   "name": "schedule_check",
+   "args": {
+    "data_date": "2026-02-10"
+   }
+  },
+  {
+   "name": "evm",
+   "args": {
+    "data_date": "2026-02-10"
+   }
+  },
+  {
+   "name": "delay_risk",
+   "args": {
+    "data_date": "2026-02-10",
+    "iterations": 300
+   }
+  },
+  {
+   "name": "controls_report",
+   "args": {
+    "format": "html"
+   }
+  },
+  {
+   "name": "controls_report",
+   "args": {
+    "format": "xlsx"
+   }
+  }
+ ]
+}
