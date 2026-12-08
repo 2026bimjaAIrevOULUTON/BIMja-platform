@@ -1,0 +1,15 @@
+{
+ "about": "Asset register and COBie for handover, with the completeness check.",
+ "commands": [
+  {
+   "name": "check_handover",
+   "args": {}
+  },
+  {
+   "name": "cobie",
+   "args": {
+    "format": "xlsx"
+   }
+  }
+ ]
+}

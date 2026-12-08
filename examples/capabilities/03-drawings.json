@@ -1,0 +1,35 @@
+{
+ "about": "ISO 19650 numbered drawing set: plans, elevations, sections and schedules as PDF and DXF, then a published S2 issue with the register.",
+ "commands": [
+  {
+   "name": "drawing_setup",
+   "args": {
+    "project_code": "BJA"
+   }
+  },
+  {
+   "name": "sheets_auto",
+   "args": {}
+  },
+  {
+   "name": "register",
+   "args": {}
+  },
+  {
+   "name": "@drawings",
+   "args": {
+    "formats": [
+     "pdf",
+     "dxf"
+    ]
+   }
+  },
+  {
+   "name": "publish",
+   "args": {
+    "status": "S2",
+    "date": "2026-12-08"
+   }
+  }
+ ]
+}

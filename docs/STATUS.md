@@ -125,7 +125,7 @@ Today, agents are external clients (Claude, Codex, any MCP client) driving comma
 
 ## Working on BIMja from a new chat
 
-1. Read `AGENTS.md`, then `skills/bimja/SKILL.md` for operating it, and this file for the current state.
+1. Read `AGENTS.md`, then `CAPABILITIES.md` (every capability with a runnable example), `skills/bimja/SKILL.md` for operating it, and this file for the current state.
 2. `git clone`, `npm ci`, `npm test` (about 8 minutes). Browser suites: `tests/render-browser.mjs` and `tests/logistics-browser.mjs` (Playwright).
 3. After changing commands, run `node scripts/gen-skill-commands.mjs`. The parity test fails if any command is unreachable.
 4. Open a PR against `main`. The pull-request workflow runs the full regression, IFC checks, build/budget/SBOM and browser jobs.

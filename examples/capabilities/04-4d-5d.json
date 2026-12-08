@@ -1,0 +1,27 @@
+{
+ "about": "Construction sequence linked to the model (4D) and a cost estimate from model quantities (5D).",
+ "commands": [
+  {
+   "name": "auto_sequence",
+   "args": {
+    "start": "2026-01-05"
+   }
+  },
+  {
+   "name": "timeline",
+   "args": {
+    "date": "2026-02-15"
+   }
+  },
+  {
+   "name": "cost",
+   "args": {
+    "sample": true
+   }
+  },
+  {
+   "name": "estimate",
+   "args": {}
+  }
+ ]
+}

@@ -81,6 +81,7 @@ bimja.describe();                              // counts, storeys, issues, bound
 - Browser-engine regression checks run in CI. Physical Safari/iOS/Android and WebGPU hardware qualification remain separate; see the rendering guide.
 - Landmark samples are simplified studies, not survey-accurate models.
 - Current status, what was verified and the next development plan: [docs/STATUS.md](docs/STATUS.md).
+- Every capability with a runnable example (runner, MCP or browser): [CAPABILITIES.md](CAPABILITIES.md).
 
 Drawings and models made with BIMja must be checked by a qualified professional before they are used for design, construction or permit submission.
 

@@ -39,7 +39,9 @@ for (let i = 0; i < steps.length; i++) {
   if (r.ok && d && typeof d === "object") {
     const tag = d.number?.shown || d.filename || `${i}-${c.name}`;
     if (c.name === "drawing") { if (d.svg) write(`${tag}.svg`, d.svg); if (d.base64) write(`${tag}.pdf`, d.base64, "base64"); if (d.dxf) write(`${tag}.dxf`, d.dxf); summary.sheet = tag; if (d.qa) summary.qa = d.qa; if (d.scale) summary.scale = d.scale; summary.paper = d.paper; }
-    else if (d.base64 && d.filename) write(d.filename, d.base64, "base64");
+    else if (d.base64 && (d.filename || d.file)) write(d.filename || d.file, d.base64, "base64");
+    else if (typeof d.html === "string" && (d.file || d.filename)) write(d.file || d.filename, d.html); // dashboards
+    else if (typeof d.content === "string" && d.filename) write(d.filename, d.content); // text exports (logistics JSON)
     else if (typeof d.csv === "string") write(`${tag}.csv`, d.csv);
     else if (typeof d.png === "string" || (typeof d.image === "string" && d.image.startsWith("data:image"))) write(`${tag}.png`, (d.png || d.image).split(",").pop(), "base64");
     const keys = Object.keys(d).filter((k) => !["svg", "base64", "dxf", "csv", "png", "image", "project", "model", "extra", "log"].includes(k));
