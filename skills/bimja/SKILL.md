@@ -7,7 +7,7 @@ description: Operate the BIMja platform (browser-based BIM under its proprietary
 
 BIMja is a static web app that runs locally (`npm run dev` → http://localhost:5173; repo `2026bimjaAIrevOULUTON/BIMja-platform`, setup in `docs/SETUP.md`) with one command layer. People (UI), agents (MCP) and scripts call **the same commands with the same arguments**, and every change lands in an attributed, undoable command log. If you can describe the work as commands, BIMja can do it; this skill is how to do that well.
 
-Read `references/commands.md` (all 215 commands, args, examples, generated from the code) before your first call, and `references/workflows.md` for the recipe that matches the task. For drawings, also read `references/drawings.md`. For rendering, read `references/rendering.md` and the repository `docs/RENDERING.md`.
+Read `references/commands.md` (all 216 commands, args, examples, generated from the code) before your first call, and `references/workflows.md` for the recipe that matches the task. For drawings, also read `references/drawings.md`, and `references/construction-documentation.md` for a full construction or submission set. For rendering, read `references/rendering.md` and the repository `docs/RENDERING.md`.
 
 For digital-twin survey, construction issue evidence, simulation and discipline coordination, use [the survey and construction delivery workflow](references/survey-delivery.md).
 
@@ -68,6 +68,8 @@ BIMja has two kinds of sheet. Generic sheets (`plan`, `elevations`, `sections`, 
 The rule: **a drafted sheet is only done when `drawing` returns `qa.overlaps: 0` and `qa.missing: []`.** If not, fix the cause (zone too big for 1:100 → split it with child zones and `parent`; too many labels → shorter marks; equipment hidden → check `cut_z`/levels) rather than accepting a crowded sheet. Details, the split/matchline pattern, notes and single-line inputs: `references/drawings.md`.
 
 Numbering follows ISO 19650 (`Project-Originator-Volume-Level-Type-Role-Number`, e.g. `HSD-BJA-HA1-00-DR-E-5251`); `publish {status, date}` bumps revisions and zips PDF + DXF + XLSX register.
+
+**Full construction documentation**: `drawing_pack {pack:"construction"}` builds every sheet type the model supports, from cover, general notes and symbols through plans, RCPs, sections, stairs, enlarged plans, door/window and finishes schedules, details, foundation, framing, column schedule, bar bending schedule, single-line and flow schematics, risers, and per-line isometrics to spools. `drawing_pack {pack:"submission"}` builds the UP Model Building Regulations 2026 authority set. Then run `standards_check` and **issue only with `errors: 0`**: it checks true paper size, ISO 7200 title-block fields, ISO 128-2 line widths, 1.8 mm minimum lettering, ISO 5455 scales, ISO 19650 numbers, north points and set completeness. What each sheet reads from the model, the standards and editions, and the numbering series: `references/construction-documentation.md`.
 
 ## 5. Delivering to the user
 

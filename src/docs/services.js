@@ -246,7 +246,7 @@ export function packSheets(model, kinds, zoneOf = null) {
     if (k === "service") for (const d of SERVICE) { if (has((e) => disciplineOf(e) === d && (isService(e) || isEquip(e)))) out.push({ kind: "service", discipline: d, role: d, title: `${DISCIPLINES[d]} services` }); }
     if (k === "coordinated" && has(isService)) out.push({ kind: "coordinated", role: "M", title: "Coordinated services" });
     if (k === "piping_iso" && has((e) => PIPE.has(e.ifc_class) && e.shape === "sweep")) out.push({ kind: "piping_iso", role: "M", title: "Piping isometrics" });
-    if (k === "spool" && has((e) => PIPE.has(e.ifc_class) && e.shape === "sweep")) { const n = spoolSheet(model, { page: 1 }).pages; for (let p = 1; p <= Math.min(n, 20); p++) out.push({ kind: "spool", page: p, role: "M", title: `Spool drawings ${p} of ${n}` }); }
+    if (k === "spool" && has((e) => PIPE.has(e.ifc_class) && e.shape === "sweep")) { const n = Math.max(1, Math.ceil(spools(model).length / 4)); /* 4 spools per sheet: cd/piping.js SPOOLS_PER_PAGE */ for (let p = 1; p <= Math.min(n, 20); p++) out.push({ kind: "spool", page: p, role: "M", title: `Spool drawings ${p} of ${n}` }); }
     if (k === "bwic" && has(isService) && has((e) => HOSTS.has(e.ifc_class))) out.push({ kind: "bwic", role: "A", title: "Builder's work in connection" });
     if (k === "plant" && has(isEquip)) out.push({ kind: "plant", role: "M", title: "Plant room layout" });
     if (k === "containment" && has((e) => TRAY.has(e.ifc_class) && e.shape === "sweep")) out.push({ kind: "containment", role: "E", title: "Containment and supports" });
