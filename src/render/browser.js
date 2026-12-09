@@ -62,6 +62,9 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     if(hemi)hemi.intensity=built.environment&&p.mode!=="coordination"?hemiIntensity*0.35:hemiIntensity;
     viewer.grid.visible=!(p.mode!=="coordination"&&r.environment.ground);
     if(built.background){viewer.scene.background=built.background;viewer.scene.backgroundBlurriness=0;}
+    // The physical sky is in absolute units: scale its light and its look by sun height so noon is not washed out.
+    {const d=r.environment.sun?.direction,el=d?Math.asin(Math.max(-1,Math.min(1,d[2]))):0.6,k=built.environment&&!r.environment.hdri?Math.max(0.18,Math.min(1,0.25/Math.max(0.05,Math.sin(Math.max(el,0.02)))*0.9)):1;
+      viewer.scene.environmentIntensity=k;viewer.scene.backgroundIntensity=built.background?k:1;}
     if(viewer._shadowState!==viewer.renderer.shadowMap.enabled){viewer._shadowState=viewer.renderer.shadowMap.enabled;viewer.scene.traverse(o=>{for(const m of [].concat(o.material||[]))m.needsUpdate=true;});}
     if(built.background){const far=Math.max(viewer.camera.far,4000);viewer.camera.far=far;viewer.camera.updateProjectionMatrix();}
     if(r.environment.hdri)environment=await texture(r.environment.hdri,p.maxTextureSize);
@@ -107,7 +110,10 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       if(!geometry.attributes.normal)geometry.computeVertexNormals();
       const pos=geometry.attributes.position,norm=geometry.attributes.normal,oldUV=geometry.attributes.uv,uv=new Float32Array(pos.count*2);
       const normalMatrix=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld),worldNormal=new THREE.Vector3();
-      const mats=[original.material],owned=[],indices=new Map();
+      // A mesh may already carry several materials (e.g. walls with openings): keep them, so faces without an assignment keep theirs.
+      const baseMats=[].concat(original.material),mats=[...baseMats],owned=[],indices=new Map();
+      const groups=geometry.groups.length?geometry.groups.slice():[{start:0,count:pos.count,materialIndex:0}];
+      const baseIndex=(i)=>{const g=groups.find(g=>i>=g.start&&i<g.start+g.count);return Math.min(g?.materialIndex??0,baseMats.length-1);};
       for(const a of assignments){if(!indices.has(a.material)){
         // Each mesh owns clones, so subsequent updates cannot dispose another mesh's material.
         const mt=(await makeMaterial(a.material)).clone();for(const k of ["map","normalMap"])if(mt[k])mt[k]=mt[k].clone();owned.push(mt);indices.set(a.material,mats.length);mats.push(mt);
@@ -117,7 +123,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       for(let i=0;i<pos.count;i+=3){
         worldNormal.fromBufferAttribute(norm,i).applyMatrix3(normalMatrix).normalize();
         const face=faceOf(worldNormal.toArray()),assignment=assignments.filter(a=>a.face==="all"||a.face===face).at(-1);
-        geometry.addGroup(i,3,assignment?indices.get(assignment.material):0);
+        geometry.addGroup(i,3,assignment?indices.get(assignment.material):baseIndex(i));
         for(let j=i;j<i+3;j++){
           const old=oldUV?[oldUV.getX(j),oldUV.getY(j)]:null;
           const result=assignment?projectUV([pos.getX(j),pos.getY(j),pos.getZ(j)],[norm.getX(j),norm.getY(j),norm.getZ(j)],assignment.uv,old):old||[0,0];

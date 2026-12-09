@@ -3,7 +3,7 @@ export function snapshotViewer(viewer,{includeHidden=false}={}) {
   viewer.scene.updateMatrixWorld(true);
   const scene=new THREE.Scene();const bg=viewer.scene.background;scene.background=bg?.isTexture?bg:(bg?.clone()??null);
   scene.environment=viewer.scene.environment;
-  scene.environmentIntensity=viewer.scene.environmentIntensity;
+  scene.environmentIntensity=viewer.scene.environmentIntensity;scene.backgroundIntensity=viewer.scene.backgroundIntensity;
   if(viewer.scene.environmentRotation)scene.environmentRotation.copy(viewer.scene.environmentRotation);
   const geometries=[],materials=[],ids=[],geometryCache=new Map(),materialCache=new Map();
   const copyMaterial=m=>{if(!materialCache.has(m)){const copy=m.clone();if(m.clippingPlanes)copy.clippingPlanes=m.clippingPlanes.map(p=>p.clone());materials.push(copy);materialCache.set(m,copy);}return materialCache.get(m);};

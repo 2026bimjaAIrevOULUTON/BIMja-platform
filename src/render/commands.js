@@ -15,7 +15,7 @@ function scenery(name,v,spec){
 }
 // Named looks: one call sets profile, sky, sun, ground and entourage. Sun from the project location and the given date/time.
 export const PRESETS={
-  daylight:{profile:{mode:"realtime",shadows:true,exposure:0.9},time:"10:30",env:{sky:"physical",sky_turbidity:3,studio:false}},
+  daylight:{profile:{mode:"realtime",shadows:true,exposure:0.55},time:"10:30",env:{sky:"physical",sky_turbidity:3,studio:false}},
   sunset:{profile:{mode:"realtime",shadows:true,exposure:0.75},time:"17:15",env:{sky:"physical",sky_turbidity:8,studio:false}},
   overcast:{profile:{mode:"realtime",shadows:false,exposure:1.0},time:"12:00",env:{sky:"physical",sky_turbidity:18,studio:true}},
   clay:{profile:{mode:"realtime",shadows:true,exposure:1.0},time:"11:00",env:{sky:"none",studio:true,background:"#f2f1ee"}},
@@ -71,7 +71,12 @@ export function installRender(bus) {
   bus.register("render_preset",a=>{
     const p=PRESETS[a.preset];if(!p)fail("preset must be one of "+Object.keys(PRESETS).join(", "));
     const env={...p.env};
-    if(p.time){const t=a.time||p.time;if(!/^\d{2}:\d{2}$/.test(t))fail("time must be HH:MM");env.sun={date:a.date||"2026-12-21",time:t,...(a.timezone!=null?{timezone:a.timezone}:{})};}
+    let tzNote=null;
+    if(p.time){const t=a.time||p.time;if(!/^\d{2}:\d{2}$/.test(t))fail("time must be HH:MM");
+      const L=bus.extra.geo?.location;let tz=a.timezone;
+      // The clock time is local: without a project timezone, assume the nearest half-hour solar zone and say so.
+      if(tz==null&&L&&L.timezone==null){tz=Math.round(L.lon/7.5)/2;tzNote="timezone assumed from longitude: UTC"+(tz>=0?"+":"")+tz+" (set geolocate timezone to fix)";}
+      env.sun={date:a.date||"2026-12-21",time:t,...(tz!=null?{timezone:tz}:{})};}
     else env.sun=null;
     if(p.env.sky!=="none"||a.preset==="clay"){
       if(a.ground!==false)env.ground=a.ground&&typeof a.ground==="object"?a.ground:{};
@@ -80,7 +85,7 @@ export function installRender(bus) {
     }
     const out=bus.handlers.get("environment").run(env); // first, so a missing location refuses before anything changes
     bus.handlers.get("render_profile").run(p.profile);
-    return {preset:a.preset,profile:get().profile,environment:out,note:"Presentation only: scenery, people and context are illustrative and never enter the model, IFC or quantities."};
+    return {preset:a.preset,profile:get().profile,environment:out,...(tzNote?{timezone_note:tzNote}:{}),note:"Presentation only: scenery, people and context are illustrative and never enter the model, IFC or quantities."};
   });
   bus.register("material_presets",a=>edit(r=>{
     const ids=a?.ids;const pick=ids?MATERIAL_PRESETS.filter(m=>ids.includes(m.id)):MATERIAL_PRESETS;
