@@ -3,7 +3,7 @@
 // role = discipline letter (G general, A, S, M, E, P, F); ncs = US NCS UDS sheet-type digit; type = ISO 19650 UK NA
 // type code (DR drawing, SH schedule). paper = default sheet size. pages(model) = how many sheets the kind needs.
 import { drawCover, drawGeneralNotes } from "./general.js";
-import { drawRCP, drawDoorWindow, drawFinishes, drawEnlarged, drawStair, drawDetails, doorWindowTypes, DW_PER_PAGE, finishRows, stairsOf } from "./arch.js";
+import { drawRCP, drawDoorWindow, drawFinishes, drawEnlarged, drawStair, drawDetails, doorWindowTypes, DW_PER_PAGE, finishRows, stairsOf, FIN_ROWS } from "./arch.js";
 import { drawFoundation, drawFraming, drawColumnSchedule, drawBBS, drawStructDetails, footings, columns, beams, bbsRows, columnGroups, BBS_PER_PAGE, COLS_PER_PAGE } from "./struct.js";
 import { drawLineIso, drawSpools, isoLines, spoolList, SPOOLS_PER_PAGE } from "./piping.js";
 import { drawSLD, drawRiser } from "./schematic.js";
@@ -11,7 +11,7 @@ import { drawSubSite, drawSubPlans, drawSubSection, subPlanLevels, SUB_PLANS_PER
 import { spools, pipeLines } from "../services.js";
 import { levelsSorted, bboxSolid } from "./plan.js";
 
-export const FIN_PER_PAGE = 40;
+export const FIN_PER_PAGE = FIN_ROWS;
 const pg = (n, per) => Math.max(1, Math.ceil(n / per));
 export const CD_KINDS = {
   cover: { title: "Cover sheet", role: "G", series: 0, ncs: 0, type: "DR", doc: "Drawing", paper: "A1", draw: drawCover },

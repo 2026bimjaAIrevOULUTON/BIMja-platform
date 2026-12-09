@@ -101,12 +101,13 @@ export function drawDoorWindow(model, sh, area, docs) {
 }
 
 // ---------------------------------------------------------------- room finishes schedule
-export const FIN_ROWS = 34;
+export const FIN_ROWS = 40;
 export function finishRows(model) { const ls = levelsSorted(model); return model.elements.filter((e) => e.kind === "room").sort((a, b) => ls.findIndex((l) => l.id === a.level) - ls.findIndex((l) => l.id === b.level) || String(a.number).localeCompare(String(b.number), undefined, { numeric: true })); }
 export function drawFinishes(model, sh, area, docs) {
-  const items = []; const P = pen(items, "A-SCHD"); const all = finishRows(model); const page = sh.page || 1; const per = rowsFit(area.y1 - area.y0 - 30, 6, 20); const list = all.slice((page - 1) * per, page * per);
+  const items = []; const P = pen(items, "A-SCHD"); const all = finishRows(model); const page = sh.page || 1; const per = sh.per || FIN_ROWS; const list = all.slice((page - 1) * per, page * per); // same capacity as the page count; rows shrink on small paper
+  const rowH = Math.max(3.4, Math.min(6, (area.y1 - area.y0 - 30) / (per + 3))), th = Math.max(1.8, Math.min(2.2, rowH - 1.6));
   const rows = list.map((r) => [model.level(r.level).name, r.number, r.name, Math.abs(polygonArea(r.boundary) / 1e6).toFixed(2), val(r.floor_finish), val(r.skirting), val(r.wall_finish), val(r.dado), val(r.ceiling_finish), r.ceiling_height != null ? (+r.ceiling_height / 1000).toFixed(3) : TBC, val(r.remarks, "").replace(TBC, "")]);
-  const y = table(items, area.x0, area.y1, { title: `ROOM FINISHES SCHEDULE${all.length > per ? ` (page ${page} of ${Math.ceil(all.length / per)})` : ""}`, head: ["Level", "No.", "Room", "Area m²", "Floor", "Skirting", "Walls", "Dado", "Ceiling", "CH (m)", "Remarks"], rows, maxW: area.x1 - area.x0 });
+  const y = table(items, area.x0, area.y1, { title: `ROOM FINISHES SCHEDULE${all.length > per ? ` (page ${page} of ${Math.ceil(all.length / per)})` : ""}`, head: ["Level", "No.", "Room", "Area m²", "Floor", "Skirting", "Walls", "Dado", "Ceiling", "CH (m)", "Remarks"], rows, maxW: area.x1 - area.x0, rowH, h: th });
   P.text([area.x0, y - 6], "Room numbers follow ISO 4157-2. CH = clear height above FFL to finished ceiling. TBC = finish not yet decided in the model.", 2);
   return { items, nts: true, qa: null };
 }
