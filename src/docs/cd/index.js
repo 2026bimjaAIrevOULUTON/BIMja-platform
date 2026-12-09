@@ -7,15 +7,19 @@ import { drawRCP, drawDoorWindow, drawFinishes, drawEnlarged, drawStair, drawDet
 import { drawFoundation, drawFraming, drawColumnSchedule, drawBBS, drawStructDetails, footings, columns, beams, bbsRows, columnGroups, BBS_PER_PAGE, COLS_PER_PAGE } from "./struct.js";
 import { drawLineIso, drawSpools, isoLines, spoolList, SPOOLS_PER_PAGE } from "./piping.js";
 import { drawSLD, drawRiser } from "./schematic.js";
+import { drawGAPlan, drawGAElevation, drawGASection, gaExcluded } from "./ga.js";
 import { drawSubSite, drawSubPlans, drawSubSection, subPlanLevels, SUB_PLANS_PER_PAGE } from "./submission.js";
 import { spools, pipeLines } from "../services.js";
-import { levelsSorted, bboxSolid } from "./plan.js";
+import { levelsSorted, bboxSolid, bindLevels } from "./plan.js";
 
 export const FIN_PER_PAGE = FIN_ROWS;
 const pg = (n, per) => Math.max(1, Math.ceil(n / per));
 export const CD_KINDS = {
   cover: { title: "Cover sheet", role: "G", series: 0, ncs: 0, type: "DR", doc: "Drawing", paper: "A1", draw: drawCover },
   general_notes: { title: "General notes, abbreviations, symbols and standards", role: "G", series: 10, ncs: 0, type: "DR", doc: "Drawing", paper: "A1", draw: drawGeneralNotes },
+  ga_plan: { title: "General arrangement plan", role: "A", series: 1000, ncs: 1, type: "DR", doc: "Drawing", paper: "A1", draw: drawGAPlan },
+  ga_elevation: { title: "Elevation", role: "A", series: 2000, ncs: 2, type: "DR", doc: "Drawing", paper: "A1", draw: drawGAElevation },
+  ga_section: { title: "Building section", role: "A", series: 3000, ncs: 3, type: "DR", doc: "Drawing", paper: "A1", draw: drawGASection },
   rcp: { title: "Reflected ceiling plan", role: "A", series: 1200, ncs: 1, type: "DR", doc: "Drawing", paper: "A1", draw: drawRCP },
   enlarged: { title: "Enlarged plan", role: "A", series: 1400, ncs: 4, type: "DR", doc: "Drawing", paper: "A1", draw: drawEnlarged },
   stair: { title: "Stair plans and section", role: "A", series: 3500, ncs: 4, type: "DR", doc: "Drawing", paper: "A1", draw: drawStair, pages: (m) => stairsOf(m).length },
@@ -44,13 +48,15 @@ const paged = (m, k, base = {}, cap = 400) => { const n = Math.min(cap, CD_KINDS
 
 /** The full construction set the model supports, in register order (general, A, S, MEP), skipping empty blocks. */
 export function constructionSheets(model, { maxIsos = 60, maxSpoolPages = 25 } = {}) {
+  bindLevels(model);
   const out = []; const add = (s) => out.push({ role: CD_KINDS[s.kind]?.role, ...s, title: s.title || CD_KINDS[s.kind]?.title });
   const ls = levelsSorted(model);
   add({ kind: "cover" }); add({ kind: "general_notes" });
   // architecture: plans and RCPs per level, elevations, sections, stairs, enlarged zones, schedules, details, 3D
-  for (const l of ls) if (has(model, (e) => e.level === l.id && e.kind === "wall")) add({ kind: "plan", level: l.id, role: "A", title: `${l.name} floor plan` });
+  // one general arrangement plan per storey that has architecture on it (authored walls or architectural masses)
+  for (const l of ls) if (has(model, (e) => e.level === l.id && (e.kind === "wall" || e.kind === "mass" && !gaExcluded(e) && (e.discipline === "A" || /IfcWall|IfcSlab|IfcColumn|IfcStair/.test(e.ifc_class || ""))))) add({ kind: "ga_plan", level: l.id, role: "A", title: `${l.name} general arrangement plan` });
   for (const l of ls) if (has(model, (e) => e.level === l.id && e.kind === "room")) add({ kind: "rcp", level: l.id, title: `${l.name} reflected ceiling plan` });
-  if (has(model, (e) => e.kind === "wall" || e.kind === "mass")) { add({ kind: "elevations", role: "A", title: "Elevations" }); add({ kind: "sections", role: "A", title: "Building sections" }); }
+  if (has(model, (e) => e.kind === "wall" || e.kind === "mass")) { for (const d of ["south", "east", "north", "west"]) add({ kind: "ga_elevation", dir: d, role: "A", title: `${d[0].toUpperCase()}${d.slice(1)} elevation` }); add({ kind: "ga_section", axis: "x", label: "A", role: "A", title: "Section A-A" }); add({ kind: "ga_section", axis: "y", label: "B", role: "A", title: "Section B-B" }); }
   for (const p of paged(model, "stair")) add(p);
   for (const z of (model.data.zones || []).filter((z) => z.parent || /^(WC|TOI|KIT|STR|LIFT|ENL)/i.test(z.code))) add({ kind: "enlarged", zone: z.code, title: `${z.name} enlarged plan` });
   if (has(model, (e) => e.kind === "door" || e.kind === "window")) for (const p of paged(model, "door_window")) add(p);
@@ -73,4 +79,4 @@ export function constructionSheets(model, { maxIsos = 60, maxSpoolPages = 25 } =
   return out;
 }
 /** The authority submission set (UP Model Building Regulations 2026). */
-export function submissionSheets(model) { return [{ kind: "sub_site", role: "A", title: CD_KINDS.sub_site.title }, ...paged(model, "sub_plans"), { kind: "sub_section", role: "A", title: CD_KINDS.sub_section.title }]; }
+export function submissionSheets(model) { bindLevels(model); return [{ kind: "sub_site", role: "A", title: CD_KINDS.sub_site.title }, ...paged(model, "sub_plans"), { kind: "sub_section", role: "A", title: CD_KINDS.sub_section.title }]; }

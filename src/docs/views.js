@@ -80,7 +80,7 @@ export function projectHidden(elements, { proj, near = -Infinity, cut = false, f
       for (let i = 0; i <= n + 1; i++) { const v = i <= n && vis[i]; if (v && start < 0) start = i; if (!v && start >= 0) { if (i - 1 > start) P.lines.push({ p: [at(start), at(i - 1)], layer: "beyond", w: 0.25, id: it.el.id }); start = -1; } }
     }
   }
-  if (cut && near > -Infinity) for (const it of items) for (const loop of sliceLoops(it.el.tris, proj, near)) P.polys.push({ pts: loop, layer: it.el.kind === "mass" ? "cutmass" : "cut", fill: true, w: 0.5, id: it.el.id });
+  if (cut && near > -Infinity) for (const it of items) for (const loop of sliceLoops(it.el.tris, proj, near)) P.polys.push({ pts: loop, layer: it.el.kind === "mass" ? "cutmass" : "cut", src: it.el.id, fill: true, w: 0.5, id: it.el.id });
   return { prims: P, box: bboxOf(P) };
 }
 
