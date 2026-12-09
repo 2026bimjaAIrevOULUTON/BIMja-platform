@@ -337,12 +337,14 @@ def("move", "Move elements: {ids:[...], by:[dx,dy]} (doors and windows slide alo
   }
   return { moved: ids };
 });
-def("set", "Change fields: {id, type?, name?, height?, offset?, sill?, mark?, level?}", (m, c) => {
-  const e = m.el(c.id); const allowed = ["type", "name", "height", "offset", "sill", "mark", "number", "level", "material", "color"];
+def("set", "Change fields: {id, type?, name?, height?, offset?, sill?, mark?, level?}; rooms also floor_finish, skirting, wall_finish, dado, ceiling_finish, ceiling_height (mm), ceiling_grid ('600x600'), remarks", (m, c) => {
+  const e = m.el(c.id); const FIN = ["floor_finish", "skirting", "wall_finish", "dado", "ceiling_finish", "ceiling_height", "ceiling_grid", "remarks"]; // room finishes (finishes schedule, RCP)
+  const allowed = ["type", "name", "height", "offset", "sill", "mark", "number", "level", "material", "color", ...(e.kind === "room" ? FIN : [])];
+  if (c.ceiling_height != null) num(c.ceiling_height, "ceiling_height", { min: 1000, max: 30000 }); for (const k of FIN) if (c[k] != null && k !== "ceiling_height") c[k] = String(c[k]).replace(/[\u0000-\u001f]/g, " ").slice(0, 80);
   for (const k of Object.keys(c)) if (!["cmd", "id"].includes(k) && !allowed.includes(k)) fail(`cannot set ${k}`);
   if (c.type) m.type(e.kind === "room" ? fail("rooms have no type") : e.kind, c.type);
   if (c.level) c.level = m.level(c.level).id;
-  Object.assign(e, Object.fromEntries(allowed.filter((k) => c[k] !== undefined).map((k) => [k, ["height", "offset", "sill"].includes(k) ? num(c[k], k) : c[k]])));
+  Object.assign(e, Object.fromEntries(allowed.filter((k) => c[k] !== undefined).map((k) => [k, ["height", "offset", "sill", "ceiling_height"].includes(k) ? num(c[k], k) : c[k]])));
   if (e.host) m.checkOpeningFits(m.el(e.host), e, e.id);
   if (e.kind === "wall") for (const h of m.hosted(e.id)) m.checkOpeningFits(e, h, h.id);
   return { id: e.id };
