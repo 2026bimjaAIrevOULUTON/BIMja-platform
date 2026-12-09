@@ -44,13 +44,27 @@ assert.match(svg.stair, /Stair section S-S/i); assert.match(svg.details, /Window
 
 // bar bending arithmetic (IS 2502 / SP 34)
 assert.equal(+unitWt(16).toFixed(3), 1.58); assert.deepEqual(parseBars("2-16 + 1-12"), [{ n: 2, d: 16 }, { n: 1, d: 12 }]); assert.deepEqual(parseLinks("2L-8 @ 100/150"), { legs: 2, d: 8, s: [100, 150] });
-const tie = bbsRows(b.model).find((r) => r.member === "C1" && r.shape === "link"); assert.ok(tie, "C1 ties scheduled");
+const tie = bbsRows(b.model).find((r) => r.member.startsWith("C1") && r.shape === "link"); assert.ok(tie, "C1 ties scheduled");
 assert.equal(tie.len, 2 * ((300 - 80) + (450 - 80)) + 8 * 8, "closed link: perimeter + 2×10d hooks − bend deductions = 2(a+b) + 8d");
-const main = bbsRows(b.model).find((r) => r.member === "C1" && r.shape === "straight"); assert.equal(main.per, 8); assert.equal(main.members, 24);
+const mains = bbsRows(b.model).filter((r) => r.member.startsWith("C1") && r.shape === "straight"); assert.ok(mains.every((r) => r.per === 8)); assert.equal(mains.reduce((a, r) => a + r.members, 0), 24, "every C1 column counted once");
+assert.equal(new Set(mains.map((r) => r.len)).size, 2, "C1 storeys of different height get their own cutting lengths (C1/1, C1/2)");
+{ // members sharing a mark but not size or bars are scheduled separately (Codex P1 on #27)
+  const v = installCore(new Bus()); const sq = (x) => [[x, 0], [x + 300, 0], [x + 300, 300], [x, 300]];
+  v.execute({ name: "script", args: { commands: [{ name: "mass", args: { outline: sq(0), height: 3000, ifc_class: "IfcColumn", params: { mark: "C1", main: "8-16", ties: "8 @ 150" } } }, { name: "mass", args: { outline: sq(1000), height: 4000, ifc_class: "IfcColumn", params: { mark: "C1", main: "4-20", ties: "8 @ 150" } } }] }, actor: "human", apply: true });
+  const rows = bbsRows(v.model).filter((r) => r.shape === "straight"); assert.deepEqual(rows.map((r) => r.d).sort(), [16, 20], "both bar sizes scheduled"); assert.deepEqual(rows.map((r) => r.len).sort((a, c) => a - c), [3000 + 50 * 16, 4000 + 50 * 20]); }
 
 // spools: unique ids per line, pieces still sum to the line; tees found where branches meet their header
 const S = spoolList(b.model); assert.equal(S.length, spools(b.model).length); assert.equal(new Set(S.map((s) => s.id)).size, S.length, "spool ids unique");
 const cw = isoLines(b.model).find((g) => g.line === "CW-01"); const tees = cw.runs.filter((r) => isTee(cw.runs, r, r.path[0])).length; assert.equal(tees, 3, "three branches tee into the CW riser");
+
+{ // schedules never drop rows on small paper: page count and page capacity agree (Codex P2 on #27)
+  const f = installCore(new Bus()); const cmds = [{ name: "walls", args: { points: [[0, 0], [30000, 0], [30000, 12000], [0, 12000]], closed: true } }];
+  for (let i = 1; i < 10; i++) cmds.push({ name: "wall", args: { start: [i * 3000, 0], end: [i * 3000, 12000], type: "Interior 115" } }); for (const y of [3000, 6000, 9000]) cmds.push({ name: "wall", args: { start: [0, y], end: [30000, y], type: "Interior 115" } });
+  for (let i = 0; i < 10; i++) for (const y of [1500, 4500, 7500, 10500]) cmds.push({ name: "room", args: { name: `R${i}-${y}`, at: [i * 3000 + 1500, y] } });
+  assert.ok(f.execute({ name: "script", args: { commands: cmds }, actor: "human", apply: true }).ok); f.execute({ name: "drawing_setup", args: { paper: "A3" }, actor: "human", apply: true });
+  const n = CD_KINDS.finishes.pages(f.model); assert.equal(n, 1, "40 rooms fit one page"); let seen = 0;
+  for (let p = 1; p <= n; p++) { const sh = f.execute({ name: "sheet", args: { kind: "finishes", page: p }, actor: "human", apply: true }).data.id; const svg = f.execute({ name: "drawing", args: { sheet: sh, format: "svg" }, actor: "human" }).data.svg; seen += (svg.match(/>R\d+-\d+</g) || []).length; }
+  assert.equal(seen, 40, "all 40 rooms appear on the A3 sheet (before the fix only 33 did)"); }
 
 // the checker catches real faults
 const bad = { w: 841, h: 594, paper: "A1", scale: 75, nts: false, number: { container: "X-Y-ZZ-ZZ-DR-A-0001", shown: "A/5609999999999999" }, items: [{ t: "text", at: [10, 10], text: "tiny", h: 1.2 }, { t: "line", p: [[0, 0], [900, 0]], w: 0.3 }], qa: null };

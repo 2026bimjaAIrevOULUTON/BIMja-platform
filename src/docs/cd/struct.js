@@ -24,9 +24,11 @@ const linkLen = (a, b, d) => 2 * (a + b) + 8 * d; // closed link: perimeter + tw
 /** BBS rows for every reinforced member: [member, bar mark, dia, shape, members, per member, total, cut length, total m, kg]. */
 export function bbsRows(model) {
   const rows = []; const groups = new Map();
-  for (const e of [...footings(model), ...columns(model), ...beams(model)]) { if (!e.params) continue; const k = `${e.ifc_class}|${markOf(e) || e.id}`; (groups.get(k) || groups.set(k, []).get(k)).push(e); }
+  // group only members that would give identical rows: same class, mark, extents and reinforcement
+  for (const e of [...footings(model), ...columns(model), ...beams(model)]) { if (!e.params) continue; const b = bboxSolid(e); const dims = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0].map((v) => Math.round(v)).join("x"); const { mark, Mark, ...rest } = e.params; const k = `${e.ifc_class}|${markOf(e) || e.id}|${dims}|${JSON.stringify(Object.keys(rest).sort().map((q) => [q, rest[q]]))}`; (groups.get(k) || groups.set(k, []).get(k)).push(e); }
+  const variants = {}; for (const k of groups.keys()) { const m = k.split("|").slice(0, 2).join("|"); variants[m] = (variants[m] || 0) + 1; } const seen = {};
   for (const [k, list] of groups) {
-    const e = list[0]; const b = bboxSolid(e); const mark = markOf(e) || e.id; const n = list.length; let i = 0; const bm = () => `${mark}-${String.fromCharCode(97 + i++)}`;
+    const e = list[0]; const b = bboxSolid(e); const base = markOf(e) || e.id; const mk = k.split("|").slice(0, 2).join("|"); seen[mk] = (seen[mk] || 0) + 1; const mark = variants[mk] > 1 ? `${base}/${seen[mk]}` : base; const n = list.length; let i = 0; const bm = () => `${mark}-${String.fromCharCode(97 + i++)}`; // variants of one mark: C1/1, C1/2 so the BBS never merges different members
     const push = (d, shape, per, len, note = "") => { if (!(d > 0) || !(per > 0) || !(len > 0)) return; const tot = per * n; rows.push({ member: mark, mark: bm(), d, shape, members: n, per, total: tot, len: Math.round(len), tm: (tot * len) / 1000, kg: ((tot * len) / 1000) * unitWt(d), note }); };
     if (e.ifc_class === "IfcFooting") { const c = +P_(e, "cover", 50); const [L, B] = sizeXY(b); const D = b.z1 - b.z0; const m = parseLinks(P_(e, "mesh", P_(e, "bottom", ""))) || (P_(e, "bottom") ? { d: parseBars(P_(e, "bottom"))[0]?.d, s: [150, 150] } : null);
       if (m) { const hook = Math.max(0, D - 2 * c) ; push(m.d, "U", Math.floor((B - 2 * c) / m.s[0]) + 1, L - 2 * c + 2 * Math.min(hook, 9 * m.d * 2), "bottom, along L"); push(m.d, "U", Math.floor((L - 2 * c) / m.s[0]) + 1, B - 2 * c + 2 * Math.min(hook, 9 * m.d * 2), "bottom, along B"); } }
@@ -48,11 +50,12 @@ function shapeGlyph(P, kind, x, y, w = 14) { const h = 3;
   else if (kind === "link") { P.rect(x + 2, y - 1, x + w - 2, y + h, { w: LW.primary }); P.line([x + w - 2, y + h], [x + w - 4.5, y + h - 2], LW.primary); P.line([x + w - 3.5, y + h], [x + w - 6, y + h - 2], LW.primary); }
 }
 export function drawBBS(model, sh, area, docs) {
-  const items = []; const P = pen(items, "S-BBS"); const all = bbsRows(model); const page = sh.page || 1; const per = Math.min(BBS_PER_PAGE, rowsFit(area.y1 - area.y0 - 90, 6, 20)); const list = all.slice((page - 1) * per, page * per);
+  const items = []; const P = pen(items, "S-BBS"); const all = bbsRows(model); const page = sh.page || 1; const per = BBS_PER_PAGE; const list = all.slice((page - 1) * per, page * per); // same capacity as CD_KINDS.bbs.pages: rows shrink to fit small paper, none are dropped
+  const rowH = Math.max(3.4, Math.min(6, (area.y1 - area.y0 - 90) / (per + 3))), th = Math.max(1.8, Math.min(2.2, rowH - 1.6));
   const head = ["Member", "Bar mark", "Dia (mm)", "Shape", "No. of members", "Bars / member", "Total bars", "Cut length (mm)", "Total length (m)", "Weight (kg)", "Notes"];
   const widths = [20, 18, 14, 22, 18, 18, 16, 22, 22, 20, 0]; const W = area.x1 - area.x0 - 90; widths[10] = Math.max(40, W - widths.reduce((a, b) => a + b, 0));
-  const top = area.y1; const y = table(items, area.x0, top, { title: `BAR BENDING SCHEDULE (IS 2502 / SP 34)${all.length > per ? `  page ${page} of ${Math.ceil(all.length / per)}` : ""}`, head, rows: list.map((r) => [r.member, r.mark, String(r.d), "", String(r.members), String(r.per), String(r.total), String(r.len), r.tm.toFixed(2), r.kg.toFixed(1), r.note]), widths });
-  list.forEach((r, i) => shapeGlyph(P, r.shape, area.x0 + widths.slice(0, 3).reduce((a, b) => a + b, 0) + 3, top - 6 - 6 - 6 * (i + 1) + 1.6, 15));
+  const top = area.y1; const y = table(items, area.x0, top, { title: `BAR BENDING SCHEDULE (IS 2502 / SP 34)${all.length > per ? `  page ${page} of ${Math.ceil(all.length / per)}` : ""}`, head, rows: list.map((r) => [r.member, r.mark, String(r.d), "", String(r.members), String(r.per), String(r.total), String(r.len), r.tm.toFixed(2), r.kg.toFixed(1), r.note]), widths, rowH, h: th });
+  list.forEach((r, i) => shapeGlyph(P, r.shape, area.x0 + widths.slice(0, 3).reduce((a, b) => a + b, 0) + 3, top - 6 - rowH - rowH * (i + 1) + rowH * 0.27, 15));
   // summary by diameter (all pages), on every page
   const byD = {}; for (const r of all) byD[r.d] = (byD[r.d] || 0) + r.kg; const sx = area.x1 - 80;
   const sy = table(items, sx, top, { title: "STEEL SUMMARY (all pages)", head: ["Dia", "kg/m", "Weight (kg)"], rows: [...Object.entries(byD).sort((a, b) => a[0] - b[0]).map(([d, kg]) => [`${d} mm`, unitWt(+d).toFixed(3), kg.toFixed(1)]), ["Total", "", Object.values(byD).reduce((a, b) => a + b, 0).toFixed(1)]], widths: [22, 22, 30] });
