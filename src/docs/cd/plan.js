@@ -9,14 +9,23 @@ export const levelsSorted = (model) => [...model.data.levels].sort((a, b) => a.e
 export const elementsOnLevel = (model, levelId) => model.elements.filter((e) => e.level === levelId);
 /** A view of the model with only some elements (planView and friends read model.elements). */
 export const only = (model, pred) => Object.create(model, { elements: { value: model.elements.filter(pred) } });
-export const bboxSolid = (e) => { try { const s = solidOf(e); return { x0: s.xmin, y0: s.ymin, x1: s.xmax, y1: s.ymax, z0: s.zmin, z1: s.zmax }; } catch { return null; } };
+// Mass solids are built relative to their host level (the 3D builder adds the level elevation). Sheets compare heights
+// with absolute level elevations, so bind the model's levels once per run and return absolute z.
+let LEVEL_Z = new Map();
+export const bindLevels = (model) => { LEVEL_Z = new Map((model?.data?.levels || []).map((l) => [l.id, l.elevation || 0])); return model; };
+export const bboxSolid = (e) => { try { const s = solidOf(e); const z = (e.level && LEVEL_Z.get(e.level)) || 0; return { x0: s.xmin, y0: s.ymin, x1: s.xmax, y1: s.ymax, z0: s.zmin + z, z1: s.zmax + z }; } catch { return null; } };
 /** Cheap extents for family instances built from boxes (no solid needed); falls back to the solid. */
 export const boxOf = (e) => { if (e.shape === "group" && Array.isArray(e.parts) && e.parts.length && e.parts.every((p) => p.shape === "box" && p.min && p.max)) { const b = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -Infinity, y1: -Infinity, z1: -Infinity }; for (const p of e.parts) { b.x0 = Math.min(b.x0, p.min[0], p.max[0]); b.y0 = Math.min(b.y0, p.min[1], p.max[1]); b.z0 = Math.min(b.z0, p.min[2], p.max[2]); b.x1 = Math.max(b.x1, p.min[0], p.max[0]); b.y1 = Math.max(b.y1, p.min[1], p.max[1]); b.z1 = Math.max(b.z1, p.min[2], p.max[2]); } return b; } return bboxSolid(e); };
 export const markOf = (e) => e.mark || e.params?.mark || e.params?.Mark || "";
 export const levelOfZ = (model, z) => { const ls = levelsSorted(model); let best = ls[0]; for (const l of ls) if (l.elevation <= z + 1) best = l; return best; };
 
 /** Grids for the model (unzoned) as {name, a, b}. */
-export function gridsOf(model) { return (model.data.grids || []).filter((g) => !g.zone).map((g) => ({ name: g.name, a: g.start || g.a, b: g.end || g.b })); }
+export function gridsOf(model, { all = false } = {}) {
+  // Unzoned grids are the building grid. A model whose only grids are zoned (one building zone) uses those instead.
+  const gs = model.data.grids || []; const free = gs.filter((g) => !g.zone); const zones = new Set(gs.filter((g) => g.zone).map((g) => g.zone));
+  const pick = free.length ? free : all || zones.size === 1 ? gs : [];
+  return pick.map((g) => ({ name: g.name, a: g.start || g.a, b: g.end || g.b }));
+}
 
 /** Choose the largest preferred scale at which a model box fits a paper box. */
 export function fitScale(box, w, h, prefer = [50, 100, 200, 500, 1000]) {
