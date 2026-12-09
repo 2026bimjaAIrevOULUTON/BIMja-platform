@@ -87,7 +87,7 @@ function contextBlock(x0, z0, w, d, h, y, r) {
 }
 
 export class Scenery {
-  constructor(viewer) { this.viewer = viewer; this.group = new THREE.Group(); this.group.name = "bimja-scenery"; viewer.scene.add(this.group); this.sky = null; this.envTarget = null; this.key = ""; }
+  constructor(viewer) { this.gen = 0; this.viewer = viewer; this.group = new THREE.Group(); this.group.name = "bimja-scenery"; viewer.scene.add(this.group); this.sky = null; this.envTarget = null; this.key = ""; }
   dispose() { this.clear(); this.envTarget?.dispose(); this.envTarget = null; }
   clear() { for (const c of this.group.children.slice()) { c.geometry?.dispose(); [].concat(c.material).forEach((m) => m?.dispose?.()); this.group.remove(c); } this.sky = null; }
   /** Build or rebuild the scenery for environment settings `env` around the model box `box` (viewer units, metres, y up). */
@@ -96,13 +96,18 @@ export class Scenery {
     const wanted = env.sky === "physical" || env.ground || env.entourage || env.context;
     const key = JSON.stringify([env.sky, env.sky_turbidity, env.ground, env.entourage, env.context, sunDir, box.isEmpty() ? null : [box.min.toArray(), box.max.toArray()], profile.shadows]);
     if (key === this.key) return { environment: this.envTarget?.texture ?? null, background: this.background ?? null };
-    this.key = key; this.clear();
-    if (!wanted || box.isEmpty()) { this.envTarget?.dispose(); this.envTarget = null; this.background = null; return { environment: null }; }
+    // Builds can overlap while the sky module loads: each call takes a generation number, does its async work first,
+    // and only the newest call touches the group or the cache; an older call that resumes late returns without effect.
+    const gen = ++this.gen;
+    const SkyMod = env.sky === "physical" && wanted && !box.isEmpty() ? await import("three/examples/jsm/objects/Sky.js") : null;
+    if (gen !== this.gen) return { stale: true };
+    this.key = ""; this.clear();
+    if (!wanted || box.isEmpty()) { this.envTarget?.dispose(); this.envTarget = null; this.background = null; this.key = key; return { environment: null }; }
     const b = box, gy = env.ground?.y ?? b.min.y, size = b.getSize(new THREE.Vector3()), span = Math.max(size.x, size.z, 10);
     const foot = [b.min.x, b.min.z, b.max.x, b.max.z];
     let environment = null;
     if (env.sky === "physical") {
-      const { Sky } = await import("three/examples/jsm/objects/Sky.js");
+      const { Sky } = SkyMod;
       const sky = new Sky(); sky.scale.setScalar(4000); sky.name = "sky"; sky.userData.scenery = true;
       const u = sky.material.uniforms, d = sunDir || [0.4, 0.7, 0.3];
       const elev = Math.asin(Math.max(-1, Math.min(1, d[2])));
@@ -157,6 +162,7 @@ export class Scenery {
         if (parts.length) add(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), "people");
       }
     }
+    this.key = key; // cache only a completed build
     return { environment, background: this.background ?? null };
   }
 }

@@ -79,9 +79,10 @@ export function installRender(bus) {
       env.sun={date:a.date||"2026-12-21",time:t,...(tz!=null?{timezone:tz}:{})};}
     else env.sun=null;
     if(p.env.sky!=="none"||a.preset==="clay"){
-      if(a.ground!==false)env.ground=a.ground&&typeof a.ground==="object"?a.ground:{};
-      if(a.entourage!==false)env.entourage=a.entourage&&typeof a.entourage==="object"?a.entourage:{trees:24,people:12,seed:3};
-      if(a.context)env.context=a.context===true?{buildings:10}:a.context;
+      // environment merges into the stored settings, so a switched-off option must be sent as null to clear it.
+      env.ground=a.ground===false?null:a.ground&&typeof a.ground==="object"?a.ground:{};
+      env.entourage=a.entourage===false?null:a.entourage&&typeof a.entourage==="object"?a.entourage:{trees:24,people:12,seed:3};
+      env.context=a.context?(a.context===true?{buildings:10}:a.context):null;
     }
     const out=bus.handlers.get("environment").run(env); // first, so a missing location refuses before anything changes
     bus.handlers.get("render_profile").run(p.profile);

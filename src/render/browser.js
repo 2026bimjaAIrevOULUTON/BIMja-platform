@@ -59,6 +59,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     }else{sun.position.copy(sunPosition);sun.intensity=sunIntensity;sun.color.copy(sunColor);}
     let environment=null;
     const built=await scenery.apply(p.mode==="coordination"?{}:r.environment,p,box,r.environment.sun?.direction||null);
+    if(built.stale)return; // a newer sync superseded this one while the sky loaded; it applies the current settings
     if(hemi)hemi.intensity=built.environment&&p.mode!=="coordination"?hemiIntensity*0.35:hemiIntensity;
     viewer.grid.visible=!(p.mode!=="coordination"&&r.environment.ground);
     if(built.background){viewer.scene.background=built.background;viewer.scene.backgroundBlurriness=0;}
