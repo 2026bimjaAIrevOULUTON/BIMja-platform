@@ -73,7 +73,8 @@ export function drawGrids(items, grids, T, box, s) {
     if (Math.abs(u[1]) > 0.99) xs.push({ x: g.a[0], name: g.name }); else if (Math.abs(u[0]) > 0.99) ys.push({ y: g.a[1], name: g.name });
   }
   xs.sort((p, q) => p.x - q.x); ys.sort((p, q) => p.y - q.y);
-  const yb = T([0, box.y0])[1] - 12, xl = T([box.x0, 0])[0] - 12;
+  // chains sit outside the grid bubbles (bubble centre 12.5 mm beyond the grid end, radius 4.5)
+  const ends = grids.flatMap((g) => [T(g.a), T(g.b)]); const yb = Math.min(T([0, box.y0])[1], ...ends.map((p) => p[1])) - 12.5 - 4.5 - 6, xl = Math.min(T([box.x0, 0])[0], ...ends.map((p) => p[0])) - 12.5 - 4.5 - 6;
   for (let i = 0; i + 1 < xs.length; i++) dim(P, [T([xs[i].x, 0])[0], yb], [T([xs[i + 1].x, 0])[0], yb], 0, String(Math.round(xs[i + 1].x - xs[i].x)), { ext: false });
   if (xs.length > 1) dim(P, [T([xs[0].x, 0])[0], yb - 7], [T([xs[xs.length - 1].x, 0])[0], yb - 7], 0, String(Math.round(xs[xs.length - 1].x - xs[0].x)), { ext: false });
   for (let i = 0; i + 1 < ys.length; i++) dim(P, [xl, T([0, ys[i].y])[1]], [xl, T([0, ys[i + 1].y])[1]], 0, String(Math.round(ys[i + 1].y - ys[i].y)), { ext: false });
