@@ -137,7 +137,11 @@ export function planView(model, levelId, { cut = 1200, cut_z = null, rooms = tru
     }
     piece(s, L + eb);
   }
-  const insideOther = (p, self) => pieces.some((q) => q !== self && pointInPolygon(p, q.poly));
+  // spatial hash of wall pieces (2 m cells) so the join test only looks at nearby pieces: O(n) instead of O(n²)
+  const CELL = 2000, grid = new Map(); const key = (i, j) => `${i},${j}`;
+  for (const q of pieces) { const xs = q.poly.map((p) => p[0]), ys = q.poly.map((p) => p[1]); q.bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    for (let i = Math.floor(q.bb[0] / CELL); i <= Math.floor(q.bb[2] / CELL); i++) for (let j = Math.floor(q.bb[1] / CELL); j <= Math.floor(q.bb[3] / CELL); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q); } }
+  const insideOther = (p, self) => (grid.get(key(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL))) || []).some((q) => q !== self && p[0] >= q.bb[0] - 1e-6 && p[0] <= q.bb[2] + 1e-6 && p[1] >= q.bb[1] - 1e-6 && p[1] <= q.bb[3] + 1e-6 && pointInPolygon(p, q.poly));
   for (const pc of pieces) {
     P.polys.push({ pts: pc.poly, layer: "cut", fill: true, w: 0 });
     for (let e = 0; e < 4; e++) { // outline: only where the edge is not shared with another wall (clean wall joins)

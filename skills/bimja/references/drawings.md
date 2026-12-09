@@ -1,5 +1,7 @@
 # Drawings in BIMja
 
+For a complete construction set (cover to spools) or an authority submission, see `construction-documentation.md`: `drawing_pack {pack:"construction"|"submission"}` then `standards_check`.
+
 ## Two kinds of sheet
 - **Generic** (`sheets_auto`, `plan`, `elevations`, `sections`, `schedule`, `register`, `service`, `coordinated`, `piping_iso`, `spool`, `bwic`, `plant`, `containment`, `sld`, `whitespace`, `equipment`, `fire`, `site`, `site_section`, `isometric`): fast overviews generated from the model. Good for checking and registers; not the standard to issue for construction.
 - **Drafted** — composed on paper at a fixed scale with a label placer and a QA report. Issue these.
