@@ -125,7 +125,8 @@ export function checkSheet(comp, docs, model, sh) {
 /** Set-level checks: completeness for a construction set or a submission, unique numbers. */
 export function checkSet(docs, results, model) {
   const errors = [], warnings = []; const kinds = new Set(docs.sheets.map((s) => s.kind));
-  const seen = new Map(); for (const r of results) { if (seen.has(r.container)) errors.push({ check: "numbering", message: `${r.container} is used by ${seen.get(r.container)} and ${r.sheet}` }); seen.set(r.container, r.sheet); }
+  const seen = new Map(), shown = new Map(); for (const r of results) { if (seen.has(r.container)) errors.push({ check: "numbering", message: `${r.container} is used by ${seen.get(r.container)} and ${r.sheet}` }); seen.set(r.container, r.sheet);
+    if (r.number && shown.has(r.number)) errors.push({ check: "numbering", message: `sheet number ${r.number} is shown on ${shown.get(r.number)} and ${r.sheet}` }); if (r.number) shown.set(r.number, r.sheet); }
   const has = (...k) => k.some((x) => kinds.has(x));
   const want = [["cover", "Cover sheet"], ["register", "Drawing register"], ["general_notes", "General notes, abbreviations and symbols"]];
   if (model.elements.some((e) => e.kind === "wall")) want.push([["plan", "ga"], "Floor plans"], ["elevations", "Elevations"], [["sections", "hall_section", "stair"], "Sections"]);
