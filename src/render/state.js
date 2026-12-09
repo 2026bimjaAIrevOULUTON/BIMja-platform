@@ -15,7 +15,7 @@ export const vec = (v, n = 3) => {
 };
 export const defaults = () => ({
   schema: 1, profile: { mode: "coordination", exposure: 1, shadows: false, samples: 64, maxTextureSize: 2048, denoise: "none", oidnWeights: null, upscaler: "none", renderScale: 0.67 },
-  environment: { background: "#1f2024", studio: false, sun: null, hdri: null, rotation: 0 },
+  environment: { background: "#1f2024", studio: false, sun: null, hdri: null, rotation: 0, sky: "none", sky_turbidity: null, ground: null, entourage: null, context: null },
   materials: {}, assignments: [], cameraPaths: {}, assets: {}
 });
 export function renderState(extra) {
@@ -42,7 +42,7 @@ export function profile(value, previous = defaults().profile) {
   return out;
 }
 export function material(value) {
-  const allowed = ["id", "name", "color", "roughness", "metalness", "opacity", "transmission", "ior", "map", "normalMap", "licence", "source"];
+  const allowed = ["id", "name", "color", "roughness", "metalness", "opacity", "transmission", "ior", "map", "normalMap", "pattern", "pattern_scale", "emissive", "licence", "source"];
   for (const k of Object.keys(value)) if (!allowed.includes(k)) fail("unsupported appearance field: " + k);
   const out = { id: id(value.id), name: String(value.name || value.id).slice(0, 120), color: value.color || "#cccccc",
     roughness: value.roughness ?? 0.7, metalness: value.metalness ?? 0, opacity: value.opacity ?? 1,
@@ -50,6 +50,12 @@ export function material(value) {
   if (!/^#[0-9a-f]{6}$/i.test(out.color)) fail("color must be #rrggbb");
   for (const k of ["roughness", "metalness", "opacity", "transmission"]) number(out[k], 0, 1, k);
   number(out.ior, 1, 2.5, "ior");
+  if (value.pattern != null) { // procedural surface texture drawn in the browser (no asset needed)
+    if (!["brick", "paving", "grass", "concrete", "stone", "timber", "cladding", "plaster"].includes(value.pattern)) fail("unknown pattern");
+    out.pattern = value.pattern;
+    if (value.pattern_scale != null) { out.pattern_scale = vec(value.pattern_scale, 2); if (out.pattern_scale.some((x) => x <= 0 || x > 50)) fail("pattern_scale must be 0-50 m"); }
+  }
+  if (value.emissive != null) { if (!/^#[0-9a-f]{6}$/i.test(value.emissive)) fail("emissive must be #rrggbb"); out.emissive = value.emissive; }
   for (const k of ["map", "normalMap"]) if (value[k] != null) {
     if (!/^sha256:[0-9a-f]{64}$/.test(value[k])) fail("textures must reference local SHA-256 assets");
     out[k] = value[k];

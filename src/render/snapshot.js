@@ -1,7 +1,7 @@
 import * as THREE from "three";
 export function snapshotViewer(viewer,{includeHidden=false}={}) {
   viewer.scene.updateMatrixWorld(true);
-  const scene=new THREE.Scene();scene.background=viewer.scene.background?.clone()??null;
+  const scene=new THREE.Scene();const bg=viewer.scene.background;scene.background=bg?.isTexture?bg:(bg?.clone()??null);
   scene.environment=viewer.scene.environment;
   scene.environmentIntensity=viewer.scene.environmentIntensity;
   if(viewer.scene.environmentRotation)scene.environmentRotation.copy(viewer.scene.environmentRotation);
@@ -27,9 +27,9 @@ export function resourceLedger(scene,width=1280,height=720) {
     const g=o.geometry;
     triangles+=(g.index?.count ?? g.attributes.position?.count ?? 0)/3;
     if(!geometries.has(g)){geometries.add(g);for(const a of Object.values(g.attributes))geometryBytes+=a.array.byteLength;geometryBytes+=g.index?.array.byteLength||0;}
-    for(const m of [].concat(o.material)){materials.add(m);for(const value of Object.values(m)){if(value?.isTexture&&!textures.has(value)){textures.add(value);textureBytes+=(value.image?.width||0)*(value.image?.height||0)*4*4/3;}}}
+    for(const m of [].concat(o.material)){materials.add(m);for(const value of Object.values(m)){const src=value?.isTexture?(value.source||value.image||value):null;if(src&&!textures.has(src)){textures.add(src);textureBytes+=(value.image?.width||0)*(value.image?.height||0)*4*4/3;}}}
   });
-  if(scene.environment&&!textures.has(scene.environment)){textures.add(scene.environment);textureBytes+=(scene.environment.image?.width||0)*(scene.environment.image?.height||0)*16*4/3;}
+  if(scene.environment&&!textures.has(scene.environment.source||scene.environment)){textures.add(scene.environment.source||scene.environment);textureBytes+=(scene.environment.image?.width||0)*(scene.environment.image?.height||0)*16*4/3;}
   const renderTargetBytes=width*height*16*6;
   return {triangles:Math.round(triangles),geometries:geometries.size,materials:materials.size,textures:textures.size,
     geometryBytes,textureBytes:Math.ceil(textureBytes),renderTargetBytes,estimatedBytes:Math.ceil(geometryBytes*3+textureBytes+renderTargetBytes),
