@@ -37,6 +37,9 @@ assert.equal(s.environment.sky, "physical"); assert.ok(s.environment.sun.directi
 assert.deepEqual(s.environment.context, { buildings: 10 }); assert.equal(s.environment.entourage.trees, 24);
 const d = ok(run("render_preset", { preset: "daylight", entourage: { trees: 5, people: 2, keep_clear: [[0, 0, 5, 5]] } }));
 assert.deepEqual(d.environment.entourage.keep_clear, [[0, 0, 5, 5]]);
+// Switching an option off on a later preset call must clear it, not keep the earlier value.
+const off = ok(run("render_preset", { preset: "daylight", ground: false, entourage: false }));
+assert.equal(off.environment.ground, null); assert.equal(off.environment.entourage, null); assert.equal(off.environment.context, null);
 const c = ok(run("render_preset", { preset: "coordination" }));
 assert.equal(c.profile.mode, "coordination"); assert.equal(c.environment.sky, "none"); assert.equal(c.environment.entourage, null);
 bad(run("render_preset", { preset: "moonlight" }), /preset must be/);
