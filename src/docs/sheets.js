@@ -11,6 +11,8 @@ import { triangulate } from "../author/geom.js";
 import { polygonArea } from "../author/geom.js";
 import { solidOf } from "../author/solids.js";
 import { draftPlan, draftBand, DRAFT_KINDS } from "./draft.js";
+import { CD_KINDS } from "./cd/index.js";
+import { frameMarks, stampBox } from "./cd/standards.js";
 
 export const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], "ARCH D": [914.4, 609.6], "ANSI D": [863.6, 558.8], "ARCH E1": [1066.8, 762] };
 export const SCALES = [50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000]; // preferred GA scales (ISO 5455)
@@ -46,12 +48,15 @@ const levelCode = (model, levelId) => { if (!levelId) return "ZZ"; const ls = [.
 
 /** ISO 19650 container name, and the sheet number the chosen convention shows big in the title block. */
 export function sheetNumber(docs, model, sh) {
-  const typeCode = ["schedule", "register", "equipment"].includes(sh.kind) ? "SH" : sh.kind === "sld" ? "DR" : "DR";
-  const series = { register: 0, site: 100, site_section: 150, plan: 1000, elevations: 2000, sections: 3000, isometric: 4000, service: 5000 + 100 * (" MEPF".indexOf(sh.discipline || " ")), coordinated: 5500, piping_iso: 5600, spool: 5700, bwic: 5800, plant: 5900, schedule: 6000, containment: 6100, sld: 6200, whitespace: 6300, equipment: 6400, fire: 7000, ga: 1100, mech: 5150, elec: 5250, roof: 1300, fire_plan: 1500, block_sld: 6010, hall_section: 3000, site_plan: 1000 }[sh.kind] ?? 9000;
+  const typeCode = CD_KINDS[sh.kind]?.type || (["schedule", "register", "equipment"].includes(sh.kind) ? "SH" : "DR");
+  const cd = CD_KINDS[sh.kind]; const series = cd ? cd.series : { register: 1, site: 100, site_section: 150, plan: 1000, elevations: 2000, sections: 3000, isometric: 4000, service: 5000 + 100 * (" MEPF".indexOf(sh.discipline || " ")), coordinated: 5500, piping_iso: 5600, spool: 5700, bwic: 5800, plant: 5900, schedule: 6000, containment: 6100, sld: 6200, whitespace: 6300, equipment: 6400, fire: 7000, ga: 1100, mech: 5150, elec: 5250, roof: 1300, fire_plan: 1500, block_sld: 6010, hall_section: 3000, site_plan: 1000 }[sh.kind] ?? 9000;
   const num = String(series + (sh.seq || 1)).padStart(4, "0");
-  const container = [docs.project_code, docs.originator, sh.zone || docs.volume, sh.kind === "plan" ? levelCode(model, sh.level) : sh.kind === "roof" ? "RF" : ["ga", "elec", "mech", "fire_plan"].includes(sh.kind) ? "00" : "ZZ", typeCode, sh.role || docs.role, num].join("-");
+  const container = [docs.project_code, docs.originator, sh.zone || docs.volume, sh.kind === "plan" || (CD_KINDS[sh.kind] && sh.level) ? levelCode(model, sh.level) : sh.kind === "roof" ? "RF" : ["ga", "elec", "mech", "fire_plan"].includes(sh.kind) ? "00" : "ZZ", typeCode, sh.role || docs.role, num].join("-");
+  if (docs.standard === "us-ncs" && cd) { // NCS UDS: discipline - sheet type digit - sequence, counted across every kind sharing that prefix
+    const role = sh.role || cd.role || "A", t = cd.ncs ?? 7; const peers = docs.sheets.filter((q) => CD_KINDS[q.kind] && (q.role || CD_KINDS[q.kind].role || "A") === role && (CD_KINDS[q.kind].ncs ?? 7) === t);
+    const i = peers.findIndex((q) => q.id === sh.id); return { container, shown: `${role}-${t}${String(i >= 0 ? i + 1 : sh.seq || 1).padStart(2, "0")}` }; }
   if (docs.standard === "us-ncs") { const t = { register: "G-00", site: "C-10", site_section: "C-30", plan: "A-10", elevations: "A-20", sections: "A-30", isometric: "A-40", schedule: "A-60" }[sh.kind] || "A-90"; return { container, shown: `${t}${sh.seq || 1}` }; }
-  if (docs.standard === "is-nbc") return { container, shown: `${sh.kind === "register" ? "G" : "A"}/${String(series / 1000 + (sh.seq || 1) / 100).replace(".", "").padStart(3, "0")}` };
+  if (docs.standard === "is-nbc") return { container, shown: `${sh.kind === "register" || CD_KINDS[sh.kind]?.role === "G" ? "G" : sh.role || CD_KINDS[sh.kind]?.role || docs.role || "A"}-${num}` }; // discipline letter + 4-digit series number (IS 962 practice)
   return { container, shown: container };
 }
 
@@ -97,6 +102,11 @@ import { viewport } from "./sheetxf.js";
 
 export function composeSheet(model, docs, sh, opts = {}) {
   const std = STANDARDS[docs.standard] || STANDARDS["iso19650-uk"];
+  if (CD_KINDS[sh.kind]) { // construction-documentation kinds: their own default size; scaled plans go up to A0 when that gives a larger scale
+    const p0 = sh.paper || docs.paper || CD_KINDS[sh.kind].paper || std.paper; const r = composeOn(model, docs, sh, opts, p0);
+    if (sh.paper || docs.paper || r.nts || !r.scale || r.scale <= 100 || p0 === "A0") return r;
+    const r0 = composeOn(model, docs, sh, opts, "A0"); return r0.scale && r0.scale < r.scale ? r0 : r;
+  }
   if (!sh.paper && !docs.paper && std.paper === "A1" && ["piping_iso", "spool", "sld"].includes(sh.kind)) return composeOn(model, docs, sh, opts, "A2"); // diagrams: not to scale
   if (!sh.paper && !docs.paper && std.paper === "A1" && ["plan", "elevations", "sections", "isometric", "site", "site_section", ...GRAPHIC].includes(sh.kind)) {
     // smallest ISO A sheet that takes the views at 1:100 or larger; otherwise A1, or A0 if that allows a larger scale
@@ -115,13 +125,15 @@ function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = nul
   const rectP = (x0, y0, x1, y1, w = 0.25, layer = L.frame) => items.push({ t: "poly", pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], w, layer, fill: null });
   const text = (at, s, h = 2.5, o = {}) => items.push({ t: "text", at, text: String(s ?? ""), h, align: o.align || "start", layer: o.layer || L.text, bold: !!o.bold });
   const [ml, mt, mr, mb] = std.margin; const fx0 = ml, fy0 = mb, fx1 = W - mr, fy1 = H - mt;
-  rectP(fx0, fy0, fx1, fy1, 0.7); const sx0 = fx1 - std.strip; line([sx0, fy0], [sx0, fy1], 0.5);
+  rectP(fx0, fy0, fx1, fy1, 0.7); const sx0 = fx1 - std.strip; line([sx0, fy0], [sx0, fy1], 0.5); frameMarks(items, W, H, std); // ISO 5457 centring marks and grid reference zones
   const num = sheetNumber(docs, model, sh);
   // ---- drawing area
   const area = { x0: fx0 + 12, y0: fy0 + 12, x1: sx0 - 12, y1: fy1 - 12 };
   let scale = null, nts = false;
   let qa = null; const viewports = [];
-  if (["block_sld", "hall_section", "site_plan"].includes(sh.kind)) { // drafted diagrams, sections and the site plan
+  if (CD_KINDS[sh.kind]) { // construction documentation kinds draw straight onto paper (src/docs/cd/)
+    const d = CD_KINDS[sh.kind].draw(model, sh, area, docs, { date }); items.push(...d.items); if (d.nts) nts = true; else scale = d.scale; qa = d.qa ? { ...d.qa } : null;
+  } else if (["block_sld", "hall_section", "site_plan"].includes(sh.kind)) { // drafted diagrams, sections and the site plan
     const d = sh.kind === "block_sld" ? draftBlockSLD(model, sh, area, docs) : sh.kind === "hall_section" ? (sh.cut ? draftSection(model, sh, area, docs) : { items: [], scale: 100, qa: null }) : draftSite(model, sh, area, docs);
     items.push(...d.items); if (d.nts) nts = true; else scale = d.scale; qa = d.qa ? { ...d.qa } : null;
   } else if (DRAFT_KINDS[sh.kind]) { // drafted plans: fixed scale, composed on paper with grids, dims, tags, legend, notes, key plan
@@ -227,17 +239,20 @@ function titleBlock(items, docs, sh, num, scale, b, std, date, model) {
   const last = [...docs.register].reverse().find((r) => r.sheet === sh.id);
   const status = last?.status || "S0", rev = last?.rev || "P01";
   t("BIMja", 6, { bold: true }); t(docs.author ? `Originator: ${docs.originator} · ${docs.author}` : docs.originator); rule();
-  t("Client", 2, {}); t(docs.client || "—", 3); t("Project", 2); t(docs.project_name || model.data.name, 3.5, { bold: true }); if (docs.address) t(docs.address, 2.5); rule();
+  t("Client", 2, {}); t(docs.client || "—", 3); t("Project", 2); t(docs.project_name || model.data.name, 3.5, { bold: true }); if (docs.address) t(docs.address, 2.5);
+  t("Legal owner (copyright)", 2); t(docs.owner || docs.client || docs.originator, 2.5); rule();
   t("Drawing title", 2); for (const part of wrap(sh.title, Math.floor(w / 2.6))) t(part, 4, { bold: true }); rule();
+  { const idx = docs.sheets.findIndex((q) => q.id === sh.id) + 1; const cd = CD_KINDS[sh.kind]; t("Document type / purpose of issue", 2); t(`${cd?.doc || ({ register: "Register", schedule: "Schedule", equipment: "Schedule" }[sh.kind] || "Drawing")} · ${docs.purpose || STATUS[last?.status || "S0"]?.text || "Work in progress"}`, 2.2); t(`Sheet ${idx || "—"} of ${docs.sheets.length || "—"}`, 2.2); }
   t("Scale", 2); t(sh.kind === "isometric" || sh.nts ? `NTS${sh.kind === "isometric" ? " (isometric)" : ""} @ ${sh.paper || docs.paper || std.paper}` : scale ? `1:${scale} @ ${sh.paper || docs.paper || std.paper}` : "As shown", 3); t("Date", 2); t(last?.date || date || "—", 3); rule();
   t("Status (suitability)", 2); t(`${status}  ${STATUS[status]?.text || ""}`, 3, { bold: true }); t(`CDE state: ${STATUS[status]?.state || "WIP"}`, 2.5); t("Revision", 2); t(rev, 4, { bold: true }); rule();
   t("Drawn / checked / approved", 2); t(`${docs.author || "—"} / ${docs.checker || "—"} / ${docs.approver || "—"}`, 2.5); rule();
   // revision table
-  t("Revisions", 2.5, { bold: true });
-  for (const r of docs.register.filter((r) => r.sheet === sh.id).slice(-6)) t(`${r.rev}  ${r.date}  ${r.status}  ${r.note || ""}`.slice(0, Math.floor(w / 1.5)), 2.2);
+  t("Revisions", 2.5, { bold: true }); t("Rev    Date          Status   Description", 1.8, { bold: true });
+  for (const r of docs.register.filter((r) => r.sheet === sh.id).slice(-6)) t(`${r.rev}    ${r.date}    ${r.status}    ${r.note || STATUS[r.status]?.text || ""}`.slice(0, Math.floor(w / 1.1)), 2);
   rule();
   for (const note of ["Do not scale from this drawing.", "All dimensions in millimetres unless stated.", model.data.description ? "Credit: " + model.data.description : ""].filter(Boolean))
     for (const part of wrap(note, Math.floor(w / 1.5))) t(part, 2.2);
+  stampBox(items, b, docs, std); // ISO 7200 approval person; LTP and owner signatures on submissions
   // number at the bottom, large
   const ny = b.y0 + 30; items.push({ t: "line", p: [[b.x0, ny], [b.x1, ny]], w: 0.5, layer: L.frame });
   items.push({ t: "text", at: [x, ny - 6], text: docs.standard === "iso19650-uk" ? "Drawing number (ISO 19650 container)" : "Sheet", h: 2, layer: L.frame });

@@ -1,6 +1,8 @@
 // Drawing deliverables on the bus: set-up (standard + ISO 19650 fields), sheets, preview/render, publish
 // (status, revision, register, zip of PDF + DXF + XLSX). Headless-safe. State: bus.extra.docs.
 import { defaultDocs, composeSheet, sheetNumber, STANDARDS, STATUS, PAPER, zoned } from "./sheets.js";
+import { CD_KINDS, CD_KIND_NAMES, constructionSheets, submissionSheets } from "./cd/index.js";
+import { checkSheet, checkSet, REFERENCES, UP2026 } from "./cd/standards.js";
 import { PACKS, SHEET_KINDS, packSheets, penetrations, spools } from "./services.js";
 import { toManifold, needKernel } from "../author/kernel.js";
 import { triangulate } from "../author/geom.js";
@@ -14,7 +16,7 @@ import { solidOf } from "../author/solids.js";
 import { modelTriangles } from "./mesh.js";
 
 const fail = (m, code = "bad_arg") => { throw Object.assign(new Error(m), { code }); };
-const KINDS = ["register", "ga", "elec", "mech", "roof", "fire_plan", "block_sld", "hall_section", "site_plan", "site", "site_section", "plan", "elevations", "sections", "isometric", "schedule", "service", "coordinated", "piping_iso", "spool", "bwic", "plant", "containment", "sld", "whitespace", "equipment", "fire"];
+const KINDS = [...new Set(["register", "ga", "elec", "mech", "roof", "fire_plan", "block_sld", "hall_section", "site_plan", "site", "site_section", "plan", "elevations", "sections", "isometric", "schedule", "service", "coordinated", "piping_iso", "spool", "bwic", "plant", "containment", "sld", "whitespace", "equipment", "fire", ...CD_KIND_NAMES])];
 
 export function installDocs(bus) {
   const D = () => (bus.extra.docs ||= defaultDocs());
@@ -32,6 +34,16 @@ export function installDocs(bus) {
       for (const k of ["title", "mv", "tx", "msb", "gen", "ups", "ob", "busway", "load", "note"]) if (a.sld[k] != null) o[k] = String(a.sld[k]).replace(/[\u0000-\u001f]/g, " ").slice(0, 120);
       if (a.sld.sources != null) { if (!Array.isArray(a.sld.sources) || !a.sld.sources.length || a.sld.sources.length > 6) fail("sld.sources: 1 to 6 source names"); o.sources = a.sld.sources.map((x) => String(x).slice(0, 4)); } d.sld = o; }
     if (a.paper != null) { if (a.paper && !PAPER[a.paper]) fail(`paper must be one of ${Object.keys(PAPER).join(", ")} (or empty for automatic)`); d.paper = a.paper || null; }
+    // ISO 7200 / submission fields
+    for (const k of ["owner", "purpose", "datum", "road", "landmarks", "plot_no", "seismic_zone"]) if (a[k] != null) d[k] = String(a[k]).replace(/[\u0000-\u001f]/g, " ").slice(0, 120);
+    for (const k of ["concrete_grade", "steel_grade"]) if (a[k] != null) { const v = +a[k]; if (!(v >= 10 && v <= 600)) fail(`${k}: a number like 25 (M25) or 500 (Fe500)`); d[k] = v; }
+    if (a.front != null) { if (!["north", "south", "east", "west"].includes(a.front)) fail("front: the street side, north | south | east | west"); d.front = a.front; }
+    if (a.ltp != null) { if (typeof a.ltp !== "object") fail("ltp: {name, reg_no, role?} of the Licensed Technical Person"); d.ltp = Object.fromEntries(["name", "reg_no", "role"].filter((k) => a.ltp[k] != null).map((k) => [k, String(a.ltp[k]).slice(0, 80)])); }
+    if (a.submission != null) { if (a.submission && a.submission !== "up-2026") fail("submission: up-2026 (UP Model Building Regulations 2026) or empty to switch off"); d.submission = a.submission || null; }
+    const mm4 = (o, name) => { if (typeof o !== "object" || Array.isArray(o)) fail(`${name}: {front, rear, side1, side2} in mm`); return Object.fromEntries(["front", "rear", "side1", "side2"].filter((k) => o[k] != null).map((k) => { const v = +o[k]; if (!(v >= 0 && v < 1e5)) fail(`${name}.${k}: mm`); return [k, v]; })); };
+    if (a.setbacks != null) d.setbacks = a.setbacks ? mm4(a.setbacks, "setbacks") : null; if (a.setbacks_required != null) d.setbacks_required = a.setbacks_required ? mm4(a.setbacks_required, "setbacks_required") : null;
+    if (a.permissible != null) { const o = a.permissible || {}; d.permissible = Object.fromEntries(["far", "coverage", "height"].filter((k) => o[k] != null).map((k) => { const v = +o[k]; if (!(v > 0)) fail(`permissible.${k} must be a positive number (FAR ratio, coverage %, height m)`); return [k, v]; })); }
+    if (a.plot != null) { if (a.plot && (!Array.isArray(a.plot) || a.plot.length < 3 || a.plot.some((p) => !Array.isArray(p) || !p.slice(0, 2).every(Number.isFinite)))) fail("plot: three or more [x, y] points in mm (the plot boundary)"); d.plot = a.plot ? a.plot.map((p) => [+p[0], +p[1]]) : null; }
     return { standard: d.standard, label: STANDARDS[d.standard].label, project_code: d.project_code, originator: d.originator };
   });
 
@@ -51,6 +63,15 @@ export function installDocs(bus) {
 
   bus.register("drawing_pack", (a) => {
     const d = D(); const pack = a.pack || bus.extra.brief?.type || "building";
+    if (pack === "construction" || pack === "submission") { // the full construction documentation set, or the authority submission set
+      const want = pack === "construction" ? constructionSheets(bus.model, { maxIsos: a.max_isos ?? 60, maxSpoolPages: a.max_spool_pages ?? 25 }) : submissionSheets(bus.model);
+      if (pack === "submission" && !d.submission) d.submission = "up-2026";
+      const kindsIn = new Set(want.map((w) => w.kind)); if (a.replace !== false) d.sheets = d.sheets.filter((x) => !kindsIn.has(x.kind) && !(pack === "construction" && ["service", "coordinated", "piping_iso", "bwic", "equipment"].includes(x.kind)));
+      if (pack === "construction" && !d.sheets.some((x) => x.kind === "register")) d.sheets.unshift({ id: `D${d.next++}`, seq: 1, kind: "register", title: "Drawing register" });
+      if (pack === "construction") { const extra = packSheets(bus.model, ["service", "coordinated", "bwic", "equipment"].filter((k) => k !== "coordinated" && k !== "bwic" || bus.model.elements.some((e) => e.ifc_class === "IfcPipeSegment" || e.ifc_class === "IfcDuctSegment")), null); if (extra.some((x) => ["bwic", "coordinated"].includes(x.kind))) needKernel(); want.push(...extra); }
+      const added = []; for (const s of want) { const id = `D${d.next++}`; d.sheets.push({ id, seq: d.sheets.filter((x) => x.kind === s.kind && (x.role || "") === (s.role || "")).length + 1, ...s }); added.push({ id, kind: s.kind, title: s.title }); }
+      return { pack, added, sheets: d.sheets.length, note: pack === "submission" ? `Submission mode on (${UP2026.label}); set ltp, owner, plot, setbacks and permissible values with drawing_setup` : undefined };
+    }
     const kinds = PACKS[pack] || (SHEET_KINDS[pack] ? [pack] : fail(`pack must be a project type (${Object.keys(PACKS).join(", ")}) or a building block (${Object.keys(SHEET_KINDS).join(", ")})`));
     if (kinds.some((k) => ["bwic", "coordinated"].includes(k))) needKernel();
     if (a.replace !== false) d.sheets = d.sheets.filter((x) => !packKinds.includes(x.kind));
@@ -79,11 +100,14 @@ export function installDocs(bus) {
     if (a.cut != null) { const q = a.cut; if (typeof q !== "object" || !["x", "y"].includes(q.axis) || !Number.isFinite(+q.at)) fail("cut: {axis: x|y, at: mm, look?: 1|-1, depth?: mm, from?: mm, to?: mm, name?: letter}");
       s.cut = { axis: q.axis, at: +q.at, look: q.look === -1 ? -1 : 1, depth: Math.min(20000, Math.max(0, +q.depth || 3000)), ...(Number.isFinite(+q.from) && q.from != null ? { from: +q.from } : {}), ...(Number.isFinite(+q.to) && q.to != null ? { to: +q.to } : {}), name: String(q.name || "A").replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase() || "A" }; }
     if (a.zone != null) { if (a.zone && !(bus.model.data.zones || []).some((z) => z.code === a.zone)) fail(`no zone ${a.zone}`, "no_such_element"); s.zone = a.zone || undefined; }
+    if (CD_KINDS[s.kind] && a.kind != null && !a.discipline) s.role = s.kind === "sld" ? (s.medium && s.medium !== "power" ? (s.medium === "fire" ? "F" : "M") : "E") : CD_KINDS[s.kind].role;
+    if (a.room != null) s.room = String(a.room).slice(0, 20); if (a.line != null) s.line = String(a.line).slice(0, 40);
     if (a.medium != null) s.medium = String(a.medium); if (a.system != null) s.system = String(a.system).slice(0, 40); if (a.page != null) s.page = Math.max(1, Math.round(+a.page) || 1);
     if (!s.title && s.kind === "block_sld") { const z = (bus.model.data.zones || []).find((x) => x.code === s.zone); s.title = `${z ? z.name + " " : ""}power block B${s.block || 1} single line diagram`; }
     if (!s.title && s.kind === "hall_section") { const z = (bus.model.data.zones || []).find((x) => x.code === s.zone); const n = s.cut?.name || "A"; s.title = `${z ? z.name + " " : ""}section ${n}-${n}`; }
     if (!s.title && s.kind === "site_plan") s.title = "Site plan";
     if (!s.title && { ga: 1, elec: 1, mech: 1, roof: 1, fire_plan: 1 }[s.kind]) { const z = (bus.model.data.zones || []).find((x) => x.code === s.zone); s.title = `${z ? z.name + " " : ""}${{ ga: "general arrangement plan", elec: "electrical layout", mech: "mechanical layout", roof: "roof plant and piping plan", fire_plan: "fire compartmentation, escape and sprinkler plan" }[s.kind]}`; s.title = s.title[0].toUpperCase() + s.title.slice(1); }
+    if (!s.title && CD_KINDS[s.kind]) { const lv = s.level ? bus.model.level(s.level).name + " " : ""; s.title = `${lv}${CD_KINDS[s.kind].title}${s.line ? ` ${s.line}` : ""}${s.page > 1 ? ` (sheet ${s.page})` : ""}`; }
     s.title ||= { site: "Site plan and grading", site_section: "Site section S-S", register: "Drawing register", plan: "Plan", elevations: "Elevations", sections: "Sections", isometric: "Isometric views", schedule: "Schedules", ...SHEET_KINDS }[s.kind];
     if (!cur) { s.seq = seqOf(s.kind); d.sheets.push(s); }
     return { id: s.id, number: sheetNumber(d, bus.model, s) };
@@ -97,6 +121,14 @@ export function installDocs(bus) {
     if (f === "dxf") return { ...base, dxf: toDXF(comp) };
     if (f === "pdf") return { ...base, base64: toBase64(toPDF([comp], { title: s.title })) };
     fail("format must be svg, pdf or dxf");
+  }, { kind: "read" });
+
+  bus.register("standards_check", (a) => {
+    const d = D(); const list = a.sheet ? [sheetById(a.sheet)] : d.sheets; if (!list.length) fail("no sheets: run sheets_auto or drawing_pack first", "no_such_element");
+    const results = list.map((s) => { try { return checkSheet(composeSheet(bus.model, d, withSite(s), { date: a.date || "" }), d, bus.model, s); } catch (err) { return { sheet: s.id, kind: s.kind, errors: [{ check: "render", message: String(err.message || err) }], warnings: [], ok: false }; } });
+    const set = a.sheet ? { errors: [], warnings: [] } : checkSet(d, results, bus.model);
+    const errors = results.reduce((n, r) => n + r.errors.length, 0) + set.errors.length, warnings = results.reduce((n, r) => n + r.warnings.length, 0) + set.warnings.length;
+    return { standard: STANDARDS[d.standard].label, submission: d.submission ? UP2026.label : null, sheets: results.length, errors, warnings, ok: errors === 0, set, results: a.verbose ? results : results.filter((r) => r.errors.length || r.warnings.length), references: a.references ? REFERENCES : undefined };
   }, { kind: "read" });
 
   // ---------- sheet-to-model anchors (overlay, shared issue pins, drawing checks build on these)
