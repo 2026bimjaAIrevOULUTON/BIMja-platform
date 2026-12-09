@@ -11,6 +11,7 @@ import { spoolList, isoLines, isTee } from "../src/docs/cd/piping.js";
 import { spools } from "../src/docs/services.js";
 import { checkSheet, REFERENCES, UP2026 } from "../src/docs/cd/standards.js";
 import { CD_KINDS } from "../src/docs/cd/index.js";
+import { drawSubSite } from "../src/docs/cd/submission.js";
 
 await (await import("../src/author/kernel.js")).loadKernel();
 const b = installCore(new Bus()); const ex = (n, a = {}) => b.execute({ name: n, args: a, actor: "human", apply: true }); const rd = (n, a = {}) => b.execute({ name: n, args: a, actor: "human" });
@@ -85,4 +86,12 @@ assert.ok(REFERENCES.some((x) => /UP Model Building Regulations 2026/.test(x.cod
 const h = installCore(new Bus()); h.execute({ name: "script", args: { commands: SAMPLE_HOUSE }, actor: "human", apply: true });
 h.execute({ name: "drawing_setup", args: { standard: "us-ncs" }, actor: "human", apply: true }); const cov = h.execute({ name: "sheet", args: { kind: "general_notes" }, actor: "human", apply: true });
 assert.equal(cov.data.number.shown, "G-001"); assert.equal(CD_KINDS.general_notes.ncs, 0);
+{ // US NCS numbers are unique across kinds that share a discipline and sheet-type digit (Codex P2 on #27)
+  h.execute({ name: "drawing_pack", args: { pack: "construction" }, actor: "human", apply: true }); const nums = h.extra.docs.sheets.filter((q) => CD_KINDS[q.kind]).map((q) => h.execute({ name: "drawing", args: { sheet: q.id, format: "svg" }, actor: "human" }).data.number.shown);
+  assert.equal(new Set(nums).size, nums.length, `NCS numbers unique: ${nums.join(" ")}`); assert.ok(nums.includes("G-001") && nums.includes("G-002")); }
+{ // the submission street side follows drawing_setup.front (Codex P2 on #27)
+  ok(ex("drawing_setup", { front: "east", setbacks: { front: 6000, rear: 3000, side1: 1500, side2: 1500 } })); const e = ok(rd("drawing", { sheet: site.id, format: "svg" })).svg;
+  const items = drawSubSite(b.model, { kind: "sub_site" }, { x0: 30, y0: 22, x1: 640, y1: 572 }, b.extra.docs).items; const inDrawing = (i) => i.p.every((q) => q[0] < 640 - 178); const road = items.filter((i) => i.layer === "G-SUB-STREET" && i.t === "line" && inDrawing(i)), plotL = items.filter((i) => i.layer === "G-SUB-PLOT" && inDrawing(i)); // the side column holds the legend
+  const plotX1 = Math.max(...plotL.flatMap((i) => i.p.map((q) => q[0]))); assert.ok(road.length && road.every((i) => Math.abs(i.p[0][0] - i.p[1][0]) < 1e-6 && i.p[0][0] > plotX1), "front east: road runs north-south, east of the plot");
+  const front = items.filter((i) => i.t === "text" && /^FRONT /.test(i.text)); assert.ok(front.length && front.every((i) => i.at[0] > plotX1 - 40 && i.at[0] < 640 - 178), "front setback dimension on the east edge"); const sub2 = ok(rd("standards_check", {})); assert.equal(sub2.errors, 0); }
 console.log(`cd OK: ${b.extra.docs.sheets.length} sheets (${pack.added.length} construction), ${chk.warnings} warnings, standards check clean; submission set clean`);
