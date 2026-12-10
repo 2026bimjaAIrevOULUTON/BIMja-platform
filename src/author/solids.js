@@ -98,6 +98,8 @@ export function specSolid(sp) {
     case "opening": return openingSolid(sp);
     case "csg": return csgSolid(sp);
     case "group": return groupSolid(sp);
+    case "loft": return loftSolid(sp);
+    case "bars": return barsSolid(sp);
     default: throw Object.assign(new Error(`unknown shape ${sp.shape}`), { code: "bad_arg" });
   }
 }
@@ -158,6 +160,29 @@ export function groupSolid(sp) {
   return finish(verts, faces);
 }
 
+/** Loft through horizontal sections [{z, outline:[[x,y],...]}] with equal point counts (balusters, finials, bases, lotus caps). */
+export function loftSolid(sp) {
+  const secs = sp.sections, m = secs[0].outline.length, b = sp.base || 0; const verts = [], faces = [];
+  if (secs.length < 2 || secs.some((q) => q.outline.length !== m)) throw Object.assign(new Error("loft sections need the same number of points"), { code: "bad_arg" });
+  for (const q of secs) for (const [x, y] of q.outline) verts.push([x, y, q.z + b]);
+  for (let i = 0; i + 1 < secs.length; i++) for (let k = 0; k < m; k++) { const k2 = (k + 1) % m; faces.push([i * m + k, i * m + k2, (i + 1) * m + k2, (i + 1) * m + k]); }
+  faces.push([...Array(m).keys()].reverse(), [...Array(m).keys()].map((k) => (secs.length - 1) * m + k));
+  return finish(verts, faces);
+}
+/** Straight bars of rectangular section along 3D segments: width w across, depth d along the given normal (screens, lattices, inlay strips). */
+export function barsSolid(sp) {
+  const verts = [], faces = []; const w = sp.w / 2, d = sp.d / 2, n0 = sp.normal || [0, 0, 1], off = sp.offset || 0;
+  const nrm = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); }; const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  for (const [a, b] of sp.segs) {
+    const t = nrm([b[0] - a[0], b[1] - a[1], (b[2] || 0) - (a[2] || 0)]); let n = nrm(n0); const dt = n[0] * t[0] + n[1] * t[1] + n[2] * t[2]; n = nrm([n[0] - dt * t[0], n[1] - dt * t[1], n[2] - dt * t[2]]); const s = crs(t, n);
+    const o = verts.length; const base = sp.base || 0;
+    for (const p of [a, b]) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) verts.push([0, 1, 2].map((k) => (p[k] || 0) + (k === 2 ? base : 0) + s[k] * w * i + n[k] * (d * j + off)));
+    faces.push([o, o + 3, o + 2, o + 1], [o + 4, o + 5, o + 6, o + 7], [o, o + 1, o + 5, o + 4], [o + 1, o + 2, o + 6, o + 5], [o + 2, o + 3, o + 7, o + 6], [o + 3, o, o + 4, o + 7]);
+  }
+  // bars that cross share volume; the reported volume counts each bar whole (an upper bound for quantities)
+  const r = finish(verts, faces); return r;
+}
+
 /** Move/rotate a geometry spec (for arrays, family placement). rot_deg turns about [cx, cy] in plan. */
 export function transformSpec(sp, { dx = 0, dy = 0, dz = 0, rot_deg = 0, cx = 0, cy = 0 } = {}) {
   const a = (rot_deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
@@ -167,6 +192,8 @@ export function transformSpec(sp, { dx = 0, dy = 0, dz = 0, rot_deg = 0, cx = 0,
   if (o.shape === "box") { if (rot_deg) { o.shape = "extrude"; o.outline = [[o.min[0], o.min[1]], [o.max[0], o.min[1]], [o.max[0], o.max[1]], [o.min[0], o.max[1]]].map(P); o.base = o.min[2] + dz; o.height = o.max[2] - o.min[2]; delete o.min; delete o.max; return o; }
     o.min = [o.min[0] + dx, o.min[1] + dy, o.min[2] + dz]; o.max = [o.max[0] + dx, o.max[1] + dy, o.max[2] + dz]; return o; }
   if (o.outline) o.outline = o.outline.map(P); if (o.center) o.center = P(o.center); if (o.path) o.path = o.path.map((p) => P([p[0], p[1], p[2] || 0])); if (o.at) o.at = P(o.at);
+  if (o.sections) o.sections = o.sections.map((q) => ({ z: q.z + dz, outline: q.outline.map(P) }));
+  if (o.segs) o.segs = o.segs.map((g) => g.map((p) => P([p[0], p[1], p[2] || 0]))); if (o.normal) o.normal = [...V(o.normal), o.normal[2] || 0];
   if (o.pivot) o.pivot = P(o.pivot); if (o.top_shift) o.top_shift = V(o.top_shift); if (o.dir_deg != null || o.shape === "opening") o.dir_deg = (o.dir_deg || 0) + rot_deg; if (o.lean_dir_deg != null) o.lean_dir_deg += rot_deg;
   if (["extrude", "revolve", "sweep"].includes(o.shape || "extrude") && !o.at) o.base = (o.base || 0) + (o.path ? 0 : dz);
   if (o.a) o.a = transformSpec(o.a, { dx, dy, dz, rot_deg, cx, cy }); if (o.tools) o.tools = o.tools.map((t) => transformSpec(t, { dx, dy, dz, rot_deg, cx, cy })); if (o.parts) o.parts = o.parts.map((t) => transformSpec(t, { dx, dy, dz, rot_deg, cx, cy }));
