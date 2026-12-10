@@ -105,7 +105,62 @@ function taj() {
       c.push(rev({ name: "Balcony railing", center: [x, y], profile: tube(3500, 3700, 900), base: plinthH + hb + 250, material: M, color: white, segments: 32, ifc_class: "IfcRailing", ...L })); }
     c.push({ name: "place", args: { family: "Minaret chhatri", at: [x, y, plinthH + 39000], mark: `MC-0${i + 1}` } });
   }
-  return { id: "taj", plans: [{ title: "Plan at mausoleum floor (+8.0 m)", cut_z: 8000 }, { title: "Plan at upper alcoves (+24 m)", cut_z: 24000 }, { title: "Plan at drum (+39.7 m)", cut_z: 39700 }], name: "Taj Mahal", credit: "Taj Mahal, Agra, 1632–1653, attributed to Ustad Ahmad Lahauri for Emperor Shah Jahan. LOD 350 study built from BIMja commands: plinth arcade, cut mughal iwans and stacked alcoves, pishtaqs with guldastas, cornices, onion dome with lotus crown and kalash, chhatri families and corbelled minarets.", commands: c };
+  // ---- the complex (published overall dimensions: 300 m charbagh, red sandstone mosque and jawab on the riverfront
+  // terrace, great gate about 46 × 35 m and 30 m high). Massing at LOD 200–300; tomb above is the detailed part.
+  const RS = "Sandstone", red = "#a5523a", G = -1200; // garden level 1.2 m below the riverfront terrace
+  c.push(mass({ name: "Riverfront terrace (chameli farsh)", outline: rect(-151000, -60000, 151000, 62000), base: G, height: 1200, material: RS, color: "#b8634a", ifc_class: "IfcSlab" }));
+  const mosque = (cx, face, label) => { // face: +1 opens east (mosque), -1 opens west (jawab)
+    const d = face > 0 ? 90 : 270, fx = cx + face * 11500;
+    c.push(mass({ as: `hall${label}`, name: `${label} hall`, outline: rect(cx - 11500, -28000, cx + 11500, 28000), height: 13000, material: RS, color: red, ifc_class: "IfcWall" }));
+    c.push({ name: "boolean", args: { base: `$hall${label}`, op: "difference", tools: [{ shape: "opening", at: [fx, 0, 0], dir_deg: d, width: 9000, height: 11500, depth: 3000, arch: "mughal" }, ...[-16000, -8000, 8000, 16000].map((y) => ({ shape: "opening", at: [fx, y, 0], dir_deg: d, width: 4600, height: 8200, depth: 2200, arch: "mughal" }))] } });
+    c.push(mass({ as: `pish${label}`, name: `${label} pishtaq`, outline: face > 0 ? rect(fx - 300, -8000, fx + 1200, 8000) : rect(fx - 1200, -8000, fx + 300, 8000), height: 18500, material: RS, color: red, ifc_class: "IfcWall" }));
+    c.push({ name: "opening", args: { target: `$pish${label}`, at: [fx + face * 450, 0, 0], dir_deg: d, width: 9000, height: 11500, depth: 2400, arch: "mughal" } });
+    for (const [y, r0, h] of [[0, 6200, 11500], [-16000, 4000, 7600], [16000, 4000, 7600]]) {
+      c.push(rev({ name: `${label} dome drum`, center: [cx, y], profile: cyl(r0 + 300, 2600), base: 13000, material: RS, color: red, segments: 32, ifc_class: "IfcWall" }));
+      c.push(rev({ name: `${label} dome`, center: [cx, y], profile: onion(r0, r0 * 1.18, h, 16), base: 15600, material: "Marble", color: "#f1ede4", segments: 48, ifc_class: "IfcRoof" }));
+      c.push(rev({ name: `${label} finial`, center: [cx, y], profile: [[0, 0], [380, 0], [240, 900], [120, 2200], [0, 2500]], base: 15600 + h - 200, material: "Bronze", color: "#c9a44c", segments: 12, ifc_class: "IfcMember" }));
+    }
+    for (const [x, y] of [[cx - 11500, -28000], [cx + 11500, -28000], [cx + 11500, 28000], [cx - 11500, 28000]]) {
+      c.push(rev({ name: `${label} corner tower`, center: [x, y], profile: cyl(2000, 17500), material: RS, color: red, segments: 8, ifc_class: "IfcColumn" }));
+      c.push(rev({ name: `${label} tower chhatri`, center: [x, y], profile: [[0, 0], [2300, 0], [2300, 250], [1700, 600], [1900, 1500], [1500, 2700], [700, 3600], [0, 4000]], base: 17500, material: "Marble", color: "#efe9de", segments: 16, ifc_class: "IfcRoof" }));
+    }
+  };
+  mosque(-110000, 1, "Mosque"); mosque(110000, -1, "Jawab");
+  // charbagh: raised walkways along the two axes, water channels in them, raised marble tank at the centre
+  const yN = -60000, yS = -362000, yC = (yN + yS) / 2;
+  for (const s of [-1, 1]) {
+    c.push(mass({ name: "Axial walkway N-S", outline: rect(s > 0 ? 3200 : -8000, yS + 4000, s > 0 ? 8000 : -3200, yN), base: G, height: 450, material: RS, color: "#b9725a", ifc_class: "IfcSlab" }));
+    c.push(mass({ name: "Axial walkway E-W", outline: rect(-148000, s > 0 ? yC + 3200 : yC - 8000, 148000, s > 0 ? yC + 8000 : yC - 3200), base: G, height: 450, material: RS, color: "#b9725a", ifc_class: "IfcSlab" }));
+  }
+  c.push(mass({ name: "Water channel N-S", outline: rect(-3200, yS + 4000, 3200, yN), base: G, height: 300, material: "Water", color: "#3f5a66", ifc_class: "IfcBuildingElementProxy" }));
+  c.push(mass({ name: "Water channel E-W", outline: rect(-148000, yC - 3200, 148000, yC + 3200), base: G, height: 300, material: "Water", color: "#3f5a66", ifc_class: "IfcBuildingElementProxy" }));
+  c.push(mass({ name: "Central tank platform", outline: rect(-16000, yC - 16000, 16000, yC + 16000), base: G, height: 1500, material: "Marble", color: "#ece6da", ifc_class: "IfcSlab" }));
+  c.push(mass({ name: "Central tank water", outline: rect(-10500, yC - 10500, 10500, yC + 10500), base: G + 1150, height: 300, material: "Water", color: "#3f5a66", ifc_class: "IfcBuildingElementProxy" }));
+  // enclosure wall with octagonal corner pavilions
+  const wallH = 7000;
+  for (const o of [rect(-152000, yS, -151000, 62000), rect(151000, yS, 152000, 62000), rect(-152000, yS - 1000, -24000, yS), rect(24000, yS - 1000, 152000, yS)])
+    c.push(mass({ name: "Enclosure wall", outline: o, base: G, height: wallH, material: RS, color: red, ifc_class: "IfcWall" }));
+  for (const x of [-151500, 151500]) {
+    c.push(rev({ name: "Corner pavilion", center: [x, yS], profile: cyl(5500, 12000), base: G, material: RS, color: red, segments: 8, ifc_class: "IfcWall" }));
+    c.push(rev({ name: "Corner pavilion dome", center: [x, yS], profile: onion(4200, 4900, 6500, 14), base: G + 12000, material: "Marble", color: "#efe9de", segments: 32, ifc_class: "IfcRoof" }));
+  }
+  // great gate (Darwaza-i rauza): 46 × 35.7 m, about 30 m to the tops of its corner turrets
+  const gy = yS - 500, gW = 23000, gD = 17850;
+  c.push(mass({ as: "gate", name: "Great gate", outline: rect(-gW, gy - gD, gW, gy + gD), base: G, height: 23500, material: RS, color: red, ifc_class: "IfcWall" }));
+  c.push({ name: "boolean", args: { base: "$gate", op: "difference", tools: [
+    { shape: "opening", at: [0, gy - gD, G], dir_deg: 0, width: 9500, height: 17000, depth: gD * 2 + 200, arch: "mughal" },
+    ...[-1, 1].flatMap((sd) => [-15000, 15000].flatMap((x) => [[G + 1200, 8000], [G + 11500, 8000]].map(([z, h]) => ({ shape: "opening", at: [x, gy + sd * gD, z], dir_deg: sd > 0 ? 180 : 0, width: 4400, height: h, depth: 1800, arch: "mughal" })))) ] } });
+  for (const sd of [-1, 1]) {
+    c.push(mass({ as: `gp${sd + 1}`, name: "Gate pishtaq", outline: rect(-11000, sd > 0 ? gy + gD - 200 : gy - gD - 900, 11000, sd > 0 ? gy + gD + 900 : gy - gD + 200), base: G, height: 27000, material: RS, color: red, ifc_class: "IfcWall" }));
+    c.push({ name: "opening", args: { target: `$gp${sd + 1}`, at: [0, gy + sd * (gD + 350), G], dir_deg: sd > 0 ? 180 : 0, width: 13500, height: 21000, depth: 1600, arch: "mughal" } });
+    for (const k of [...Array(11).keys()]) { const x = -10000 + k * 2000; // the row of eleven small chhatris over each facade
+      c.push(rev({ name: "Gate chhatri", center: [x, gy + sd * (gD - 900)], profile: [[0, 0], [800, 0], [800, 1600], [950, 1700], [900, 2300], [600, 2900], [0, 3300]], base: G + 23500, material: "Marble", color: "#efe9de", segments: 12, ifc_class: "IfcRoof" })); }
+  }
+  for (const [x, y] of [[-gW, gy - gD], [gW, gy - gD], [gW, gy + gD], [-gW, gy + gD]]) {
+    c.push(rev({ name: "Gate turret", center: [x, y], profile: cyl(2400, 27000), base: G, material: RS, color: red, segments: 8, ifc_class: "IfcColumn" }));
+    c.push(rev({ name: "Gate turret chhatri", center: [x, y], profile: [[0, 0], [2700, 0], [2700, 300], [2000, 700], [2200, 1700], [1700, 3000], [800, 4000], [0, 4500]], base: G + 27000, material: "Marble", color: "#efe9de", segments: 16, ifc_class: "IfcRoof" }));
+  }
+  return { id: "taj", plans: [{ title: "Plan at mausoleum floor (+8.0 m)", cut_z: 8000 }, { title: "Plan at upper alcoves (+24 m)", cut_z: 24000 }, { title: "Plan at drum (+39.7 m)", cut_z: 39700 }], name: "Taj Mahal", credit: "Taj Mahal, Agra, 1632–1653, attributed to Ustad Ahmad Lahauri for Emperor Shah Jahan. LOD 350 study built from BIMja commands: plinth arcade, cut mughal iwans and stacked alcoves, pishtaqs with guldastas, cornices, onion dome with lotus crown and kalash, chhatri families and corbelled minarets. The complex around it (riverfront terrace, red sandstone mosque and jawab, 300 m charbagh with axial water channels and raised central tank, enclosure wall with corner pavilions, great gate with its rows of chhatris) is massed at LOD 200–300 from published overall dimensions: 95 m plinth, 57 m tomb, 73 m to the finial, 40 m minarets, gate about 46 × 35 m.", commands: c };
 }
 
 // ---------------------------------------------------------------- Fallingwater

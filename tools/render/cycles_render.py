@@ -212,13 +212,28 @@ for mid, d in SC.get("materials", {}).items():
 PART_ROLE = {"Curtain": "glass", "Window": "glass", "Glass": "glass", "Frame": "frame", "Aluminium": "frame", "Metal": "rail", "Steel": "rail", "Rail": "rail", "Stair": "granite", "Timber": "door", "Door": "door"}
 LAYER_ROLE = {"A-WINDOW": "glass", "A-CURTAIN": "glass", "A-RAIL": "rail", "A-FRAME": "frame", "C-SITE-PAVING": "pavers", "L-SITE-LANDSCAPE": "planting", "A-DOOR": "door", "A-STAIR": "granite", "A-LANDING": "granite", "S-FOUNDATION": "concrete", "S-RETAINING": "concrete", "A-TANK": "plaster", "A-ROOF": "band", "S-BEAM": "band", "S-SLAB": "band", "S-COLUMN": "brick", "A-WALL": "brick"}
 SKIP_LAYERS = set(CFG.get("skip_layers", ["C-SITE-REFERENCE"]))
+def colour_role(col, mat):
+    key = "c:" + col + ":" + mat
+    if key not in MATS:
+        m = mat.lower()
+        if "marble" in m: MATS[key] = mat_plain(key, col, 0.22, 0.0, nscale=1.5, namt=0.06, bumpamt=0.02, coat=0.25)
+        elif "bronze" in m or "gold" in m or "steel" in m: MATS[key] = mat_plain(key, col, 0.3, 0.9, namt=0.0)
+        elif "sandstone" in m or "stone" in m: MATS[key] = mat_plain(key, col, 0.82, 0.0, nscale=6, namt=0.18, bumpamt=0.12)
+        elif "glass" in m: MATS[key] = mat_glass(MO.get("glass", {}))
+        else: MATS[key] = mat_plain(key, col, 0.7, 0.0, nscale=4, namt=0.08)
+    return key
+MATS["water"] = mat_plain("water", "#1d2c33", 0.02, 0.0, namt=0.0, coat=1.0)
 buckets = {}
 for e in SC["elements"]:
     if e["layer"] in SKIP_LAYERS: continue
     group = len(e["parts"]) > 1
     for p in e["parts"]:
         cls = e.get("ifc_class") or ""
-        role = (PART_ROLE.get(p.get("material")) if group else None) or RENDER_ROLE.get(e.get("render_material") or "") or PART_ROLE.get(p.get("material")) or LAYER_ROLE.get(e.get("layer") or "") \
+        if p.get("material") == "Water": role = "water"
+        elif not e.get("render_material") and e.get("color") and not e.get("layer"):  # model colour (massing studies, landmarks) when no presentation material
+            role = colour_role(e["color"], p.get("material") or e.get("material") or "")
+        else: role = None
+        role = role or (PART_ROLE.get(p.get("material")) if group else None) or RENDER_ROLE.get(e.get("render_material") or "") or PART_ROLE.get(p.get("material")) or LAYER_ROLE.get(e.get("layer") or "") \
             or ("glass" if "CurtainWall" in cls or "Window" in cls else "rail" if "Railing" in cls else "band" if ("Beam" in cls or "Slab" in cls or "Roof" in cls) else "granite" if "Stair" in cls else "door" if "Door" in cls else "plaster" if "Wall" in cls else "concrete")
         bk = buckets.setdefault(role, ([], [])); o = len(bk[0]); bk[0].extend(p["verts"]); bk[1].extend([[i + o for i in f] for f in p["faces"]])
 MODEL = bpy.data.collections.new("model"); scene.collection.children.link(MODEL)
@@ -238,7 +253,8 @@ def boxobj(name, b, mat, coll=DRESS):
     ob = bpy.data.objects.new(name, me); ob.location = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); ob.scale = (x1 - x0, y1 - y0, z1 - z0)
     me.materials.append(mat); coll.objects.link(ob); return ob
 gz = DR.get("ground_z", 0.0); gs = DR.get("ground_size", 800)
-boxobj("ground", [-gs / 2, -gs / 2, gz - 0.2, gs / 2, gs / 2, gz - 0.01], MATS["grass"])
+gr = DR.get("ground_rect") or [-gs / 2, -gs / 2, gs / 2, gs / 2]  # leave room for rivers or lakes below ground level
+boxobj("ground", [gr[0], gr[1], gz - 0.2, gr[2], gr[3], gz - 0.01], MATS["grass"])
 for r in DR.get("surfaces", []):  # {rect:[x0,y0,x1,y1], z0, z1, mat}
     x0, y0, x1, y1 = r["rect"]; boxobj("surf_" + r["mat"], [x0, y0, r.get("z0", gz - 0.1), x1, y1, r.get("z1", gz)], MATS.get(r["mat"], MATS["concrete"]))
 for c in DR.get("context", []):  # neighbouring buildings: {box, mat, windows:{rows, cols}}
@@ -275,6 +291,15 @@ def place_asset(aid, at, h=None, rot=None, coll=None, variant=None, scale=None):
         lx, ly = o.location.x - ox, o.location.y - oy
         n.location = (at[0] + s * (lx * math.cos(rz) - ly * math.sin(rz)), at[1] + s * (lx * math.sin(rz) + ly * math.cos(rz)), (at[2] if len(at) > 2 else gz) + s * (o.location.z - zmin))
         n.rotation_euler = (o.rotation_euler.x, o.rotation_euler.y, o.rotation_euler.z + rz); n.scale = tuple(s * k for k in o.scale)
+def mat_foliage():
+    m = bpy.data.materials.new("cypress"); nt, b = nodes_of(m); tc = nt.nodes.new("ShaderNodeTexCoord")
+    n = noise(nt, tc.outputs["Object"], 9.0, 8, 0.7); r = ramp(nt, n.outputs["Fac"], [(0.3, "#1d2b17"), (0.6, "#2f4523"), (0.8, "#44602e")])
+    nt.links.new(r.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.9; bump(nt, b, n.outputs["Fac"], 0.9, 0.08); return m
+if DR.get("cypress"):  # clipped columnar trees (e.g. Mughal garden avenues): tall spindles with leafy bump, shared mesh
+    me = bpy.data.meshes.new("cypress"); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0); bm.to_mesh(me); bm.free(); me.materials.append(mat_foliage())
+    for c in DR["cypress"]:
+        h, r = c.get("h", 9.0), c.get("r", 1.1); o = bpy.data.objects.new("cypress", me); DRESS.objects.link(o)
+        o.location = (c["at"][0], c["at"][1], (c["at"][2] if len(c["at"]) > 2 else gz) + h * 0.5); o.scale = (r, r, h * 0.5)
 for t in DR.get("trees", []): place_asset(t["asset"], t["at"], h=t.get("h"), rot=t.get("rot"), coll=t.get("coll"), variant=t.get("variant"), scale=t.get("scale"))
 
 def light(kind, at, power, color="#ffb46b", direction=None, size=0.05, angle=None, name="light"):
