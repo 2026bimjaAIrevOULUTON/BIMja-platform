@@ -64,7 +64,7 @@ export function installDocs(bus) {
   bus.register("drawing_pack", (a) => {
     const d = D(); const pack = a.pack || bus.extra.brief?.type || "building";
     if (pack === "construction" || pack === "submission") { // the full construction documentation set, or the authority submission set
-      const want = pack === "construction" ? constructionSheets(bus.model, { maxIsos: a.max_isos ?? 60, maxSpoolPages: a.max_spool_pages ?? 25 }) : submissionSheets(bus.model);
+      const want = pack === "construction" ? constructionSheets(bus.model, { maxIsos: a.max_isos ?? 60, maxSpoolPages: a.max_spool_pages ?? 25, areaH: (() => { const std = STANDARDS[d.standard] || STANDARDS["iso19650-uk"]; const H = (PAPER[d.paper || std.paper] || PAPER.A1)[1]; return H - std.margin[1] - std.margin[3] - 24; })() }) : submissionSheets(bus.model);
       if (pack === "submission" && !d.submission) d.submission = "up-2026";
       const kindsIn = new Set(want.map((w) => w.kind)); if (a.replace !== false) d.sheets = d.sheets.filter((x) => !kindsIn.has(x.kind) && !(pack === "construction" && ["service", "coordinated", "piping_iso", "bwic", "equipment"].includes(x.kind)));
       if (pack === "construction" && !d.sheets.some((x) => x.kind === "register")) d.sheets.unshift({ id: `D${d.next++}`, seq: 1, kind: "register", title: "Drawing register" });

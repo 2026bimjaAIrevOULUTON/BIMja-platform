@@ -48,7 +48,7 @@ const titled = (k, extra = "", page = null, pages = 1) => `${CD_KINDS[k].title}$
 const paged = (m, k, base = {}, cap = 400) => { const n = Math.min(cap, CD_KINDS[k].pages(m)); return Array.from({ length: n }, (_, i) => ({ kind: k, page: i + 1, role: CD_KINDS[k].role, title: titled(k, base.suffix || "", i + 1, n), ...base, suffix: undefined })); };
 
 /** The full construction set the model supports, in register order (general, A, S, MEP), skipping empty blocks. */
-export function constructionSheets(model, { maxIsos = 60, maxSpoolPages = 25 } = {}) {
+export function constructionSheets(model, { maxIsos = 60, maxSpoolPages = 25, areaH = 546 } = {}) {
   bindLevels(model);
   const out = []; const add = (s) => out.push({ role: CD_KINDS[s.kind]?.role, ...s, title: s.title || CD_KINDS[s.kind]?.title });
   const ls = levelsSorted(model);
@@ -66,7 +66,7 @@ export function constructionSheets(model, { maxIsos = 60, maxSpoolPages = 25 } =
   add({ kind: "isometric", role: "A", title: "3D views" });
   // structure
   if (footings(model).length) add({ kind: "foundation" });
-  for (const l of ls) { const at = l.elevation; if (beams(model).some((e) => { const b = bboxSolid(e); return Math.abs(b.z1 - at) < 400; })) { add({ kind: "framing", level: l.id, title: `${l.name} framing plan and beam schedule` }); for (let p = 1; p <= beamSchedulePages(model, l.id); p++) add({ kind: "beam_schedule", level: l.id, page: p, title: `${l.name} beam schedule (continued ${p})` }); } }
+  for (const l of ls) { const at = l.elevation; if (beams(model).some((e) => { const b = bboxSolid(e); return Math.abs(b.z1 - at) < 400; })) { add({ kind: "framing", level: l.id, title: `${l.name} framing plan and beam schedule` }); for (let p = 1; p <= beamSchedulePages(model, l.id, areaH); p++) add({ kind: "beam_schedule", level: l.id, page: p, title: `${l.name} beam schedule (continued ${p})` }); } }
   if (columns(model).length) for (const p of paged(model, "column_schedule")) add(p);
   if (bbsRows(model).length) for (const p of paged(model, "bbs")) add(p);
   if (footings(model).length || columns(model).length || beams(model).length) add({ kind: "struct_details" });
