@@ -33,7 +33,7 @@ The checks found defects, which were fixed and tested:
 
 ### What BIMja does today
 
-There are 215 commands, and every one is reachable from the UI, from `window.bimja` and from the runner. Over MCP, the 179 that do not need the 3D view run headless. All of them go through one command bus, which keeps an attributed, undoable log. Agent writes are proposals until a person applies them.
+There are 226 commands, and every one is reachable from the UI, from `window.bimja` and from the runner. Over MCP, the 190 that do not need the 3D view run headless. All of them go through one command bus, which keeps an attributed, undoable log. Agent writes are proposals until a person applies them.
 
 | Area | Commands | What works |
 |---|---|---|
@@ -42,7 +42,7 @@ There are 215 commands, and every one is reachable from the UI, from `window.bim
 | Revit bridge | 17 | Two-way commands with the BIMja Bridge add-in (Revit 2025–2027 builds in CI); sheet-transform export; API search |
 | Site and field | 16 | Survey import (CSV, DXF, LandXML, LAS, PLY), grading, site report; RFIs, submittals, inspections, NCRs and permits to work with FIDIC/NEC references; photos; QR codes; offline app |
 | Rendering | 15 | WebGL by default; optional realtime PBR, WebGPU raster and path tracing; OIDN denoising and FSR; materials with approvals; camera paths; frozen 4D renders; PNG, WebM and Blender/Cycles exchange |
-| Documents | 15 | Drafted sheets with QA, drawing packs, ISO 19650 publish (PDF with embedded fonts, DXF, register); sheets anchored to the model; PDF alignment from grid bubbles |
+| Documents | 15 | Drafted sheets with QA, drawing packs, ISO 19650 publish (PDF with embedded fonts, DXF, register); sheets anchored to the model; PDF alignment from grid bubbles; plain-language check of site and drawing text (`ste_check`) |
 | Session and agents | 13 | describe, script (atomic batches), log, proposals, apply/reject, undo/redo, pause agents |
 | Geo and twin | 15 | Geolocation, CRS, city context from OSM, sun and solar studies, live sensors (MQTT), history |
 | Project controls | 11 | Working calendars (UAE midday break, P6 and MS Project calendars), CPM, DCMA 14-point, EVM with earned schedule, delay risk (Monte Carlo), dashboard |

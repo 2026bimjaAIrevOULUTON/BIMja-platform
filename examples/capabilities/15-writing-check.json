@@ -1,0 +1,22 @@
+{
+ "about": "Plain-language check of site and drawing text: sentence length, simpler words, passive voice, contractions and one instruction per step.",
+ "commands": [
+  {
+   "name": "ste_check",
+   "args": {
+    "mode": "procedure",
+    "text": "Close the isolation valve. Then check that the gauge reads zero; do not open the vent until the pressure has been verified by the engineer."
+   }
+  },
+  {
+   "name": "ste_check",
+   "args": {
+    "mode": "description",
+    "texts": [
+     "The contractor must utilize the approved shop drawing prior to fabrication.",
+     "The duct passes below the beam at grid C."
+    ]
+   }
+  }
+ ]
+}

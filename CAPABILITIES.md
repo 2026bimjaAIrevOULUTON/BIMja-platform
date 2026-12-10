@@ -1,6 +1,6 @@
 # BIMja capability stack
 
-Everything BIMja can do is a **command**: 215 of them, each with typed arguments, typed refusals and an attributed, undoable log entry. The browser app is one way to run them. They also run without it:
+Everything BIMja can do is a **command**: 226 of them, each with typed arguments, typed refusals and an attributed, undoable log entry. The browser app is one way to run them. They also run without it:
 
 | How | Use it for | Start with |
 |---|---|---|
@@ -8,7 +8,7 @@ Everything BIMja can do is a **command**: 215 of them, each with typed arguments
 | **MCP server** | Any AI agent (Claude, Codex, Copilot, Cursor) driving BIMja | `node mcp/bimja-mcp.mjs --headless --apply` (or `--open` to watch and approve in the app) |
 | **Browser** | Working visually; approving agents' proposals | https://2026bimjaairevouluton.github.io/BIMja-platform/ or `npm run dev`; in the console, `await bimja.run("describe")` |
 
-The 179 commands that do not need the 3D view work in all three. The other 36 (camera, render preview, live sensors and so on) need the browser.
+The 190 commands that do not need the 3D view work in all three. The other 36 (camera, render preview, live sensors and so on) need the browser.
 
 This file maps each capability to a runnable example. All the examples are tested on every pull request (`tests/capabilities.mjs`).
 
@@ -51,6 +51,7 @@ The figures below come from the sample house. They are illustrative and not engi
 | Place and sun | `12-place-and-sun.json` | `geolocate`, `sun`, `solar_study` | Project CRS (UTM 40N for Dubai), sun position, hourly solar study |
 | 4D logistics | `13-logistics.json` | `logistics_import`, `logistics_validate`, `logistics_state`, `logistics_export` | Equipment, routes, zones and material ledger screened; baked JSON for Blender or Unity |
 | Agent team | `14-agent-team.json` | `team_assemble`, `team`, `responsibility_matrix`, `delivery_status` | Role agents for the project type, RACI, delivery status |
+| Writing check | `15-writing-check.json` | `ste_check` | Plain-language findings per sentence (length, simpler words, passive voice, contractions, one instruction per step) and a score; `records: true` checks every RFI and NCR |
 
 These capabilities have commands but no runnable example here, because they need inputs from outside the repo:
 
