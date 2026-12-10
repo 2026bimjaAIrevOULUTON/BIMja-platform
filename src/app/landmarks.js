@@ -134,7 +134,8 @@ function taj() {
   }
   c.push(mass({ name: "Water channel N-S", outline: rect(-3200, yS + 4000, 3200, yN), base: G, height: 300, material: "Water", color: "#3f5a66", ifc_class: "IfcBuildingElementProxy" }));
   c.push(mass({ name: "Water channel E-W", outline: rect(-148000, yC - 3200, 148000, yC + 3200), base: G, height: 300, material: "Water", color: "#3f5a66", ifc_class: "IfcBuildingElementProxy" }));
-  c.push(mass({ name: "Central tank platform", outline: rect(-16000, yC - 16000, 16000, yC + 16000), base: G, height: 1500, material: "Marble", color: "#ece6da", ifc_class: "IfcSlab" }));
+  c.push(mass({ as: "tank", name: "Central tank platform", outline: rect(-16000, yC - 16000, 16000, yC + 16000), base: G, height: 1500, material: "Marble", color: "#ece6da", ifc_class: "IfcSlab" }));
+  c.push({ name: "boolean", args: { base: "$tank", op: "difference", tools: [{ shape: "extrude", outline: rect(-10500, yC - 10500, 10500, yC + 10500), base: G + 1150, height: 600 }] } }); // the basin
   c.push(mass({ name: "Central tank water", outline: rect(-10500, yC - 10500, 10500, yC + 10500), base: G + 1150, height: 300, material: "Water", color: "#3f5a66", ifc_class: "IfcBuildingElementProxy" }));
   // enclosure wall with octagonal corner pavilions
   const wallH = 7000;

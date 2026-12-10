@@ -44,4 +44,6 @@ bad(rd("render_job", { looks: ["moonlight"] }), /look must be one of/);
 bad(rd("render_job", { samples: 0 }), /samples/);
 const v = ok(rd("render_job", { views: [{ name: "front", pos: [4, -20, 1.7], target: [4, 3, 2], fov_v_deg: 45 }], dressing: { trees: 0, lights: [{ type: "POINT", at: [0, -1, 3], power: 10 }] } }));
 assert.equal(v.config.views.length, 1); assert.equal(v.config.dressing.trees.length, 0); assert.ok(v.config.dressing.lights.some((l) => l.type === "POINT"));
+const gj = ok(rd("render_job", { dressing: { trees: 0, ground_rect: [-50, -50, 50, 20] } })); assert.deepEqual(gj.config.dressing.ground_rect, [-50, -50, 50, 20], "ground_rect reaches the worker");
+bad(rd("render_job", { dressing: { ground_rect: [1, 2, 0, 3] } }), /ground_rect/);
 console.log("ok render_job: solids and materials, exclusions, auto cameras, project sun, dressing clear of cameras, validation");
