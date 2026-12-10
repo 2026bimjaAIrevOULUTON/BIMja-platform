@@ -58,6 +58,7 @@ function taj() {
   const niches = []; for (let k = 0; k < 4; k++) for (let x = -42000; x <= 42000; x += 6000) if (Math.abs(x) > 4000) niches.push({ shape: "opening", at: [...rot([x, -P], 90 * k), 900], dir_deg: 90 * k, width: 2600, height: 4600, depth: 1400, arch: "mughal" });
   c.push({ name: "boolean", args: { base: "$plinth", op: "difference", tools: niches } });
   c.push({ name: "sweep", args: { name: "Plinth cornice", profile: [[-200, 0], [450, 0], [450, 180], [250, 380], [-200, 380]], path: rect(-P, -P, P, P).map(([x, y]) => [x, y, plinthH - 380]), closed: true, material: "Stone", color: "#ded5c4", ifc_class: "IfcMember" } });
+  c.push({ name: "moulding", args: { name: "Plinth foot moulding", profile: "plinth", height: 600, path: rect(-P, -P, P, P).map(([x, y]) => [x, y, 0]), closed: true, material: "Stone", color: "#ddd3c1" } });
   c.push(mass({ name: "Plinth steps (south)", outline: rect(-6000, -P - 4200, 6000, -P), height: plinthH, top_scale: 1, material: "Stone", color: "#e2d9c8", ifc_class: "IfcStair" }));
   // mausoleum: 57 m chamfered square on a low podium
   const S = 28500, ch = 8500; const oct = [[-S + ch, -S], [S - ch, -S], [S, -S + ch], [S, S - ch], [S - ch, S], [-S + ch, S], [-S, S - ch], [-S, -S + ch]];
@@ -105,6 +106,29 @@ function taj() {
       c.push(rev({ name: "Balcony railing", center: [x, y], profile: tube(3500, 3700, 900), base: plinthH + hb + 250, material: M, color: white, segments: 32, ifc_class: "IfcRailing", ...L })); }
     c.push({ name: "place", args: { family: "Minaret chhatri", at: [x, y, plinthH + 39000], mark: `MC-0${i + 1}` } });
   }
+  // ---- carved and inlaid detail (LOD 350): base and string-course mouldings between the pishtaqs, the black marble
+  // calligraphic band framing each great arch (represented as a band, not the text), pietra dura rosettes in the
+  // spandrels and vine dados, pierced marble jalis in the iwans and upper alcoves, corbels under the minaret balconies.
+  const cmd = (name, args) => c.push({ name, args });
+  for (let k = 0; k < 4; k++) {
+    const R = (p) => rot(p, 90 * k), d = 90 * k; const run = [[11000, -S], [S - ch, -S], [S, -S + ch], [S, -11000]].map(R);
+    cmd("moulding", { name: "Mausoleum base moulding (padma)", profile: "padma", height: 700, path: run.map(([x, y]) => [x, y, plinthH]), material: M, color: "#ebe5d8" });
+    cmd("moulding", { name: "Mausoleum string course", profile: "dado_rail", height: 450, path: run.map(([x, y]) => [x, y, plinthH + 12750]), material: M, color: "#ebe5d8" });
+    const fy = -S - 700; const ink = { material: "Black marble inlay (calligraphic band, represented)", color: "#1f1d1c", pattern: "script", line: 110 };
+    for (const x0 of [-9300, 7900]) cmd("inlay", { name: "Calligraphic band (jamb)", at: [...R([x0, fy]), plinthH + 1500], dir_deg: d, width: 1400, height: 28200, ...ink });
+    cmd("inlay", { name: "Calligraphic band (head)", at: [...R([-9300, fy]), plinthH + 29700], dir_deg: d, width: 18600, height: 1400, ...ink });
+    for (const sx of [-1, 1]) {
+      cmd("inlay", { name: "Spandrel rosette (pietra dura)", at: [...R([sx > 0 ? 5200 : -7400, fy]), plinthH + 21700], dir_deg: d, width: 2200, height: 2200, pattern: "rosette", line: 110, material: "Jasper and carnelian inlay", color: "#8c2f27" });
+      cmd("inlay", { name: "Dado vine panel (pietra dura)", at: [...R([sx > 0 ? 9600 : -10900, fy]), plinthH + 900], dir_deg: d, width: 1300, height: 3000, pattern: "vine", cell: 600, line: 70, material: "Jade inlay", color: "#3f5d45" });
+    }
+    cmd("jali", { name: "Iwan jali", at: [...R([-2500, -S + 3350]), plinthH + 14000], dir_deg: d, width: 5000, height: 7000, pattern: "star8", cell: 420, bar: 45, depth: 70, frame: 160, material: M, color: "#efeadf" });
+    for (const x of [-15500, 15500]) cmd("jali", { name: "Alcove jali", at: [...R([x - 2000, -S + 1550]), plinthH + 15400], dir_deg: d, width: 4000, height: 6000, pattern: k % 2 ? "hex" : "lattice", cell: 330, bar: 40, depth: 60, frame: 140, material: M, color: "#efeadf" });
+  }
+  for (const [x, y] of [[-P + 3500, -P + 3500], [P - 3500, -P + 3500], [P - 3500, P - 3500], [-P + 3500, P - 3500]]) {
+    const out = (Math.atan2(y, x) * 180) / Math.PI; const L = { lean_deg: 0.5, lean_dir_deg: out, pivot: [x, y, plinthH] };
+    for (const hb of [12000, 24500, 37000]) { const z = hb - 1100, r = 2800 - (500 * z) / 39000;
+      cmd("eave", { name: "Minaret balcony corbels", slab: false, closed: true, path: ring(r, 16).map(([px, py]) => [x + px, y + py, plinthH + hb - 100]), brackets: { spacing: 900, projection: 950, height: 1500, width: 260 }, material: M, color: "#ece7dc", ...L }); }
+  }
   // ---- the complex (published overall dimensions: 300 m charbagh, red sandstone mosque and jawab on the riverfront
   // terrace, great gate about 46 × 35 m and 30 m high). Massing at LOD 200–300; tomb above is the detailed part.
   const RS = "Sandstone", red = "#a5523a", G = -1200; // garden level 1.2 m below the riverfront terrace
@@ -115,6 +139,8 @@ function taj() {
     c.push({ name: "boolean", args: { base: `$hall${label}`, op: "difference", tools: [{ shape: "opening", at: [fx, 0, 0], dir_deg: d, width: 9000, height: 11500, depth: 3000, arch: "mughal" }, ...[-16000, -8000, 8000, 16000].map((y) => ({ shape: "opening", at: [fx, y, 0], dir_deg: d, width: 4600, height: 8200, depth: 2200, arch: "mughal" }))] } });
     c.push(mass({ as: `pish${label}`, name: `${label} pishtaq`, outline: face > 0 ? rect(fx - 300, -8000, fx + 1200, 8000) : rect(fx - 1200, -8000, fx + 300, 8000), height: 18500, material: RS, color: red, ifc_class: "IfcWall" }));
     c.push({ name: "opening", args: { target: `$pish${label}`, at: [fx + face * 450, 0, 0], dir_deg: d, width: 9000, height: 11500, depth: 2400, arch: "mughal" } });
+    const xb = cx - face * 11500, eaveRun = (face > 0 ? [[fx, 8000], [fx, 28000], [xb, 28000], [xb, -28000], [fx, -28000], [fx, -8000]] : [[fx, -8000], [fx, -28000], [xb, -28000], [xb, 28000], [fx, 28000], [fx, 8000]]);
+    c.push({ name: "eave", args: { name: `${label} chhajja`, path: eaveRun.map(([x, y]) => [x, y, 12300]), depth: 1100, thickness: 160, slope_deg: 20, brackets: { spacing: 1800 }, material: RS, color: "#9c4a33" } });
     for (const [y, r0, h] of [[0, 6200, 11500], [-16000, 4000, 7600], [16000, 4000, 7600]]) {
       c.push(rev({ name: `${label} dome drum`, center: [cx, y], profile: cyl(r0 + 300, 2600), base: 13000, material: RS, color: red, segments: 32, ifc_class: "IfcWall" }));
       c.push(rev({ name: `${label} dome`, center: [cx, y], profile: onion(r0, r0 * 1.18, h, 16), base: 15600, material: "Marble", color: "#f1ede4", segments: 48, ifc_class: "IfcRoof" }));
@@ -154,6 +180,10 @@ function taj() {
   for (const sd of [-1, 1]) {
     c.push(mass({ as: `gp${sd + 1}`, name: "Gate pishtaq", outline: rect(-11000, sd > 0 ? gy + gD - 200 : gy - gD - 900, 11000, sd > 0 ? gy + gD + 900 : gy - gD + 200), base: G, height: 27000, material: RS, color: red, ifc_class: "IfcWall" }));
     c.push({ name: "opening", args: { target: `$gp${sd + 1}`, at: [0, gy + sd * (gD + 350), G], dir_deg: sd > 0 ? 180 : 0, width: 13500, height: 21000, depth: 1600, arch: "mughal" } });
+    const gyF = gy + sd * gD; for (const [x0, x1] of sd < 0 ? [[-gW, -11000], [11000, gW]] : [[gW, 11000], [-11000, -gW]]) c.push({ name: "eave", args: { name: "Gate chhajja", path: [[x0, gyF, G + 22600], [x1, gyF, G + 22600]], depth: 1000, thickness: 150, slope_deg: 20, brackets: { spacing: 1700 }, material: RS, color: "#9c4a33" } });
+    const py = gy + sd * (gD + 900), gd = sd > 0 ? 180 : 0, band = { material: "White marble inlay (calligraphic band, represented)", color: "#efe9de", pattern: "script", line: 110 };
+    for (const x0 of [-8700, 7300]) c.push({ name: "inlay", args: { name: "Gate calligraphic band (jamb)", at: [sd > 0 ? -x0 : x0, py, G + 1000], dir_deg: gd, width: 1400, height: 23000, ...band } });
+    c.push({ name: "inlay", args: { name: "Gate calligraphic band (head)", at: [sd > 0 ? 8700 : -8700, py, G + 24000], dir_deg: gd, width: 17400, height: 1400, ...band } });
     for (const k of [...Array(11).keys()]) { const x = -10000 + k * 2000; // the row of eleven small chhatris over each facade
       c.push(rev({ name: "Gate chhatri", center: [x, gy + sd * (gD - 900)], profile: [[0, 0], [800, 0], [800, 1600], [950, 1700], [900, 2300], [600, 2900], [0, 3300]], base: G + 23500, material: "Marble", color: "#efe9de", segments: 12, ifc_class: "IfcRoof" })); }
   }
@@ -161,7 +191,7 @@ function taj() {
     c.push(rev({ name: "Gate turret", center: [x, y], profile: cyl(2400, 27000), base: G, material: RS, color: red, segments: 8, ifc_class: "IfcColumn" }));
     c.push(rev({ name: "Gate turret chhatri", center: [x, y], profile: [[0, 0], [2700, 0], [2700, 300], [2000, 700], [2200, 1700], [1700, 3000], [800, 4000], [0, 4500]], base: G + 27000, material: "Marble", color: "#efe9de", segments: 16, ifc_class: "IfcRoof" }));
   }
-  return { id: "taj", plans: [{ title: "Plan at mausoleum floor (+8.0 m)", cut_z: 8000 }, { title: "Plan at upper alcoves (+24 m)", cut_z: 24000 }, { title: "Plan at drum (+39.7 m)", cut_z: 39700 }], name: "Taj Mahal", credit: "Taj Mahal, Agra, 1632–1653, attributed to Ustad Ahmad Lahauri for Emperor Shah Jahan. LOD 350 study built from BIMja commands: plinth arcade, cut mughal iwans and stacked alcoves, pishtaqs with guldastas, cornices, onion dome with lotus crown and kalash, chhatri families and corbelled minarets. The complex around it (riverfront terrace, red sandstone mosque and jawab, 300 m charbagh with axial water channels and raised central tank, enclosure wall with corner pavilions, great gate with its rows of chhatris) is massed at LOD 200–300 from published overall dimensions: 95 m plinth, 57 m tomb, 73 m to the finial, 40 m minarets, gate about 46 × 35 m.", commands: c };
+  return { id: "taj", plans: [{ title: "Plan at mausoleum floor (+8.0 m)", cut_z: 8000 }, { title: "Plan at upper alcoves (+24 m)", cut_z: 24000 }, { title: "Plan at drum (+39.7 m)", cut_z: 39700 }], name: "Taj Mahal", credit: "Taj Mahal, Agra, 1632–1653, attributed to Ustad Ahmad Lahauri for Emperor Shah Jahan. LOD 350 study built from BIMja commands: plinth arcade, cut mughal iwans and stacked alcoves, pishtaqs with guldastas, cornices, onion dome with lotus crown and kalash, chhatri families and corbelled minarets, with carved and inlaid detail from the ornament commands: padma base and string-course mouldings, black marble calligraphic bands (represented as bands, not the text) framing the great arches, pietra dura rosettes and vine dados, pierced marble jalis and corbels under every minaret balcony. The complex around it (riverfront terrace, red sandstone mosque and jawab, 300 m charbagh with axial water channels and raised central tank, enclosure wall with corner pavilions, great gate with its rows of chhatris) is massed at LOD 200–300 from published overall dimensions: 95 m plinth, 57 m tomb, 73 m to the finial, 40 m minarets, gate about 46 × 35 m.", commands: c };
 }
 
 // ---------------------------------------------------------------- Fallingwater
@@ -296,7 +326,7 @@ export const STAGES = {
   pisa: { site: { lat: 43.72306, lon: 10.39639, height_m: 3, timezone: 1, orient_deg: 0, label: "Leaning Tower of Pisa, Piazza del Duomo" }, program: ["1173-08-09", "1372-12-31"], code: "PISA", currency: "EUR",
     rates: [R("P-01", "Marble ashlar masonry, walls and drum", "IfcWall", "NetVolume", "m³", 9500), R("P-02", "Marble columns, turned, with capitals", "IfcColumn", "NetVolume", "m³", 24000), R("P-03", "Arcade arches, carved marble", "IfcBeam", "NetVolume", "m³", 21000), R("P-04", "Cornices and floors, marble", "IfcSlab", "NetVolume", "m³", 7800), R("P-05", "Bells and fittings", "IfcBuildingElementProxy", "count", "no.", 85000)] },
   taj: { site: { lat: 27.175, lon: 78.0421, height_m: 170, timezone: 5.5, orient_deg: 0, label: "Taj Mahal, Agra" }, program: ["1632-01-01", "1653-12-31"], code: "TAJ", currency: "INR",
-    rates: [R("T-01", "Makrana marble masonry with inlay, walls and pishtaqs", "IfcWall", "NetVolume", "m³", 420000), R("T-02", "Plinth and platforms, sandstone core with marble", "IfcSlab", "NetVolume", "m³", 65000), R("T-03", "Minaret shafts and guldastas, marble", "IfcColumn", "NetVolume", "m³", 380000), R("T-04", "Domes, marble on brick", "IfcRoof", "NetVolume", "m³", 520000), R("T-05", "Cornices, crowns and finials", "IfcMember", "NetVolume", "m³", 650000), R("T-06", "Chhatris (family)", "IfcBuildingElementProxy", "count", "no.", 9500000), R("T-07", "Jaali railings", "IfcRailing", "NetVolume", "m³", 800000), R("T-08", "Iwan back panels with inlay", "IfcCovering", "NetSurfaceArea", "m²", 85000), R("T-09", "Footings", "IfcFooting", "NetVolume", "m³", 18000), R("T-10", "Steps", "IfcStair", "NetVolume", "m³", 60000)] },
+    rates: [R("T-01", "Makrana marble masonry with inlay, walls and pishtaqs", "IfcWall", "NetVolume", "m³", 420000), R("T-02", "Plinth and platforms, sandstone core with marble", "IfcSlab", "NetVolume", "m³", 65000), R("T-03", "Minaret shafts and guldastas, marble", "IfcColumn", "NetVolume", "m³", 380000), R("T-04", "Domes, marble on brick", "IfcRoof", "NetVolume", "m³", 520000), R("T-05", "Cornices, crowns and finials", "IfcMember", "NetVolume", "m³", 650000), R("T-06", "Chhatris (family)", "IfcBuildingElementProxy", "count", "no.", 9500000), R("T-07", "Jaali railings", "IfcRailing", "NetVolume", "m³", 800000), R("T-08", "Iwan back panels with inlay", "IfcCovering", "NetSurfaceArea", "m²", 85000), R("T-09", "Footings", "IfcFooting", "NetVolume", "m³", 18000), R("T-10", "Steps", "IfcStair", "NetVolume", "m³", 60000), R("T-11", "Pierced marble jali screens", "IfcPlate", "NetVolume", "m³", 1200000)] },
   fallingwater: { site: { lat: 39.90611, lon: -79.46806, height_m: 420, timezone: -5, orient_deg: 0, label: "Fallingwater, Mill Run PA" }, program: ["1936-04-01", "1939-12-31"], code: "FW", currency: "USD",
     rates: [R("F-01", "Reinforced concrete cantilever slabs and terraces", "IfcSlab", "NetVolume", "m³", 2400), R("F-02", "Local sandstone masonry walls and core", "IfcWall", "NetVolume", "m³", 1900), R("F-03", "Steel sash, Cherokee red", "IfcMember", "NetVolume", "m³", 95000), R("F-04", "Concrete parapets, rounded", "IfcRailing", "NetVolume", "m³", 3200), R("F-05", "Stair treads", "IfcStair", "NetVolume", "m³", 3500), R("F-06", "Piers and abutments", "IfcColumn", "NetVolume", "m³", 1700), R("F-07", "Footings and abutments", "IfcFooting", "NetVolume", "m³", 900), R("F-08", "Trellis beams", "IfcBeam", "NetVolume", "m³", 3800), R("F-09", "Hearth boulder (retained in place)", "IfcBuildingElementProxy", "count", "no.", 1500), R("F-10", "Stream and falls works", "IfcGeographicElement", "NetVolume", "m³", 120)] },
   burj: { site: { lat: 25.197139, lon: 55.274111, height_m: 5, timezone: 4, orient_deg: 0, label: "Burj Khalifa, Downtown Dubai" }, program: ["2004-01-06", "2010-01-04"], code: "BURJ", currency: "AED",
