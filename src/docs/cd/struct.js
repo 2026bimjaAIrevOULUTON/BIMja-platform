@@ -4,7 +4,9 @@
 // params (main, ties, top, bottom, stirrups, mesh, cover). Everything is marked indicative: a licensed structural
 // engineer designs, checks and signs the structure; these sheets document what the model holds.
 import { LW, TH, COL, pen, table, rowsFit, viewTitle, dim, leader, levelMark, hatch, hatchLines, northArrow, scaleBar, tw } from "./kit.js";
-import { planBase, place, drawPlanPrims, drawGrids, gridsOf, levelBox, levelsSorted, fitScale, bboxSolid, markOf, levelOfZ } from "./plan.js";
+import { planBase, place, drawPlanPrims, drawGrids, gridsOf, levelBox, levelsSorted, fitScale, bboxSolid, markOf, levelOfZ, only } from "./plan.js";
+import { gaExcluded } from "./ga.js";
+import { placer, bboxOf as bboxOfPts } from "./kit.js";
 
 const S_NOTE = "Indicative: member sizes and reinforcement are as held in the model; to be designed, checked and signed by the licensed structural engineer (IS 456, IS 1893, IS 13920).";
 const isCls = (c) => (e) => e.kind === "mass" && e.ifc_class === c && bboxSolid(e);
@@ -94,25 +96,44 @@ export function drawFoundation(model, sh, area, docs) {
 export function drawFraming(model, sh, area, docs) {
   const items = []; const P = pen(items, "S-FRAM"); const ls = levelsSorted(model); const lv = sh.level ? model.level(sh.level) : ls[1] || ls[0];
   const at = lv.elevation; const B = beams(model).filter((e) => { const b = bboxSolid(e); return Math.abs(b.z1 - at) < 400 || (b.z1 <= at + 50 && b.z1 > at - 1200); });
-  const C = columns(model); const sched = area.x1 - 160; const draw = { ...area, x1: sched - 10 };
-  const box = levelBox(model, lv.id, { extra: B.flatMap((e) => { const b = bboxSolid(e); return [[b.x0, b.y0], [b.x1, b.y1]]; }) });
-  const s = sh.scale || fitScale(box, draw.x1 - draw.x0 - 70, draw.y1 - draw.y0 - 80, [50, 100, 200]); const { T } = place(box, { ...draw, y0: draw.y0 + 24 }, s, 34);
-  const below = ls.filter((l) => l.elevation < at).pop(); if (below) drawPlanPrims(items, planBase(model, below.id, { cut: Math.max(300, at - below.elevation - 300) }), T, { style: "ghost", doors: false, tags: false });
-  const grids = gridsOf(model); if (grids.length) drawGrids(items, grids, T, box, s);
-  for (const f of model.elements.filter((e) => (e.kind === "floor" && e.level === lv.id) || (e.ifc_class === "IfcSlab" && Math.abs((bboxSolid(e)?.z1 ?? -1e9) - at) < 300))) { const pts = f.boundary || f.outline; if (!pts) continue; const q = pts.map(T); P.poly(q, { w: LW.secondary });
-    const t = f.kind === "floor" ? model.type("floor", f.type) : null; const c = q.reduce((a, p) => [a[0] + p[0] / q.length, a[1] + p[1] / q.length], [0, 0]); const th = t?.thickness || (bboxSolid(f) ? Math.round(bboxSolid(f).z1 - bboxSolid(f).z0) : null);
-    P.text([c[0], c[1] + 6], `${markOf(f) || "S"} · ${th ? `${th} THK` : "THK TBC"}`, 2.5, { align: "middle", bold: true }); P.text([c[0], c[1] + 2], `TOS ${(at / 1000).toFixed(3)}`, 2, { align: "middle" }); }
-  for (const e of C) { const b = bboxSolid(e); if (!(b.z0 < at && b.z1 > at - 600)) continue; const q = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(T); P.poly(q, { w: LW.outline, fill: COL.black }); const m = markOf(e); if (m) P.text([q[2][0] + 1, q[2][1] + 0.5], m, 1.8); }
+  const C = columns(model).filter((e) => { const b = bboxSolid(e); return b.z0 < at && b.z1 > at - 600; });
+  const S = model.elements.filter((e) => (e.kind === "floor" && e.level === lv.id) || (e.ifc_class === "IfcSlab" && !gaExcluded(e) && Math.abs((bboxSolid(e)?.z1 ?? -1e9) - at) < 300));
+  const sched = area.x1 - 160; const draw = { ...area, x1: sched - 10 };
+  // extent: this floor's structure and the grids only (not site, context or temporary works)
+  const pts = []; for (const e of [...B, ...C, ...S]) { const b = bboxSolid(e); if (b) pts.push([b.x0, b.y0], [b.x1, b.y1]); else if (e.boundary) pts.push(...e.boundary); }
+  const grids = gridsOf(model, { all: true }); for (const g of grids) pts.push(g.a, g.b);
+  const box = pts.length ? bboxOfPts(pts) : levelBox(model, lv.id);
+  const s = sh.scale || fitScale(box, draw.x1 - draw.x0 - 80, draw.y1 - draw.y0 - 90, [50, 75, 100, 200]); const { T } = place(box, { ...draw, y0: draw.y0 + 24 }, s, 40);
+  const pl = placer({ x0: area.x0, y0: area.y0, x1: area.x1, y1: area.y1 });
+  const below = ls.filter((l) => l.elevation < at).pop(); if (below) drawPlanPrims(items, planBase(only(model, (e) => !gaExcluded(e) && e.ifc_class !== "IfcBeam" && e.ifc_class !== "IfcSlab"), below.id, { cut: Math.max(300, at - below.elevation - 300) }), T, { style: "ghost", doors: false, tags: false });
+  if (grids.length) drawGrids(items, grids, T, box, s);
+  // slabs: joined outline, one label per distinct thickness
+  const thk = new Map();
+  for (const f of S) { const pts2 = f.boundary || f.outline; if (!pts2) continue; const q = pts2.map(T); P.poly(q, { w: LW.thin, col: COL.grey });
+    const t = f.kind === "floor" ? model.type("floor", f.type) : null; const th = t?.thickness || (bboxSolid(f) ? Math.round(bboxSolid(f).z1 - bboxSolid(f).z0) : null); const key = `${markOf(f) || "S"} · ${th ? `${th} THK` : "THK TBC"}`;
+    const c = q.reduce((a, p) => [a[0] + p[0] / q.length, a[1] + p[1] / q.length], [0, 0]); if (!thk.has(key)) thk.set(key, []); thk.get(key).push(c); }
+  for (const [lab, cs] of thk) for (const c of cs.slice(0, 2)) pl.put(P, [[c[0], c[1] + 2], [c[0], c[1] - 4], [c[0], c[1] + 8]], `${lab} · TOS ${(at / 1000).toFixed(3)}`, 2.0, { align: "middle" });
+  // columns below: concrete grey with outline (cut), mark beside
+  for (const e of C) { const b = bboxSolid(e); const q = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(T); P.poly(q, { w: LW.outline, fill: "#8c8c8c" }); pl.block({ x0: q[0][0], y0: q[0][1], x1: q[2][0], y1: q[2][1] }, "");
+    const m = markOf(e); if (m) pl.put(P, [[q[2][0] + 1, q[2][1] + 0.5], [q[0][0] - 1, q[2][1] + 0.5], [q[2][0] + 1, q[0][1] - 2.4]], m, 1.8, { align: "start" }); }
+  // beams: both faces hidden (below the slab), mark and size along the beam, placed clear of other labels
   const bm = new Map();
   for (const e of B) { const b = bboxSolid(e); const horiz = b.x1 - b.x0 >= b.y1 - b.y0; const q = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(T);
-    for (let k = 0; k < 4; k++) if ((horiz && k % 2 === 0) || (!horiz && k % 2 === 1)) P.line(q[k], q[(k + 1) % 4], LW.secondary, { dash: "hidden" }); // beams below slab: hidden
-    const [X, Y] = sizeXY(b); const m = markOf(e) || "B"; const lab = `${m} ${Math.min(X, Y)}×${Math.round(b.z1 - b.z0)}`; const c = T([(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
-    P.text(horiz ? [c[0], c[1] + Math.abs(q[2][1] - q[0][1]) / 2 + 1] : [c[0] - Math.abs(q[1][0] - q[0][0]) / 2 - 1, c[1]], lab, 2, { align: "middle", rot: horiz ? 0 : 90 }); (bm.get(m) || bm.set(m, []).get(m)).push(e); }
+    for (let k = 0; k < 4; k++) if ((horiz && k % 2 === 0) || (!horiz && k % 2 === 1)) P.line(q[k], q[(k + 1) % 4], LW.secondary, { dash: "hidden" });
+    const [X, Y] = sizeXY(b); const m = markOf(e) || "B"; (bm.get(m) || bm.set(m, []).get(m)).push(e);
+    const lab = `${m} ${Math.min(X, Y)}×${Math.round(b.z1 - b.z0)}`; const c = T([(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]); const half = horiz ? Math.abs(q[2][1] - q[0][1]) / 2 : Math.abs(q[1][0] - q[0][0]) / 2;
+    const L = horiz ? Math.abs(q[1][0] - q[0][0]) : Math.abs(q[2][1] - q[1][1]); if (L < tw(lab, 1.8) + 2) continue; // too short to label: the schedule lists it
+    const cands = horiz ? [[c[0], c[1] + half + 0.8], [c[0], c[1] - half - 2.6], [c[0] - L / 4, c[1] + half + 0.8], [c[0] + L / 4, c[1] + half + 0.8]] : [[c[0] - half - 0.8, c[1]], [c[0] + half + 2.6, c[1]], [c[0] - half - 0.8, c[1] - L / 4], [c[0] - half - 0.8, c[1] + L / 4]];
+    if (horiz) pl.put(P, cands, lab, 1.8, { align: "middle" });
+    else { for (const at2 of cands) { const w = tw(lab, 1.8); const r = { x0: at2[0] - 1.8, y0: at2[1] - w / 2, x1: at2[0] + 0.5, y1: at2[1] + w / 2 }; if (!pl.placed.some((o) => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0)) { pl.placed.push({ ...r, txt: lab }); P.text(at2, lab, 1.8, { align: "middle", rot: 90 }); break; } } }
+  }
   const rows = [...bm].map(([m, l]) => { const e = l[0]; const b = bboxSolid(e); const [X, Y] = sizeXY(b); return [m, `${Math.min(X, Y)}×${Math.round(b.z1 - b.z0)}`, String(l.length), P_(e, "top", "TBC"), P_(e, "bottom", "TBC"), P_(e, "stirrups", "TBC"), (b.z1 / 1000).toFixed(3)]; });
-  let y = table(items, sched, area.y1, { title: `BEAM SCHEDULE — ${lv.name}`, head: ["Mark", "b×D", "No.", "Top bars", "Bottom bars", "Stirrups", "TOB (m)"], rows, maxW: 160 });
-  y -= 8; for (const n of ["Beams below the slab are shown dashed; columns cut are solid.", "TOB = top of beam = top of slab unless noted; drop beams noted on plan.", "Slab reinforcement per the slab schedule / design; openings > 300 need trimmer bars.", S_NOTE]) { for (const p of n.match(/.{1,66}(\s|$)/g) || [n]) { P.text([sched, y], p.trim(), 2); y -= 4.2; } y -= 1.5; }
+  const fit = rowsFit ? Math.max(4, Math.floor((area.y1 - area.y0 - 80) / 6)) : 60; const shown = rows.slice(0, fit);
+  let y = table(items, sched, area.y1, { title: `BEAM SCHEDULE — ${lv.name}`, head: ["Mark", "b×D", "No.", "Top bars", "Bottom bars", "Stirrups", "TOB (m)"], rows: shown, maxW: 160 });
+  if (rows.length > shown.length) { y -= 5; P.text([sched, y], `+ ${rows.length - shown.length} more marks: see the full beam schedule`, 2); }
+  y -= 8; for (const n of [`${B.length} beams, ${C.length} columns, ${S.length} slab panels on this floor.`, "Beams below the slab are shown dashed; columns below are shaded.", "TOB = top of beam = top of slab unless noted.", S_NOTE]) { const parts = n.match(/.{1,70}(\s|$)/g) || [n]; for (const ln of parts) { P.text([sched, y], ln.trim(), 2); y -= 4.4; } y -= 1.5; }
   viewTitle(P, [draw.x0 + 4, area.y0 + 12], 1, `${lv.name} framing plan (TOS ${(at / 1000).toFixed(3)})`, `Scale 1:${s}`, 150); scaleBar(P, [draw.x0 + 170, area.y0 + 10], s); northArrow(P, [draw.x1 - 16, draw.y1 - 18]);
-  return { items, scale: s, qa: null };
+  const q = pl.qa(); return { items, scale: s, qa: { ...q, tags: { labels: q.tags, beams: B.length, columns: C.length } } };
 }
 
 // ---------------------------------------------------------------- column schedule with section sketches
