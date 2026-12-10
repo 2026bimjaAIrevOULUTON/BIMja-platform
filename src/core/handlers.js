@@ -25,13 +25,14 @@ import { installQS } from "../qs/commands.js";
 import { installCode } from "../code/commands.js";
 import { installAnalytics } from "../analytics/commands.js";
 
-const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "mass", "revolve", "sweep", "boolean", "opening", "array", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
+const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "mass", "revolve", "sweep", "boolean", "opening", "array", "moulding", "loft", "eave", "jali", "inlay", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
 
 export function installCore(bus) {
   const m = () => bus.model;
   for (const r of REGISTRY.filter((x) => x.status === "stub")) bus.register(r.name, () => { throw Object.assign(new Error(`${r.name} is not implemented yet (${r.milestone})`), { code: "not_implemented" }); }, { kind: "read" });
   for (const name of AUTHOR) bus.register(name, (args) => { const r = m().execute({ cmd: name, ...args }, { record: false, inScript: !!bus.inAtomicScript }); delete r.ok; return r; });
   bus.register("schedule", (args) => MODEL_COMMANDS.schedule.run(m(), { kind: args.kind || "wall" }).rows, { kind: "read" });
+  bus.register("profiles", (args) => MODEL_COMMANDS.profiles.run(m(), args), { kind: "read" });
   bus.register("query", (args) => MODEL_COMMANDS.query.run(m(), args).elements, { kind: "read" });
 
   // one undo step, all or nothing (atomic) — an agent's batch

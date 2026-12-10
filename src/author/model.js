@@ -3,6 +3,7 @@
 // Every change is a JSON command, so people (UI) and agents (window.bimja / MCP) drive the same code.
 // Units: millimetres in plan and height. Commands refuse invalid input and change nothing.
 import { solidOf, specSolid, transformSpec, MASS_CLASSES } from "./solids.js";
+import { PROFILE_NAMES, mouldingProfile, chhajjaProfile, bracketProfile, patternSegments, panelToWorld } from "./ornament.js";
 import { add, dist, mul, norm, perp, sub, near, polygonArea, polygonPerimeter, pointInPolygon, projectToSegment, planarFaces } from "./geom.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -248,7 +249,7 @@ def("revolve", "Add a solid of revolution (dome, minaret, column, drum): {center
   return massCommon(m, c, e);
 });
 // ---------- free-form modelling: sweep, booleans, openings, arrays, families ----------
-const GEOM_KEYS = ["shape", "outline", "height", "top_scale", "top_shift", "twist_deg", "segments", "lean_deg", "lean_dir_deg", "pivot", "center", "profile", "path", "closed", "min", "max", "at", "dir_deg", "width", "depth", "arch", "op", "a", "tools", "parts", "base"];
+const GEOM_KEYS = ["shape", "outline", "height", "top_scale", "top_shift", "twist_deg", "segments", "lean_deg", "lean_dir_deg", "pivot", "center", "profile", "path", "closed", "min", "max", "at", "dir_deg", "width", "depth", "arch", "op", "a", "tools", "parts", "base", "sections", "segs", "w", "d", "normal", "offset"];
 const geomOf = (e) => Object.fromEntries(GEOM_KEYS.filter((k) => e[k] !== undefined).map((k) => [k, clone(e[k])]));
 const checkSpec = (sp) => { let sol; try { sol = specSolid(sp); } catch (e) { if (e.code === "unavailable") throw new CommandError(e.message, "unavailable"); fail(`bad geometry: ${e.message}`); } if (!(sol.volume > 1)) fail("the solid has no volume"); return sol; };
 def("sweep", "Sweep a profile along a path: {profile:[[u,v],...] mm (CCW, in the plane across the path), path:[[x,y,z],...] mm, closed?, level?, base?, ifc_class?, material?, color?, name?}. Cornices, mouldings, handrails, kerbs, pipes, ducts", (m, c) => {
@@ -280,6 +281,64 @@ def("array", "Copy a solid: {source, count, step:[dx,dy,dz] mm} or {source, pola
   else { const n = Math.round(num(c.count, "count", { min: 2, max: 2000 })); const st = c.step; if (!Array.isArray(st) || st.length < 2) fail("step must be [dx, dy, dz] mm");
     for (let i = 1; i < n; i++) mk({ dx: st[0] * i, dy: st[1] * i, dz: (st[2] || 0) * i }, i); }
   return { ids, count: ids.length + 1 };
+});
+// ---------- ornament and fine detail: mouldings, lofts, eaves with brackets, pierced screens, stone inlay ----------
+const PATTERNS = ["lattice", "grid", "star8", "hex", "rosette", "vine", "border", "solid", "script"];
+const path3 = (v, name = "path") => { if (!Array.isArray(v) || v.length < 2) fail(`${name} needs at least 2 [x, y, z] points`); return v.map((p, i) => { if (!Array.isArray(p) || p.length < 2) fail(`${name}[${i}] must be [x, y, z]`); return [num(p[0], "x"), num(p[1], "y"), num(p[2] ?? 0, "z")]; }); };
+const orn = (c, cls) => ({ ...c, ifc_class: c.ifc_class || cls, material: c.material ?? "Marble" });
+def("profiles", "List the moulding profile library (classical and Mughal): {name?, height?: mm, projection?: multiplier}. Returns each profile's [u, v] points (u outward from the wall face, v up) ready for sweep or moulding", (m, c) => {
+  const h = num(c.height ?? 300, "height", { min: 5, max: 5000 }), k = num(c.projection ?? 1, "projection", { min: 0.1, max: 5 });
+  const names = c.name ? [String(c.name)] : PROFILE_NAMES; if (c.name && !PROFILE_NAMES.includes(c.name)) fail(`name must be one of ${PROFILE_NAMES.join(", ")}`);
+  return { profiles: names.map((n) => ({ name: n, height: h, profile: mouldingProfile(n, h, k) })), eave: { chhajja: chhajjaProfile(), bracket: bracketProfile() }, patterns: PATTERNS };
+}, true);
+def("moulding", "Run a library or custom moulding along a path: {profile: name|[[u,v],...], path:[[x,y,z],...] (wall face line; for counter-clockwise building outlines the profile projects outward), height?: mm (300), projection?: ×, closed?, offset?:[du,dv] mm, level?, base?, material?, color?, ifc_class?, name?}. Architraves, cornices, plinths, string courses, dado rails, copings", (m, c) => {
+  const h = num(c.height ?? 300, "height", { min: 5, max: 5000 }), k = num(c.projection ?? 1, "projection", { min: 0.1, max: 5 });
+  let prof = typeof c.profile === "string" ? (PROFILE_NAMES.includes(c.profile) ? mouldingProfile(c.profile, h, k) : fail(`profile must be one of ${PROFILE_NAMES.join(", ")} or [[u, v], ...]`)) : poly(c.profile, "profile");
+  if (c.offset) { const [du, dv] = pt(c.offset, "offset"); prof = prof.map(([u, v]) => [u + du, v + dv]); }
+  const e = { kind: "mass", shape: "sweep", profile: prof, path: path3(c.path), ...(c.closed ? { closed: true } : {}) };
+  return massCommon(m, orn({ name: `Moulding (${typeof c.profile === "string" ? c.profile : "custom"})`, ...c }, "IfcMember"), e);
+});
+def("loft", "Loft a solid through horizontal sections: {sections:[{z, outline:[[x,y],...]} | {z, radius, center?:[x,y], sides?}], level?, base?, material?, color?, ifc_class?, name?}. Every section needs the same point count (radius sections use sides, default 24). Balusters, finials, lotus bases, column capitals, kalash", (m, c) => {
+  if (!Array.isArray(c.sections) || c.sections.length < 2 || c.sections.length > 200) fail("sections: 2 to 200 {z, outline} or {z, radius}");
+  const sides = Math.round(num(c.sides ?? 24, "sides", { min: 3, max: 96 }));
+  const secs = c.sections.map((q, i) => { const z = num(q?.z, `sections[${i}].z`);
+    if (q.radius != null) { const r = num(q.radius, `sections[${i}].radius`, { min: 0.5 }); const [cx, cy] = q.center ? pt(q.center, "center") : [0, 0]; return { z, outline: Array.from({ length: sides }, (_, j) => [Math.round((cx + r * Math.cos((2 * Math.PI * j) / sides)) * 10) / 10, Math.round((cy + r * Math.sin((2 * Math.PI * j) / sides)) * 10) / 10]) }; }
+    return { z, outline: poly(q.outline, `sections[${i}].outline`) }; });
+  if (secs.some((q) => q.outline.length !== secs[0].outline.length)) fail("every section needs the same number of points");
+  for (let i = 1; i < secs.length; i++) if (!(secs[i].z > secs[i - 1].z)) fail("section z must increase");
+  return massCommon(m, orn({ name: "Loft", ...c }, "IfcMember"), { kind: "mass", shape: "loft", sections: secs });
+});
+def("eave", "Sloping stone eave (chhajja) with carved brackets along a wall: {path:[[x,y,z],...] (wall face at the eave top; counter-clockwise outlines project outward), closed?, depth?: 900, thickness?: 150, slope_deg?: 18, drip?: 60, brackets?: {spacing: 1500, projection?, height?, width?: 200} | false, slab?: false for corbels only (balconies), level?, material?, color?, name?}. Returns the eave and bracket ids", (m, c) => {
+  const D = num(c.depth ?? 900, "depth", { min: 100, max: 5000 }), t = num(c.thickness ?? 150, "thickness", { min: 30, max: 1000 }), sl = num(c.slope_deg ?? 18, "slope_deg", { min: 0, max: 45 }), dr = num(c.drip ?? 60, "drip", { min: 0, max: 500 });
+  const path = path3(c.path); const name = c.name || "Chhajja";
+  const slab = c.slab !== false; const eave = slab ? massCommon(m, orn({ ...c, name }, "IfcCovering"), { kind: "mass", shape: "sweep", profile: chhajjaProfile(D, t, sl, dr), path, ...(c.closed ? { closed: true } : {}) }) : null;
+  if (!slab && c.brackets === false) fail("slab:false needs brackets (corbels only)");
+  const out = { id: eave?.id ?? null, eave: eave?.id ?? null, brackets: null, bracket_count: 0 };
+  if (c.brackets !== false) { const b = c.brackets || {}; const sp = num(b.spacing ?? 1500, "brackets.spacing", { min: 300 }); const bp = num(b.projection ?? D * 0.72, "brackets.projection", { min: 50 }), bh = num(b.height ?? D, "brackets.height", { min: 50 }), bw = num(b.width ?? 200, "brackets.width", { min: 30, max: 1000 });
+    const prof = bracketProfile(bp, bh).map(([u, v]) => [u, v - (slab ? t * 0.4 : 0)]); const parts = []; const pts = c.closed ? [...path, path[0]] : path;
+    for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], q = pts[i + 1]; const L = Math.hypot(q[0] - a[0], q[1] - a[1]); if (L < sp * 0.5) continue; const n = Math.max(1, Math.floor(L / sp)); const d = [(q[0] - a[0]) / L, (q[1] - a[1]) / L];
+      for (let j = 0; j < n; j++) { const s = (L / n) * (j + 0.5); const z = a[2] + (q[2] - a[2]) * (s / L); parts.push({ shape: "sweep", profile: prof, path: [[a[0] + d[0] * (s - bw / 2), a[1] + d[1] * (s - bw / 2), z], [a[0] + d[0] * (s + bw / 2), a[1] + d[1] * (s + bw / 2), z]] }); } }
+    if (parts.length) { if (parts.length > 2000) fail("too many brackets: raise brackets.spacing"); const r = massCommon(m, orn({ ...c, name: `${name} brackets`, ifc_class: "IfcMember" }, "IfcMember"), { kind: "mass", shape: "group", parts }); out.brackets = r.id; out.bracket_count = parts.length; if (!slab) out.id = r.id; } }
+  return out;
+});
+const panelArgs = (c) => { const at = c.at; if (!Array.isArray(at) || at.length < 2) fail("at: [x, y, z] mm, the bottom-left corner of the panel on the wall face");
+  return { at: [num(at[0], "at x"), num(at[1], "at y"), num(at[2] ?? 0, "at z")], dir: num(c.dir_deg ?? 0, "dir_deg"), W: num(c.width, "width", { min: 100, max: 50000 }), H: num(c.height, "height", { min: 100, max: 50000 }), pattern: PATTERNS.includes(c.pattern) ? c.pattern : fail(`pattern must be one of ${PATTERNS.join(", ")}`), cell: num(c.cell ?? 200, "cell", { min: 40, max: 5000 }) }; };
+const outward = (dir) => { const a = (dir * Math.PI) / 180; return [Math.sin(a), -Math.cos(a), 0]; };
+def("jali", "Pierced stone screen in a wall opening: {at:[x,y,z] bottom-left on the wall plane, dir_deg (along the wall, the screen's outward face is to the right), width, height, pattern: lattice|grid|star8|hex|rosette|vine|border, cell?: 200, bar?: 40, depth?: 60, frame?: 120, level?, material?, color?, name?}", (m, c) => {
+  const P = panelArgs(c); const bar = num(c.bar ?? 40, "bar", { min: 5, max: 500 }), dep = num(c.depth ?? 60, "depth", { min: 5, max: 1000 }), fr = num(c.frame ?? 120, "frame", { min: 0, max: 2000 });
+  const ins = fr > 0 ? fr / 2 : bar / 2; if (P.W <= 2 * ins + bar || P.H <= 2 * ins + bar) fail("panel too small for its frame"); // bars end inside the frame
+  const segs = patternSegments(P.pattern, P.W - 2 * ins, P.H - 2 * ins, P.cell).map((g) => g.map(([a, b]) => [a + ins, b + ins])); if (segs.length > 4000) fail("pattern too fine for this panel: raise cell");
+  const W = (s, t) => panelToWorld(P.at, P.dir, s, t); const all = segs.map(([a, b]) => [W(...a), W(...b)]);
+  if (fr > 0) { const h = fr / 2; for (const [a, b] of [[[0, h], [P.W, h]], [[0, P.H - h], [P.W, P.H - h]], [[h, 0], [h, P.H]], [[P.W - h, 0], [P.W - h, P.H]]]) all.push([W(...a), W(...b)]); }
+  const e = { kind: "mass", shape: "group", parts: [{ shape: "bars", segs: segs.map(([a, b]) => [W(...a), W(...b)]), w: bar, d: dep, normal: outward(P.dir) }, ...(fr > 0 ? [{ shape: "bars", segs: all.slice(segs.length), w: fr, d: dep * 1.4, normal: outward(P.dir) }] : [])] };
+  const r = massCommon(m, orn({ name: `Jali (${P.pattern})`, ...c }, "IfcPlate"), e); return { ...r, bars: segs.length };
+});
+def("inlay", "Stone inlay (pietra dura / parchin kari) set into a wall face: {at:[x,y,z] bottom-left on the wall face, dir_deg (along the wall; the face looks to the right), width, height, pattern: lattice|grid|star8|hex|rosette|vine|border|solid|script (stylised lettering, represented), cell?: 200, line?: 30, proud?: 3, color?: '#7a1f1f', material?: 'Jasper inlay', level?, name?}. Thin coloured strips standing 'proud' mm off the face so they render and schedule", (m, c) => {
+  const P = panelArgs(c); const line = num(c.line ?? 30, "line", { min: 2, max: 500 }), pr = num(c.proud ?? 3, "proud", { min: 0.5, max: 50 });
+  const segs = patternSegments(P.pattern, P.W, P.H, P.cell); if (segs.length > 4000) fail("pattern too fine for this panel: raise cell");
+  const W = (s, t) => panelToWorld(P.at, P.dir, s, t);
+  const e = { kind: "mass", shape: "bars", segs: segs.map(([a, b]) => [W(...a), W(...b)]), w: line, d: pr, normal: outward(P.dir), offset: pr / 2 };
+  const r = massCommon(m, { name: `Inlay (${P.pattern})`, color: "#7a1f1f", material: "Jasper inlay", ...c, ifc_class: c.ifc_class || "IfcCovering" }, e); return { ...r, strips: segs.length };
 });
 const LAYER_RE = /^[ASMEPCLF]-[A-Z0-9][A-Z0-9-]{1,40}$/;
 const MEDIA = ["power", "data", "chw", "hhw", "cw", "fire", "fuel", "air", "drain", "process"];

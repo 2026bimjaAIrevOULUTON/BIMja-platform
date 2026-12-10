@@ -81,7 +81,7 @@ export function autoDressing(scene, views, { trees = 40, seed = 7, facade_lights
   }
   if (interior_lights) for (let i = 0; i + 1 < levels.length; i++) // warm ceiling lights in about seven rooms of ten
     for (let x = x0 + 1.8; x < x1 - 1; x += 3.7) for (let y = y0 + 1.5; y < y1 - 1; y += 4) if (R() < 0.72) rooms.push({ at: [r4(x), r4(y), r4(levels[i + 1] - 0.45)], power: Math.round(80 + R() * 90), size: 1.4 });
-  return { ground_z: ground_z ?? -0.01, trees: out, lights, rooms, surfaces: [], context: [] };
+  return { ground_z: ground_z ?? -0.01, trees: out, lights, rooms, surfaces: [], context: [], cypress: [] };
 }
 
 /** A complete render job. args: {views?, looks?, width?, height?, samples?, hide?, dressing?: false|{auto options, plus surfaces/context/trees/lights}} */
@@ -95,8 +95,10 @@ export function renderJob(model, renderState, sunAt, args = {}) {
     const time = args.times?.[name] || base.time; const sun = sunAt(date, time);
     looks[name] = { ...base, date, time, sun: sun?.direction || [-0.55, -0.45, 0.7], sun_source: sun ? "project location and time" : "default (no geolocation)", ...(args.look_overrides?.[name] || {}) };
   }
-  const d = args.dressing === false ? { ground_z: -0.01, trees: [], lights: [], rooms: [], surfaces: [], context: [] } : autoDressing(scene, views, args.dressing || {});
-  if (args.dressing && typeof args.dressing === "object") for (const k of ["surfaces", "context", "trees", "lights", "rooms"]) if (Array.isArray(args.dressing[k])) d[k] = args.dressing.replace_auto ? args.dressing[k] : [...d[k], ...args.dressing[k]];
+  const d = args.dressing === false ? { ground_z: -0.01, trees: [], lights: [], rooms: [], surfaces: [], context: [], cypress: [] } : autoDressing(scene, views, args.dressing || {});
+  if (args.dressing && typeof args.dressing === "object") for (const k of ["surfaces", "context", "trees", "lights", "rooms", "cypress"]) if (Array.isArray(args.dressing[k])) d[k] = args.dressing.replace_auto ? args.dressing[k] : [...d[k], ...args.dressing[k]];
+  const gr = args.dressing?.ground_rect; // an opening in the ground for rivers or lakes below ground level
+  if (gr != null) { if (!Array.isArray(gr) || gr.length !== 4 || gr.some((v) => !Number.isFinite(v)) || gr[2] <= gr[0] || gr[3] <= gr[1]) throw Object.assign(new Error("dressing.ground_rect must be [x0, y0, x1, y1] in metres with x1 > x0 and y1 > y0"), { code: "bad_arg" }); d.ground_rect = gr; }
   const assets = [...new Set([...Object.values(looks).map((l) => `hdri:${l.sky.id}:${l.sky.res}`), ...d.trees.map((t) => `model:${t.asset}:1k`), ...(d.surfaces.some((s) => s.mat === "asphalt") ? ["texture:asphalt_02:1k"] : [])])];
   const config = { views, width: args.width || 1600, height: args.height || 900, samples: args.samples || 48, looks, dressing: d, assets, seed: args.seed || 7,
     material_overrides: args.materials || {}, note: "Presentation render: dressing, lighting and unassigned finishes are illustrative and never enter the model, IFC or quantities." };

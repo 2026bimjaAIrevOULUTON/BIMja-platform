@@ -189,8 +189,10 @@ export function drawGAPlan(model, sh, area) {
 import { elevationView, sectionView } from "../views.js";
 const U = { south: (p) => p[0], north: (p) => -p[0], east: (p) => p[1], west: (p) => -p[1] };
 /** Level head (Revit style): datum line, target symbol at the end, name over the line and level under it. */
-function levelHead(P, pl, at, side, name, mm) {
-  const [x, y] = at; const r = 2.2; P.circle([x, y], r, { w: LW.thin, fill: COL.white, layer: "A-ANNO-LEVL" });
+function levelHead(P, pl, at, side, name, mm, ty = null) {
+  const [x, y0] = at; const r = 2.2; let y = y0;
+  if (ty != null && ty - y0 > 0.5) { // levels too close at this scale: raise the head on an elbow leader (Revit "add elbow")
+    P.line([x - side * 6, y0], [x - side * 3, ty], LW.thin, { layer: "A-ANNO-LEVL" }); y = ty; } P.circle([x, y], r, { w: LW.thin, fill: COL.white, layer: "A-ANNO-LEVL" });
   P.poly([[x, y], [x + r, y], ...Array.from({ length: 7 }, (_, i) => [x + r * Math.cos((i / 6) * Math.PI / 2), y + r * Math.sin((i / 6) * Math.PI / 2)])], { w: 0, fill: COL.black, layer: "A-ANNO-LEVL" });
   P.poly([[x, y], [x - r, y], ...Array.from({ length: 7 }, (_, i) => [x - r * Math.cos((i / 6) * Math.PI / 2), y - r * Math.sin((i / 6) * Math.PI / 2)])], { w: 0, fill: COL.black, layer: "A-ANNO-LEVL" });
   const tx = x + side * (r + 1.5), al = side > 0 ? "start" : "end";
@@ -209,8 +211,7 @@ function drawProjected(model, sh, area, view, { dir, title, num = 1 }) {
   const draw = { x0: area.x0, y0: area.y0 + 22, x1: area.x1, y1: area.y1 };
   // the set's GA scale, unless this view would not fit at it
   let s = sh.scale || gaScale(model, area); const fitsAt = (k) => (box.x1 - box.x0) / k <= draw.x1 - draw.x0 - M.l - M.r && (box.y1 - box.y0) / k <= draw.y1 - draw.y0 - M.b - M.t;
-  if (!sh.scale) for (const k of [s, 100, 200, 500]) if (k >= s && fitsAt(k)) { s = k; break; }
-  if (!sh.scale) for (const k of [s, 100, 200, 500]) if (k >= s && fitsAt(k)) { s = k; break; }
+  if (!sh.scale) for (const k of [s, 100, 200, 250, 500, 1000, 2000]) if (k >= s && fitsAt(k)) { s = k; break; }
   const bw = (box.x1 - box.x0) / s, bh = (box.y1 - box.y0) / s;
   const ox = draw.x0 + M.l + (draw.x1 - draw.x0 - M.l - M.r - bw) / 2, oy = draw.y0 + M.b + (draw.y1 - draw.y0 - M.b - M.t - bh) / 2;
   const T = (p) => [ox + (p[0] - box.x0) / s, oy + (p[1] - box.y0) / s];
@@ -222,7 +223,7 @@ function drawProjected(model, sh, area, view, { dir, title, num = 1 }) {
   // ground line, levels, grids
   const gl = T([box.x0, 0])[1]; P.line([T([box.x0, 0])[0] - 15, gl], [T([box.x1, 0])[0] + 15, gl], LW.cut, { layer: "A-ELEV-GRND" });
   const xL = T([box.x0, 0])[0] - 22, xR = T([box.x1, 0])[0] + 22;
-  for (const l of ls) { if (l.elevation < crop) continue; const y = T([0, l.elevation])[1]; P.line([xL, y], [xR, y], LW.thin, { dash: "hidden", layer: "A-ANNO-LEVL" }); levelHead(P, pl, [xR + 2.2, y], 1, l.name, l.elevation); levelHead(P, pl, [xL - 2.2, y], -1, l.name, l.elevation); }
+  let lastY = -Infinity; for (const l of ls) { if (l.elevation < crop) continue; const y = T([0, l.elevation])[1]; P.line([xL, y], [xR, y], LW.thin, { dash: "hidden", layer: "A-ANNO-LEVL" }); const ty = Math.max(y, lastY + 10); levelHead(P, pl, [xR + 2.2, y], 1, l.name, l.elevation, ty); levelHead(P, pl, [xL - 2.2, y], -1, l.name, l.elevation, ty); lastY = ty; }
   const u = dir && U[dir]; const yTop = T([0, box.y1])[1] + 8;
   if (u) for (const g of gridsOf(model, { all: true })) {
     const along = dir === "south" || dir === "north" ? Math.abs(g.a[0] - g.b[0]) < 1 : Math.abs(g.a[1] - g.b[1]) < 1; if (!along) continue;
