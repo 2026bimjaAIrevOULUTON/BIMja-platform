@@ -1,4 +1,5 @@
 # Download Poly Haven (CC0) assets into the current folder (the BIMja render asset cache), keeping relative texture paths; md5-checked.
+# SPDX-License-Identifier: GPL-3.0-or-later
 import json, sys, os, hashlib, urllib.request
 def get(url): 
     req = urllib.request.Request(url, headers={"User-Agent": "BIMja-render/1.0 (+https://github.com/2026bimjaAIrevOULUTON/BIMja-platform)"})

@@ -10,3 +10,4 @@ data/
 
 tests/UnityAdapter/bin/
 tests/UnityAdapter/obj/
+artifacts/

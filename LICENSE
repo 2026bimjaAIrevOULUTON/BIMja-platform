@@ -58,3 +58,7 @@ of BIMja. It is not open-source software.
    stop using the Software and delete any copies of it in your control.
 
 For licensing enquiries, contact BIMja.
+
+Separately licensed component: the render worker in tools/render/ drives Blender and is licensed under
+GPL-3.0-or-later (see tools/render/COPYING). It runs as a separate program and is not part of the Software
+covered above.

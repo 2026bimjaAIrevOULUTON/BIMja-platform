@@ -1,4 +1,5 @@
 # BIMja path-traced renderer (Blender Cycles worker).
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Renders one look of a BIMja render job (render_job command -> skills/bimja/scripts/render_cycles.mjs writes the
 # scene and a per-look config, then runs this script with Blender's Python module). The model's own solids and
