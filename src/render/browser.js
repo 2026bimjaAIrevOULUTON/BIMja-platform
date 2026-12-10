@@ -5,6 +5,7 @@ import { faceOf, projectUV } from "./uv.js";
 import { getAsset, putAsset, sha256 } from "./assets.js";
 import { snapshotViewer, resourceLedger } from "./snapshot.js";
 import { zip } from "../coord/zip.js";
+import { Scenery, patternTexture } from "./scenery.js";
 import { toBase64 } from "../cost/xlsx.js";
 
 export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toast}) {
@@ -12,7 +13,9 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
   let busy=false,sequence=0,abort=null,environmentTexture=null,pmremTarget=null;
   const originals=new WeakMap(),applied=new WeakMap(),textures=new Map(),ownedMeshes=new Set();
   const initial={tone:viewer.renderer.toneMapping,exposure:viewer.renderer.toneMappingExposure,background:viewer.scene.background.clone()};
-  const sun=viewer.scene.children.find(x=>x.isDirectionalLight),sunPosition=sun.position.clone(),sunIntensity=sun.intensity;
+  const sun=viewer.scene.children.find(x=>x.isDirectionalLight),sunPosition=sun.position.clone(),sunIntensity=sun.intensity,sunColor=sun.color.clone();
+  const hemi=viewer.scene.children.find(x=>x.isHemisphereLight),hemiIntensity=hemi?.intensity??1;
+  const scenery=new Scenery(viewer);viewer.scenery=scenery;
   const read={kind:"view"},killed=()=>new URLSearchParams(location.search).get("quality")==="off";
   const check=()=>{if(busy)throw Error("A render job is already running");};
   const texture=async(hash,maxSize)=>{
@@ -41,18 +44,32 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     viewer.renderer.shadowMap.enabled=p.mode!=="coordination"&&p.shadows;
     viewer.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     viewer.scene.background=new THREE.Color(r.environment.background);
-    sun.castShadow=p.shadows;sun.shadow.mapSize.set(2048,2048);
+    sun.castShadow=p.shadows;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.02;
     const box=viewer.box(),size=box.isEmpty()?50:Math.max(10,box.getSize(new THREE.Vector3()).length());
     const centre=box.isEmpty()?new THREE.Vector3():box.getCenter(new THREE.Vector3());
     Object.assign(sun.shadow.camera,{left:-size,right:size,top:size,bottom:-size,near:0.1,far:size*5});sun.shadow.camera.updateProjectionMatrix();
     if(r.environment.sun){
       const d=r.environment.sun.direction;
       sun.position.copy(centre).add(new THREE.Vector3(d[0],d[2],-d[1]).multiplyScalar(size*2));
-      sun.intensity=r.environment.sun.above_horizon?sunIntensity:0;
+      sun.intensity=r.environment.sun.above_horizon?sunIntensity*(p.mode==="coordination"?1:2.2):0;
+      // Low sun is warmer: blend from white to amber below about 20 degrees elevation.
+      const elev=Math.asin(Math.max(-1,Math.min(1,d[2]))),warm=Math.max(0,Math.min(1,1-elev/0.35));
+      sun.color.copy(sunColor).lerp(new THREE.Color("#ffb070"),p.mode==="coordination"?0:warm*0.85);
       sun.target.position.copy(centre);if(!sun.target.parent)viewer.scene.add(sun.target);
-    }else{sun.position.copy(sunPosition);sun.intensity=sunIntensity;}
+    }else{sun.position.copy(sunPosition);sun.intensity=sunIntensity;sun.color.copy(sunColor);}
     let environment=null;
+    const built=await scenery.apply(p.mode==="coordination"?{}:r.environment,p,box,r.environment.sun?.direction||null);
+    if(built.stale)return; // a newer sync superseded this one while the sky loaded; it applies the current settings
+    if(hemi)hemi.intensity=built.environment&&p.mode!=="coordination"?hemiIntensity*0.35:hemiIntensity;
+    viewer.grid.visible=!(p.mode!=="coordination"&&r.environment.ground);
+    if(built.background){viewer.scene.background=built.background;viewer.scene.backgroundBlurriness=0;}
+    // The physical sky is in absolute units: scale its light and its look by sun height so noon is not washed out.
+    {const d=r.environment.sun?.direction,el=d?Math.asin(Math.max(-1,Math.min(1,d[2]))):0.6,k=built.environment&&!r.environment.hdri?Math.max(0.18,Math.min(1,0.25/Math.max(0.05,Math.sin(Math.max(el,0.02)))*0.9)):1;
+      viewer.scene.environmentIntensity=k;viewer.scene.backgroundIntensity=built.background?k:1;}
+    if(viewer._shadowState!==viewer.renderer.shadowMap.enabled){viewer._shadowState=viewer.renderer.shadowMap.enabled;viewer.scene.traverse(o=>{for(const m of [].concat(o.material||[]))m.needsUpdate=true;});}
+    if(built.background){const far=Math.max(viewer.camera.far,4000);viewer.camera.far=far;viewer.camera.updateProjectionMatrix();}
     if(r.environment.hdri)environment=await texture(r.environment.hdri,p.maxTextureSize);
+    else if(built.environment)environment=built.environment;
     else if(r.environment.studio&&p.mode!=="coordination"){
       if(!pmremTarget){const {RoomEnvironment}=await import("three/examples/jsm/environments/RoomEnvironment.js");
         const room=new RoomEnvironment(),generator=new THREE.PMREMGenerator(viewer.renderer);
@@ -68,6 +85,8 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       const m=r.materials[key];if(!m)throw Error("Unknown material "+key);
       const mt=new THREE.MeshPhysicalMaterial({color:m.color,roughness:m.roughness,metalness:m.metalness,opacity:m.opacity,transparent:m.opacity<1,
         transmission:m.transmission,ior:m.ior,side:THREE.DoubleSide,clippingPlanes:[viewer.section]});
+      if(m.pattern){const t=patternTexture(m.pattern).clone();t.needsUpdate=true;mt.map=t;mt.bumpMap=t;mt.bumpScale=0.6;}
+      if(m.emissive){mt.emissive=new THREE.Color(m.emissive);mt.emissiveIntensity=1.5;}
       for(const channel of ["map","normalMap"])if(m[channel]){
         mt[channel]=(await texture(m[channel],p.maxTextureSize)).clone();
         mt[channel].colorSpace=channel==="map"?THREE.SRGBColorSpace:THREE.NoColorSpace;mt[channel].needsUpdate=true;
@@ -92,7 +111,10 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       if(!geometry.attributes.normal)geometry.computeVertexNormals();
       const pos=geometry.attributes.position,norm=geometry.attributes.normal,oldUV=geometry.attributes.uv,uv=new Float32Array(pos.count*2);
       const normalMatrix=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld),worldNormal=new THREE.Vector3();
-      const mats=[original.material],owned=[],indices=new Map();
+      // A mesh may already carry several materials (e.g. walls with openings): keep them, so faces without an assignment keep theirs.
+      const baseMats=[].concat(original.material),mats=[...baseMats],owned=[],indices=new Map();
+      const groups=geometry.groups.length?geometry.groups.slice():[{start:0,count:pos.count,materialIndex:0}];
+      const baseIndex=(i)=>{const g=groups.find(g=>i>=g.start&&i<g.start+g.count);return Math.min(g?.materialIndex??0,baseMats.length-1);};
       for(const a of assignments){if(!indices.has(a.material)){
         // Each mesh owns clones, so subsequent updates cannot dispose another mesh's material.
         const mt=(await makeMaterial(a.material)).clone();for(const k of ["map","normalMap"])if(mt[k])mt[k]=mt[k].clone();owned.push(mt);indices.set(a.material,mats.length);mats.push(mt);
@@ -102,7 +124,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       for(let i=0;i<pos.count;i+=3){
         worldNormal.fromBufferAttribute(norm,i).applyMatrix3(normalMatrix).normalize();
         const face=faceOf(worldNormal.toArray()),assignment=assignments.filter(a=>a.face==="all"||a.face===face).at(-1);
-        geometry.addGroup(i,3,assignment?indices.get(assignment.material):0);
+        geometry.addGroup(i,3,assignment?indices.get(assignment.material):baseIndex(i));
         for(let j=i;j<i+3;j++){
           const old=oldUV?[oldUV.getX(j),oldUV.getY(j)]:null;
           const result=assignment?projectUV([pos.getX(j),pos.getY(j),pos.getZ(j)],[norm.getX(j),norm.getY(j),norm.getZ(j)],assignment.uv,old):old||[0,0];

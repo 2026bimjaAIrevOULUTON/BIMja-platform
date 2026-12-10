@@ -73,7 +73,7 @@ export class Viewer {
   setAuthored(group) {
     this.auth.children.slice().forEach((c) => { c.geometry.dispose(); this.auth.remove(c); });
     for (const [id, list] of [...this.byId]) if (typeof id === "string" && !id.includes("#")) this.byId.delete(id);
-    for (const c of group.children.slice()) { c.material = c.userData.baseMat; this.auth.add(c); (this.byId.get(c.userData.authoredId) || this.byId.set(c.userData.authoredId, []).get(c.userData.authoredId)).push(c); }
+    for (const c of group.children.slice()) { for (const m of [].concat(c.userData.baseMat)) if (m && !m.clippingPlanes?.length) { m.clippingPlanes = [this.section]; m.needsUpdate = true; } c.material = c.userData.baseMat; this.auth.add(c); (this.byId.get(c.userData.authoredId) || this.byId.set(c.userData.authoredId, []).get(c.userData.authoredId)).push(c); }
     this.highlight(this._hl || [], this._ghost);
   }
   _inSection(p) { return this.section.distanceToPoint(p) >= -1e-6; }

@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-216 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+218 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -25,9 +25,11 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 | `render_capabilities` | Report runtime rendering support; probe:true initializes a WebGPU smoke render | `probe`: boolean?; `qualify`: boolean?; `codecs`: boolean? (explicit VP9 probe) | read |
 | `render_settings` | Read versioned render profiles, materials, assets and camera paths | — | read |
 | `render_profile` | Set rendering tier, exposure, shadows, samples and texture budget | `mode`: coordination\|realtime\|webgpu\|quality; `exposure`: number?; `shadows`: boolean?; `samples`: number?; `maxTextureSize`: number?; `denoise`: none\|oidn?; `oidnWeights`: local sha256 hash?; `upscaler`: none\|fsr?; `renderScale`: 0.5–1? | write |
-| `environment` | Set local HDRI, studio light or geolocated sun without modifying engineering data | `studio`: boolean?; `hdri`: local asset hash\|null?; `sun`: {date,time,timezone?}\|null?; `background`: #rrggbb?; `rotation`: degrees? | write |
+| `environment` | Set local HDRI, studio light or geolocated sun without modifying engineering data | `studio`: boolean?; `hdri`: local asset hash\|null?; `sun`: {date,time,timezone?}\|null?; `background`: #rrggbb?; `rotation`: degrees?; `sky`: none\|physical?; `sky_turbidity`: 1–20\|null?; `ground`: {y?,radius?,apron?,color?,apron_color?}\|true\|null?; `entourage`: {trees?,people?,seed?,palms?,keep_clear?:[[x0,z0,x1,z1] viewer metres]}\|null?; `context`: {buildings?,min_height?,max_height?,ring?,seed?}\|null? | write |
+| `render_preset` | One-call look: daylight, sunset, overcast, clay or coordination. Sets profile, physical sky and sun from the project location, ground, trees, people and optional illustrative context massing | `preset`: daylight\|sunset\|overcast\|clay\|coordination; `date`: YYYY-MM-DD?; `time`: HH:MM?; `timezone`: hours?; `ground`: {...}\|false?; `entourage`: {trees?,people?,seed?,palms?}\|false?; `context`: true\|{buildings?,min_height?,max_height?,seed?}?<br>e.g. `{"preset":"sunset","date":"2026-12-21","time":"17:15","context":true}` | write |
+| `material_presets` | Add starter presentation materials with procedural textures (brick, glass, charcoal metal, concrete, plaster, stone, paving, timber, cladding) | `ids`: string[]? | write |
 | `render_asset` | Register locally imported asset metadata (bytes stay on the importing device) | `hash`: sha256:hex; `name`: string; `mime`: image MIME type\|application/x-oidn-tza; `bytes`: number; `licence`: string? | write |
-| `material_library` | Add a visual PBR material or remove an unassigned one | `material`: {id,name?,color?,roughness?,metalness?,opacity?,transmission?,ior?,map?,normalMap?,licence?,source?}?; `delete`: id? | write |
+| `material_library` | Add a visual PBR material or remove an unassigned one | `material`: {id,name?,color?,roughness?,metalness?,opacity?,transmission?,ior?,map?,normalMap?,pattern?:brick\|paving\|grass\|concrete\|stone\|timber\|cladding\|plaster,pattern_scale?:[u_m,v_m],emissive?,licence?,source?}?; `delete`: id? | write |
 | `material_assign` | Assign presentation materials to IDs and semantic faces; agents require human approval even with apply:true | `ids`: [element IDs]; `material`: id; `face`: all\|top\|bottom\|east\|west\|north\|south?; `projection`: existing\|box\|planar?; `scale`: [u,v]?; `offset`: [u,v]?; `rotation`: degrees? | write |
 | `material_suggest` | Suggest visual materials with evidence; never applies them | `ids`: [element IDs]? | read |
 | `camera_path` | Create a persisted camera path in viewer Y-up metres, or delete by ID | `id`: string?; `keyframes`: [{t,position:[x,y,z],target:[x,y,z],fov?,easing?}]?; `delete`: id? | write |
