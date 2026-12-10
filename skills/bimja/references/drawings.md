@@ -3,6 +3,7 @@
 For a complete construction set (cover to spools) or an authority submission, see `construction-documentation.md`: `drawing_pack {pack:"construction"|"submission"}` then `standards_check`.
 
 ## Two kinds of sheet
+- **General arrangement** (`ga_plan` per storey, `ga_elevation` ×4, `ga_section` ×2; added by the construction pack): drawn like Revit views. Plans use a view range (cut 1200 above FFL; the floor hides lower storeys, piles and footings), poché by class (walls grey, columns solid), joined floor outlines, grids with bubbles, three dimension tiers (grid, overall grid, building), door/window/curtain wall type tags (type mark from `params.TypeMark` or the short code before `|` in the name), room tags and an FFL spot. Elevations and sections crop at ground and carry level heads at both ends, grid heads and a storey height chain. Services, temporary works, survey references and context massing are excluded. All share one scale. Like drafted sheets they are QA-gated: `drawing` must return `qa.overlaps: 0` and `qa.missing: []`.
 - **Generic** (`sheets_auto`, `plan`, `elevations`, `sections`, `schedule`, `register`, `service`, `coordinated`, `piping_iso`, `spool`, `bwic`, `plant`, `containment`, `sld`, `whitespace`, `equipment`, `fire`, `site`, `site_section`, `isometric`): fast overviews generated from the model. Good for checking and registers; not the standard to issue for construction.
 - **Drafted** — composed on paper at a fixed scale with a label placer and a QA report. Issue these.
 

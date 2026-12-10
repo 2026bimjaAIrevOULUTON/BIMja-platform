@@ -12,6 +12,7 @@ import { polygonArea } from "../author/geom.js";
 import { solidOf } from "../author/solids.js";
 import { draftPlan, draftBand, DRAFT_KINDS } from "./draft.js";
 import { CD_KINDS } from "./cd/index.js";
+import { bindLevels } from "./cd/plan.js";
 import { frameMarks, stampBox } from "./cd/standards.js";
 
 export const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], "ARCH D": [914.4, 609.6], "ANSI D": [863.6, 558.8], "ARCH E1": [1066.8, 762] };
@@ -132,7 +133,7 @@ function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = nul
   let scale = null, nts = false;
   let qa = null; const viewports = [];
   if (CD_KINDS[sh.kind]) { // construction documentation kinds draw straight onto paper (src/docs/cd/)
-    const d = CD_KINDS[sh.kind].draw(model, sh, area, docs, { date }); items.push(...d.items); if (d.nts) nts = true; else scale = d.scale; qa = d.qa ? { ...d.qa } : null;
+    bindLevels(model); const d = CD_KINDS[sh.kind].draw(model, sh, area, docs, { date }); items.push(...d.items); if (d.nts) nts = true; else scale = d.scale; qa = d.qa ? { ...d.qa } : null;
   } else if (["block_sld", "hall_section", "site_plan"].includes(sh.kind)) { // drafted diagrams, sections and the site plan
     const d = sh.kind === "block_sld" ? draftBlockSLD(model, sh, area, docs) : sh.kind === "hall_section" ? (sh.cut ? draftSection(model, sh, area, docs) : { items: [], scale: 100, qa: null }) : draftSite(model, sh, area, docs);
     items.push(...d.items); if (d.nts) nts = true; else scale = d.scale; qa = d.qa ? { ...d.qa } : null;

@@ -20,7 +20,7 @@ ok(ex("script", { commands: CD_SAMPLE })); applyFinishes((n, a) => ok(ex(n, a)),
 ok(ex("drawing_setup", { standard: "is-nbc", project_code: "CDS", originator: "BJA", project_name: "CD sample", client: "Client", owner: "Owner", author: "BIMja", checker: "AT", approver: "AT", purpose: "For review", concrete_grade: 25, steel_grade: 500, seismic_zone: "IV" }));
 const pack = ok(ex("drawing_pack", { pack: "construction" }));
 const kinds = new Set(b.extra.docs.sheets.map((s) => s.kind));
-for (const k of ["register", "cover", "general_notes", "plan", "rcp", "elevations", "sections", "stair", "door_window", "finishes", "details", "foundation", "framing", "column_schedule", "bbs", "struct_details", "sld", "riser", "line_iso", "spool", "service"]) assert.ok(kinds.has(k), `construction set has ${k}`);
+for (const k of ["register", "cover", "general_notes", "ga_plan", "rcp", "ga_elevation", "ga_section", "stair", "door_window", "finishes", "details", "foundation", "framing", "column_schedule", "bbs", "struct_details", "sld", "riser", "line_iso", "spool", "service"]) assert.ok(kinds.has(k), `construction set has ${k}`);
 
 // every sheet renders in every format; numbers unique and well formed
 const shown = new Set(), containers = new Set(); const svg = {};
@@ -28,6 +28,12 @@ for (const s of b.extra.docs.sheets) {
   for (const format of ["svg", "pdf", "dxf"]) { const d = rd("drawing", { sheet: s.id, format }); assert.ok(d.ok, `${s.kind} ${format}: ${JSON.stringify(d.refusals)}`); if (format === "svg") { svg[s.kind] = (svg[s.kind] || "") + d.data.svg; assert.match(d.data.number.shown, /^[GASMEPF]-\d{4}$/, `${s.kind} number ${d.data.number.shown}`); assert.ok(!shown.has(d.data.number.shown), `duplicate ${d.data.number.shown}`); shown.add(d.data.number.shown); containers.add(d.data.number.container); } if (format === "dxf") assert.match(d.data.dxf, /EOF\s*$/); }
 }
 assert.equal(containers.size, b.extra.docs.sheets.length, "container names are unique");
+// General arrangement plans: QA-gated like the drafted sheets (no label overlaps, nothing left unplaced), grids and tags drawn.
+for (const s of b.extra.docs.sheets.filter((x) => ["ga_plan", "ga_elevation", "ga_section"].includes(x.kind))) {
+  const d = ok(rd("drawing", { sheet: s.id, format: "svg" })); const q = d.qa;
+  assert.ok(q, "ga_plan returns qa"); assert.equal(q.overlaps, 0, `${s.title}: overlaps ${JSON.stringify(q.overlap_pairs)}`); assert.deepEqual(q.missing, [], `${s.title}: unplaced labels`);
+  if (s.kind === "ga_plan") { assert.ok(q.tags.grids > 0, "grids on the GA plan"); assert.ok(q.tags.door + q.tags.window > 0, "door and window tags on the GA plan"); }
+}
 const chk = ok(rd("standards_check", {}));
 assert.equal(chk.errors, 0, JSON.stringify(chk.results.filter((r) => r.errors.length).slice(0, 3)));
 assert.ok(chk.sheets === b.extra.docs.sheets.length);
