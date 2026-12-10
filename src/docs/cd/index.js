@@ -4,7 +4,7 @@
 // type code (DR drawing, SH schedule). paper = default sheet size. pages(model) = how many sheets the kind needs.
 import { drawCover, drawGeneralNotes } from "./general.js";
 import { drawRCP, drawDoorWindow, drawFinishes, drawEnlarged, drawStair, drawDetails, doorWindowTypes, DW_PER_PAGE, finishRows, stairsOf, FIN_ROWS } from "./arch.js";
-import { drawFoundation, drawFraming, drawColumnSchedule, drawBBS, drawStructDetails, footings, columns, beams, bbsRows, columnGroups, BBS_PER_PAGE, COLS_PER_PAGE } from "./struct.js";
+import { drawBeamSchedule, beamSchedulePages, drawFoundation, drawFraming, drawColumnSchedule, drawBBS, drawStructDetails, footings, columns, beams, bbsRows, columnGroups, BBS_PER_PAGE, COLS_PER_PAGE } from "./struct.js";
 import { drawLineIso, drawSpools, isoLines, spoolList, SPOOLS_PER_PAGE } from "./piping.js";
 import { drawSLD, drawRiser } from "./schematic.js";
 import { drawGAPlan, drawGAElevation, drawGASection, gaExcluded } from "./ga.js";
@@ -27,6 +27,7 @@ export const CD_KINDS = {
   door_window: { title: "Door and window schedules and type elevations", role: "A", series: 6500, ncs: 6, type: "SH", doc: "Schedule", paper: "A1", draw: drawDoorWindow, pages: (m) => pg(doorWindowTypes(m).length, DW_PER_PAGE) },
   finishes: { title: "Room finishes schedule", role: "A", series: 6600, ncs: 6, type: "SH", doc: "Schedule", paper: "A1", draw: (m, sh, a, d) => drawFinishes(m, { ...sh, per: FIN_PER_PAGE }, a, d), pages: (m) => pg(finishRows(m).length, FIN_PER_PAGE) },
   foundation: { title: "Foundation layout and footing schedule", role: "S", series: 1000, ncs: 1, type: "DR", doc: "Drawing", paper: "A1", draw: drawFoundation },
+  beam_schedule: { title: "Beam schedule (continued)", role: "S", series: 6100, ncs: 6, type: "SH", doc: "Schedule", paper: "A1", draw: drawBeamSchedule },
   framing: { title: "Floor framing plan and beam schedule", role: "S", series: 1100, ncs: 1, type: "DR", doc: "Drawing", paper: "A1", draw: drawFraming },
   column_schedule: { title: "Column schedule", role: "S", series: 6000, ncs: 6, type: "SH", doc: "Schedule", paper: "A1", draw: drawColumnSchedule, pages: (m) => pg(columnGroups(m).length, COLS_PER_PAGE) },
   bbs: { title: "Bar bending schedule", role: "S", series: 6500, ncs: 6, type: "SH", doc: "Schedule", paper: "A1", draw: drawBBS, pages: (m) => pg(bbsRows(m).length, BBS_PER_PAGE) },
@@ -65,7 +66,7 @@ export function constructionSheets(model, { maxIsos = 60, maxSpoolPages = 25 } =
   add({ kind: "isometric", role: "A", title: "3D views" });
   // structure
   if (footings(model).length) add({ kind: "foundation" });
-  for (const l of ls) { const at = l.elevation; if (beams(model).some((e) => { const b = bboxSolid(e); return Math.abs(b.z1 - at) < 400; })) add({ kind: "framing", level: l.id, title: `${l.name} framing plan and beam schedule` }); }
+  for (const l of ls) { const at = l.elevation; if (beams(model).some((e) => { const b = bboxSolid(e); return Math.abs(b.z1 - at) < 400; })) { add({ kind: "framing", level: l.id, title: `${l.name} framing plan and beam schedule` }); for (let p = 1; p <= beamSchedulePages(model, l.id); p++) add({ kind: "beam_schedule", level: l.id, page: p, title: `${l.name} beam schedule (continued ${p})` }); } }
   if (columns(model).length) for (const p of paged(model, "column_schedule")) add(p);
   if (bbsRows(model).length) for (const p of paged(model, "bbs")) add(p);
   if (footings(model).length || columns(model).length || beams(model).length) add({ kind: "struct_details" });
