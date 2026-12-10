@@ -71,15 +71,35 @@ Numbering follows ISO 19650 (`Project-Originator-Volume-Level-Type-Role-Number`,
 
 **Full construction documentation**: `drawing_pack {pack:"construction"}` builds every sheet type the model supports, from cover, general notes and symbols through plans, RCPs, sections, stairs, enlarged plans, door/window and finishes schedules, details, foundation, framing, column schedule, bar bending schedule, single-line and flow schematics, risers, and per-line isometrics to spools. `drawing_pack {pack:"submission"}` builds the UP Model Building Regulations 2026 authority set. Then run `standards_check` and **issue only with `errors: 0`**: it checks true paper size, ISO 7200 title-block fields, ISO 128-2 line widths, 1.8 mm minimum lettering, ISO 5455 scales, ISO 19650 numbers, north points and set completeness. What each sheet reads from the model, the standards and editions, and the numbering series: `references/construction-documentation.md`.
 
+**Revit-style construction sets:** `drawing_pack {pack:"construction"}` adds the sheets below, all at one scale and all QA-gated like drafted sheets:
+- `ga_plan` per storey: view range, poché, grids, three dimension tiers, type tags.
+- `ga_elevation` ×4 and `ga_section` ×2.
+- Framing plans per floor, with `beam_schedule` continuation sheets when a floor's schedule overflows.
+
 ## 5. Delivering to the user
 
 - Name files by their sheet number; send PDFs (and DXF when CAD is wanted), IFC per discipline, the XLSX register, COBie.
 - Report what was assumed, what QA showed, and what is not yet drawn — briefly.
-- Never put API keys in chats or commits; the MCP server binds 127.0.0.1 with a one-time token and sends no telemetry.### Presentation renders (attached viewer)
+- Never put API keys in chats or commits; the MCP server binds 127.0.0.1 with a one-time token and sends no telemetry.
+
+### Presentation renders (attached viewer)
 
 - `material_presets` adds starter materials with procedural textures (terracotta brick in running bond, reflective glass, charcoal metal, fair-faced concrete, plaster, stone, paving, timber, cladding). `material_assign` with a patterned material defaults to box UVs at the pattern's real tile size (brick 0.9 × 0.3 m = 4 bricks × 4 courses).
 - `render_preset {preset: daylight|sunset|overcast|clay|coordination, date, time}` sets everything in one call: realtime renderer with soft shadows, physical sky that also lights and reflects, sun from the project location (geolocate first), warm low-sun colour, grass ground with a paved apron, seeded trees and people, and optional `context: true` illustrative massing. Use `entourage.keep_clear: [[x0,z0,x1,z1]]` (viewer metres) to keep camera corridors free of trees; `ground.y` sets the external ground level.
 - Scenery, people and context are presentation only: they never enter the model, IFC, quantities or clash checks. Label context as illustrative and appearance as an assumption until finishes are approved.
 - `coordination` returns to the engineering look.
+
+### Path-traced client renders (Blender Cycles worker, headless)
+
+For stills a client will compare with a visualiser's renders, use the path-traced route. It needs no browser; see `docs/RENDERING.md`.
+1. Assign presentation materials (`material_presets`, `material_library`, `material_assign`). An agent's material change is a proposal: a person applies it.
+2. Run `geolocate` so the sun comes from the real site. Then call `render_job {looks:["golden","daylight"], date, times, views?, dressing?}`. The call is read-only and returns the model's solids, render materials, cameras, looks and dressing as one JSON. The runner writes it as `<step>.render-job.json`.
+3. Run `node skills/bimja/scripts/render_cycles.mjs job.json --out renders/`, or use `--project saved.bimja.json --job-args '{...}'`. This needs `pip install bpy` or Blender 4.2+ (`--blender`). Skies and trees are CC0 Poly Haven downloads, cached in `~/.bimja/render-assets`.
+4. Draft at `--scale 0.4 --samples 16` (about 15 s a frame), look at the images, then render the full size (about 3–8 min a frame on 2 cores).
+
+- **Matching reference renders:** copy their cameras into `views` (metres, z up), set the time of day, and add `dressing.surfaces` (roads, footpaths), `dressing.context` (neighbouring massing) and extra trees and lights.
+- **Camera lines:** auto trees already avoid each camera's line to the building. Check that context blocks do not stand between a camera and the building.
+- **Golden look:** turns on interior lights and column grazers. The real sun may leave a facade in shade at that hour; do not fake the sun.
+- **Labels:** say on every image set that finishes, trees, neighbours and lighting are presentation assumptions.
 
 
