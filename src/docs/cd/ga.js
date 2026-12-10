@@ -121,7 +121,8 @@ export function drawGAPlan(model, sh, area) {
     if (Math.abs(u[1]) > 0.99) xs.push(a[0]); else if (Math.abs(u[0]) > 0.99) ys.push(a[1]);
   }
   // dimension tiers below and left of the plan: grid to grid, overall grid, overall building
-  const bp = []; for (const e of vis.elements) { if (e.kind === "wall") bp.push(e.a, e.b); else if (e.kind === "floor" && e.boundary) bp.push(...e.boundary); else if (e.kind === "mass" && e.level === lv && /IfcWall|IfcSlab|IfcColumn|IfcCurtainWall/.test(e.ifc_class || "")) { const b = bboxSolid(e); if (b) bp.push([b.x0, b.y0], [b.x1, b.y1]); } }
+  const bp = []; for (const q of v.prims.polys) if (q.layer === "cut") bp.push(...q.pts); // wall faces as drawn, not centre lines
+  for (const e of vis.elements) { if (e.kind === "wall") continue; else if (e.kind === "floor" && e.boundary) bp.push(...e.boundary); else if (e.kind === "mass" && e.level === lv && /IfcWall|IfcSlab|IfcColumn|IfcCurtainWall/.test(e.ifc_class || "")) { const b = bboxSolid(e); if (b) bp.push([b.x0, b.y0], [b.x1, b.y1]); } }
   const bx = bp.length ? bboxOf(bp) : geo; const pb = { x0: T([bx.x0, 0])[0], y0: T([0, bx.y0])[1], x1: T([bx.x1, 0])[0], y1: T([0, bx.y1])[1] };
   const gridLo = Math.min(oy, ...grids.map((g) => Math.min(T(g.a)[1], T(g.b)[1]))) - 10 - 9.2, gridLeft = Math.min(ox, ...grids.map((g) => Math.min(T(g.a)[0], T(g.b)[0]))) - 10 - 9.2;
   const D = pen(items, "A-ANNO-DIMS");
@@ -144,7 +145,7 @@ export function drawGAPlan(model, sh, area) {
     let c, dir;
     if (e.kind === "mass") { const b = bboxSolid(e); c = T([(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]); dir = b.x1 - b.x0 > b.y1 - b.y0 ? [0, 1] : [1, 0]; }
     else { const w = model.get?.(e.host) || model.elements.find((x) => x.id === e.host); if (!w) continue; const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1; const u = [(w.b[0] - w.a[0]) / L, (w.b[1] - w.a[1]) / L];
-      const p = [w.a[0] + u[0] * (e.offset + (e.width || 900) / 2), w.a[1] + u[1] * (e.offset + (e.width || 900) / 2)]; c = T(p); dir = [-u[1], u[0]]; }
+      const p = [w.a[0] + u[0] * e.offset, w.a[1] + u[1] * e.offset]; c = T(p); dir = [-u[1], u[0]]; } // offset is the opening centre (Model.openingSpan)
     const h = TH.small + 0.2, wbox = tw(mk, h, true) + 3; const offs = [7, -7, 11, -11, 15, -15];
     const cands = offs.map((o) => [c[0] + dir[0] * o, c[1] + dir[1] * o - h * 0.35]);
     const at = pl.put(P, cands, mk, h, { align: "middle", bold: true, layer: "A-ANNO-TAG" });
@@ -179,7 +180,9 @@ export function drawGAPlan(model, sh, area) {
   pl.block({ x0: lx - 2, y0: y, x1: area.x1, y1: area.y1 }, "");
   const tb = area.y0 + 8; viewTitle(P, [draw.x0 + 4, tb + 6], 1, `${vr.level.name} general arrangement plan`, `Scale 1:${s}`, 130);
   scaleBar(P, [draw.x0 + 160, tb + 4], s); northArrow(P, [draw.x1 - 12, draw.y1 - 14]);
-  const q = pl.qa(); return { items, scale: s, qa: { ...q, tags: { ...tagged, rooms: roomCount, grids: grids.length, labels: q.tags } } };
+  const q = pl.qa();
+  const viewport = { id: "V1", title: `${vr.level.name} general arrangement plan`, kind: "plan", proj: "plan", plane: vr.cut, depth: { bottom: vr.level.elevation, top: vr.cut }, level: lv, place: { ox, oy, x0: box.x0, y0: box.y0, scale: s }, paperBox: [ox, oy, ox + bw, oy + bh] };
+  return { items, scale: s, viewport, qa: { ...q, tags: { ...tagged, rooms: roomCount, grids: grids.length, labels: q.tags } } };
 }
 
 // ------------------------------------------------------------ elevations and sections (one view per sheet)
@@ -229,7 +232,10 @@ function drawProjected(model, sh, area, view, { dir, title, num = 1 }) {
   const D = pen(items, "A-ANNO-DIMS"); const ys = ls.filter((l) => l.elevation >= crop).map((l) => T([0, l.elevation])[1]); const top = T([0, box.y1])[1]; if (top - ys[ys.length - 1] > 2) ys.push(top);
   chain(D, pl, "y", xL - 40, ys, -1);
   const tb = area.y0 + 8; viewTitle(P, [draw.x0 + 4, tb + 6], num, title, `Scale 1:${s}`, 120); scaleBar(P, [draw.x0 + 150, tb + 4], s);
-  const q = pl.qa(); return { items, scale: s, qa: { ...q, tags: { labels: q.tags } } };
+  const q = pl.qa();
+  const isSec = view.kind === "section"; const viewport = { id: "V1", title, kind: view.kind, proj: isSec ? (view.axis === "y" ? "west" : "south") : dir, plane: isSec ? view.at : view.plane, level: null, depth: null,
+    cut: isSec && Number.isFinite(view.at) ? { axis: view.axis === "y" ? "x" : "y", min: view.at } : null, place: { ox, oy, x0: box.x0, y0: box.y0, scale: s }, paperBox: [ox, oy, ox + bw, oy + bh] };
+  return { items, scale: s, viewport, qa: { ...q, tags: { labels: q.tags } } };
 }
 export function drawGAElevation(model, sh, area) {
   const dir = sh.dir || "south"; const m = only(model, (e) => !gaExcluded(e));

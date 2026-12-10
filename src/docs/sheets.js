@@ -134,6 +134,7 @@ function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = nul
   let qa = null; const viewports = [];
   if (CD_KINDS[sh.kind]) { // construction documentation kinds draw straight onto paper (src/docs/cd/)
     bindLevels(model); const d = CD_KINDS[sh.kind].draw(model, sh, area, docs, { date }); items.push(...d.items); if (d.nts) nts = true; else scale = d.scale; qa = d.qa ? { ...d.qa } : null;
+    if (d.viewport) viewports.push(viewport(d.viewport)); // GA plans, elevations and sections stay registered to the model
   } else if (["block_sld", "hall_section", "site_plan"].includes(sh.kind)) { // drafted diagrams, sections and the site plan
     const d = sh.kind === "block_sld" ? draftBlockSLD(model, sh, area, docs) : sh.kind === "hall_section" ? (sh.cut ? draftSection(model, sh, area, docs) : { items: [], scale: 100, qa: null }) : draftSite(model, sh, area, docs);
     items.push(...d.items); if (d.nts) nts = true; else scale = d.scale; qa = d.qa ? { ...d.qa } : null;
