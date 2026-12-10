@@ -35,6 +35,8 @@ jobs:
       - name: Revit bridge harness (the add-in's real WebSocket server, for tests/revit.mjs)
         run: dotnet build revit/BIMja.Bridge.Harness -c Release --nologo
       - run: npm test
+      - name: Agent evaluation report (scores per brief)
+        run: npm run eval:agents
       - name: Validate exported IFC with IfcOpenShell
         run: npm run validate-ifc
       - name: Reference gates (clash vs IfcOpenShell 0.8.5, CRS vs PROJ); CI only

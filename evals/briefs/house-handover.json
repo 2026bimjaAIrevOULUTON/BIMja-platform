@@ -1,0 +1,14 @@
+{
+ "id": "house-handover",
+ "goal": "Build the sample house, refuse two bad requests with the right typed codes, and reach a clean handover check.",
+ "plan": "examples/capabilities/00-house.json",
+ "steps": [
+  { "name": "door", "args": { "wall": "nope", "offset": 1 }, "expect": { "refusal": "no_such_element" } },
+  { "name": "walls", "args": { "points": [[0, 0], [1000, 0]], "rev": 0 }, "expect": { "refusal": "stale_rev" } }
+ ],
+ "checks": [
+  { "id": "walls-built", "tool": "describe", "path": "data.authored.counts.wall", "op": ">=", "value": 4 },
+  { "id": "handover-clean", "tool": "check_handover", "path": "data.score", "op": "==", "value": 100 }
+ ],
+ "budget": { "steps": 10 }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "coordination",
+ "goal": "Add a structure model to the house, federate it and find the three column/wall clashes before calling it coordinated.",
+ "plan": ["examples/capabilities/00-house.json", "examples/capabilities/02-coordination.json"],
+ "checks": [
+  { "id": "clashes-found", "tool": "clash_model", "args": { "a": "S", "b": "A" }, "path": "data.total", "op": "==", "value": 3 },
+  { "id": "two-disciplines", "tool": "federation", "args": {}, "path": "data.1.discipline", "op": "==", "value": "S" }
+ ],
+ "budget": { "steps": 14 }
+}
