@@ -34,6 +34,16 @@ for (const s of b.extra.docs.sheets.filter((x) => ["ga_plan", "ga_elevation", "g
   assert.ok(q, "ga_plan returns qa"); assert.equal(q.overlaps, 0, `${s.title}: overlaps ${JSON.stringify(q.overlap_pairs)}`); assert.deepEqual(q.missing, [], `${s.title}: unplaced labels`);
   if (s.kind === "ga_plan") { assert.ok(q.tags.grids > 0, "grids on the GA plan"); assert.ok(q.tags.door + q.tags.window > 0, "door and window tags on the GA plan"); }
 }
+// GA sheets stay registered to the model (sheet_transform / sheet_locate / overlays read their viewports)
+for (const s of b.extra.docs.sheets.filter((x) => ["ga_plan", "ga_elevation", "ga_section"].includes(x.kind))) {
+  const t = ok(rd("sheet_transform", { sheet: s.id })); assert.ok(t.viewports.length === 1 && t.viewports[0].anchored, `${s.title}: viewport anchored`);
+}
+// building extents tier measures wall faces, not centre lines: the overall dimension equals the outer face span
+{ const lv = b.model.data.levels[0].id; const ws = b.model.elements.filter((e) => e.kind === "wall" && e.level === lv); const xs = ws.flatMap((w) => [w.a[0], w.b[0]]);
+  const half = Math.max(...ws.map((w) => b.model.type("wall", w.type).thickness)) / 2; const outer = Math.round(Math.max(...xs) - Math.min(...xs) + 2 * half);
+  const g = b.extra.docs.sheets.find((x) => x.kind === "ga_plan" && x.level === lv); const svgTxt = ok(rd("drawing", { sheet: g.id, format: "svg" })).svg;
+  const nums = [...svgTxt.matchAll(/>(\d{4,6})</g)].map((m) => +m[1]); // outer faces (columns may stand proud of the walls), never the centre-line span
+  assert.ok(nums.some((n) => n >= outer && n <= outer + 600), `overall building dimension at least ${outer} (wall faces) on the GA plan: ${nums}`); }
 const chk = ok(rd("standards_check", {}));
 assert.equal(chk.errors, 0, JSON.stringify(chk.results.filter((r) => r.errors.length).slice(0, 3)));
 assert.ok(chk.sheets === b.extra.docs.sheets.length);
