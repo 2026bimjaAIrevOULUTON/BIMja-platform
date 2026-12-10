@@ -39,6 +39,7 @@ for (let i = 0; i < steps.length; i++) {
   if (r.ok && d && typeof d === "object") {
     const tag = d.number?.shown || d.filename || `${i}-${c.name}`;
     if (c.name === "drawing") { if (d.svg) write(`${tag}.svg`, d.svg); if (d.base64) write(`${tag}.pdf`, d.base64, "base64"); if (d.dxf) write(`${tag}.dxf`, d.dxf); summary.sheet = tag; if (d.qa) summary.qa = d.qa; if (d.scale) summary.scale = d.scale; summary.paper = d.paper; }
+    else if (d.format === "bimja-render-job") { summary.render_job = write(`${tag}.render-job.json`, JSON.stringify(d)); summary.note = "render with: node skills/bimja/scripts/render_cycles.mjs " + summary.render_job + " --out renders/"; }
     else if (d.base64 && (d.filename || d.file)) write(d.filename || d.file, d.base64, "base64");
     else if (typeof d.html === "string" && (d.file || d.filename)) write(d.file || d.filename, d.html); // dashboards
     else if (typeof d.content === "string" && d.filename) write(d.filename, d.content); // text exports (logistics JSON)
