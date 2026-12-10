@@ -217,7 +217,7 @@ for e in SC["elements"]:
     group = len(e["parts"]) > 1
     for p in e["parts"]:
         cls = e.get("ifc_class") or ""
-        role = (PART_ROLE.get(p["material"]) if group else None) or RENDER_ROLE.get(e.get("render_material") or "") or PART_ROLE.get(p["material"]) or LAYER_ROLE.get(e.get("layer") or "") \
+        role = (PART_ROLE.get(p.get("material")) if group else None) or RENDER_ROLE.get(e.get("render_material") or "") or PART_ROLE.get(p.get("material")) or LAYER_ROLE.get(e.get("layer") or "") \
             or ("glass" if "CurtainWall" in cls or "Window" in cls else "rail" if "Railing" in cls else "band" if ("Beam" in cls or "Slab" in cls or "Roof" in cls) else "granite" if "Stair" in cls else "door" if "Door" in cls else "plaster" if "Wall" in cls else "concrete")
         bk = buckets.setdefault(role, ([], [])); o = len(bk[0]); bk[0].extend(p["verts"]); bk[1].extend([[i + o for i in f] for f in p["faces"]])
 MODEL = bpy.data.collections.new("model"); scene.collection.children.link(MODEL)

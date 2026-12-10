@@ -33,7 +33,7 @@ export function renderScene(model, renderState, { hide = [] } = {}) {
     if (e.kind !== "mass" || renderExcluded(e) || hidden.has(e.layer)) continue;
     const z = lev.get(e.level) || 0; const specs = e.shape === "group" ? e.parts.map((p) => ({ ...p, material: p.material || e.material })) : [e]; const parts = [];
     for (const sp of specs) { let s; try { s = specSolid(sp); } catch { skipped++; continue; }
-      parts.push({ material: sp.material || e.material, verts: s.verts.map((v) => [r4(v[0] / 1000), r4(v[1] / 1000), r4((v[2] + z) / 1000)]), faces: s.faces }); }
+      parts.push({ material: sp.material || e.material || null, verts: s.verts.map((v) => [r4(v[0] / 1000), r4(v[1] / 1000), r4((v[2] + z) / 1000)]), faces: s.faces }); }
     if (parts.length) elements.push({ id: e.id, name: e.name, layer: e.layer || null, ifc_class: e.ifc_class || null, color: e.color || null, render_material: assign.get(e.id) || null, parts });
   }
   return { format: "bimja-render-scene", version: 1, project: model.data.name || null, units: "m", up: "z", levels: model.data.levels, materials: renderState.materials || {}, elements, skipped };
