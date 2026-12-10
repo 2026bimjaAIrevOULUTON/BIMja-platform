@@ -1,12 +1,27 @@
-# BIMja: BIM in your browser
+# BIMja: agentic BIM in your browser
 
 **[Open the live app](https://2026bimjaairevouluton.github.io/BIMja-platform/)** · [Run it on your PC](#run-it-on-your-pc) · [Connect an AI agent](BOOTSTRAP.md) · [What's new](docs/STATUS.md) · [Report a problem](https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues/new/choose)
 
-BIMja is a BIM platform that runs entirely in your browser. It models, coordinates, schedules (4D), costs (5D), draws and hands over a building on open standards (IFC), and runs a georeferenced digital twin. Models stay on your device unless you explicitly share them with a team server.
+BIMja delivers a building project end to end in the browser, from brief and site through design, coordination, drawings, 4D programme, 5D cost, construction, handover and digital twin, on open standards (IFC, BCF, COBie, ISO 19650).
 
-People and AI agents use the same 215 commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes, and a person applies them.
+**People and AI agents use the same commands.** A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes; a person applies them. Every change is attributed and undoable.
 
-![BIMja showing an IFC house model, with the seven delivery stages across the top](docs/images/bimja-app.png)
+![Taj Mahal sample, path-traced in BIMja: the tomb seen across the central tank of the charbagh](docs/images/showcase/taj_02_from_the_tank_golden.jpg)
+
+## Showcase
+
+Each sample below was built only from BIMja commands, the same ones an agent sends. It was rendered with BIMja's path-traced route (`render_job` → Blender Cycles), with the sun placed from the real site and time.
+
+| | |
+|---|---|
+| ![Taj Mahal complex from the air](docs/images/showcase/taj_03_aerial_daylight.jpg) | ![Taj Mahal from the plinth](docs/images/showcase/taj_04_plinth_oblique_daylight.jpg) |
+| **Taj Mahal, Agra.** Tomb at LOD 350 (95 m plinth, 57 m chamfered tomb, 73 m to the finial, 40 m minarets) with the complex around it: mosque and jawab, 300 m charbagh, water channels, central tank, great gate. | Mughal iwans cut into the tomb, pishtaqs with guldastas, chhatri families, corbelled minarets leaning slightly outward. |
+| ![Leaning Tower of Pisa](docs/images/showcase/pisa_01_lean_from_west_golden.jpg) | ![Pisa galleries from below](docs/images/showcase/pisa_03_looking_up_golden.jpg) |
+| **Leaning Tower of Pisa.** 15.5 m drum, six arcaded galleries of 30 columns each and the belfry, leaning about 4° to the south. | Every column, arch and cornice is a separate element with an IFC class, so the same model gives quantities, a 4D sequence and drawings. |
+| ![Taj Mahal garden axis at dawn](docs/images/showcase/taj_01_garden_axis_golden.jpg) | ![Construction drawing from BIMja](docs/images/showcase/ga_plan_sample.png) |
+| The charbagh axis at dawn: the sun is placed from Agra's latitude and longitude for 21 December, 07:45. | **Construction drawings.** A general arrangement plan drawn like a Revit view: view range, poché, grids, non-overlapping dimension tiers and type tags. QA reports zero label overlaps. |
+
+The landmark samples are simplified studies based on published overall dimensions. They are not survey-accurate models, and their owners do not endorse them. Finishes, trees and lighting in renders are presentation choices.
 
 ## Try it in one minute
 1. Open the [live app](https://2026bimjaairevouluton.github.io/BIMja-platform/).
@@ -14,7 +29,8 @@ People and AI agents use the same 215 commands. A person clicks in the app; an a
 3. Work through the stages along the top: **Brief → Site → Design → Coordinate → Document → Construct → Handover**.
 4. Press `Ctrl+K` (`⌘K` on Mac) to search and run any command.
 
-## What it does
+<details>
+<summary><b>Everything BIMja does, stage by stage</b></summary>
 
 | Stage | What BIMja does |
 |---|---|
@@ -22,7 +38,7 @@ People and AI agents use the same 215 commands. A person clicks in the app; an a
 | Site | Geolocation, survey import, OpenStreetMap context, grading and earthworks, sun and solar studies |
 | Design | Levels, grids, walls, doors, windows, floors, roofs, rooms, free-form masses, sweeps, booleans, parametric families |
 | Coordinate | Federated discipline models, hard and clearance clashes, issues, viewpoints, BCF 2.1 in and out |
-| Document | Drawing sets (plans, sections, elevations, isometrics, schedules, single-line diagrams) with ISO 19650, US NCS or IS/NBC numbering and overlap QA; PDF, DXF and Excel |
+| Document | Construction sets drawn like Revit views: general arrangement plans with view range, grids, dimension tiers and type tags; elevations, sections, framing plans with beam schedules, details, schedules, single-line diagrams; ISO 19650, US NCS or IS/NBC numbering; zero-overlap QA; PDF, DXF and Excel |
 | Construct | 4D activities, P6 and MS Project import, auto-sequencing, timeline; 5D rates, quantities and estimates |
 | Handover | Asset register, COBie 2.4, handover checks; digital twin with sensors and live feeds |
 | Information management | ISO 19650 end to end: OIR/PIR/AIR/EIR, information standard (naming, picklists, status and revision codes), BEP, responsibility matrix, TIDP/MIDP, CDE workflow, level of information need (ISO 7817-1) exported as buildingSMART IDS and checked on the model, security triage (ISO 19650-5), H&S register (ISO 19650-6), Revit shared parameters, a scored audit for projects you take over |
@@ -35,10 +51,12 @@ People and AI agents use the same 215 commands. A person clicks in the app; an a
 | Analytics (Power BI) | Star-schema export (13 tables: project, level, zone, element, WBS, activities, progress periods, site records and status changes, cost lines, valuations) as CSV with a README of the relationships; full or delta (inserts, updates, deletions since the last export) for scheduled refresh |
 | Team server | Accounts, shared projects with roles (viewer, field, editor, manager, owner), every change run on the server and recorded in an audit log, live updates between browsers, photo storage and read-only Power BI keys; Docker image (see docs/SERVER.md) |
 | Scan to BIM | Point clouds in E57, LAS, LAZ, PLY, PTS, PTX, XYZ/CSV (Autodesk RCP/RCS through Revit); detects levels, slabs, walls with thickness, columns and pipes, models them with provenance and fit, and sends them to Revit |
-| Rendering | Realtime PBR, local texture/HDRI assets, semantic-face overrides, camera paths, 4D PNG/WebM exports and external Cycles scene exchange; optional experimental WebGPU preview/path tracing. [Guide](docs/RENDERING.md) |
+| Rendering | Realtime PBR in the app; path-traced client stills from the model (`render_job` + Blender Cycles worker: real sun, HDRI sky, physically based brick, glass and stone, trees and lighting); camera paths, 4D PNG/WebM exports; experimental WebGPU path tracing. [Guide](docs/RENDERING.md) |
 | Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
 
 Core geometry, exchange and coordination capabilities are tested against independent references (IfcOpenShell, PROJ, BCF schema, real MQTT broker). The largest test builds a 120 MW data centre: 8 discipline models, about 5,800 elements and 34 drawing sheets with zero label overlaps.
+
+</details>
 
 ## Run it on your PC
 You need [Node.js](https://nodejs.org) 20 or newer and [Git](https://git-scm.com).
@@ -79,7 +97,7 @@ bimja.describe();                              // counts, storeys, issues, bound
 - Authored clash checks include ordinary walls (with hosted voids), floors and roofs. Review unsupported-element diagnostics; this is not a construction approval.
 - PDF text uses embedded Roboto (Latin repertoire); non-Latin scripts are not yet supported.
 - Browser-engine regression checks run in CI. Physical Safari/iOS/Android and WebGPU hardware qualification remain separate; see the rendering guide.
-- Landmark samples are simplified studies, not survey-accurate models.
+- Landmark samples are simplified studies based on published overall dimensions, not survey-accurate models.
 - Current status, what was verified and the next development plan: [docs/STATUS.md](docs/STATUS.md).
 - Every capability with a runnable example (runner, MCP or browser): [CAPABILITIES.md](CAPABILITIES.md).
 
@@ -91,6 +109,8 @@ Drawings and models made with BIMja must be checked by a qualified professional 
 - **Want to contribute?** Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Licence
+> **Licence change planned.** BIMja is planned to move to the MIT licence at its public launch. Until that change is published here, the terms in [LICENSE](LICENSE) apply. Code released under MIT stays MIT for that version; later versions may change licence again.
+
 BIMja is free to use, including for paid project work, and everything you create with it is yours. The source code is public so you can see how it works, but it is **not open source**: you may not copy, modify, redistribute, host or build a competing product from it without written permission. See [LICENSE](LICENSE). Versions published before the licence change remain under MIT for those who received them.
 
 Third-party components keep their own licences ([NOTICE](NOTICE)): [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (MPL-2.0) for IFC parsing, [three.js](https://threejs.org) (MIT) for rendering, and others listed there.

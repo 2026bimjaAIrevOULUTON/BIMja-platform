@@ -241,6 +241,9 @@ for role, (V, F) in buckets.items():
     me = bpy.data.meshes.new(role); me.from_pydata(V, [], F); me.validate(clean_customdata=False); me.update()
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new("model_" + role, me); MODEL.objects.link(ob); me.materials.append(MATS.get(role, MATS["concrete"]))
+    # smooth curved surfaces (domes, drums, columns) and keep sharp arrises: smooth shading split at 35 degrees
+    for f in me.polygons: f.use_smooth = True
+    es = ob.modifiers.new("edges", "EDGE_SPLIT"); es.split_angle = math.radians(35); es.use_edge_sharp = False
     if role in ("brick", "band", "granite") and CFG.get("bevel", True):
         bv = ob.modifiers.new("bevel", "BEVEL"); bv.width = 0.006; bv.segments = 1; bv.limit_method = "ANGLE"; bv.angle_limit = math.radians(40); bv.harden_normals = False
 print("model meshes:", {k: len(v[1]) for k, v in buckets.items()}, flush=True)
@@ -297,6 +300,7 @@ def mat_foliage():
     nt.links.new(r.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.9; bump(nt, b, n.outputs["Fac"], 0.9, 0.08); return m
 if DR.get("cypress"):  # clipped columnar trees (e.g. Mughal garden avenues): tall spindles with leafy bump, shared mesh
     me = bpy.data.meshes.new("cypress"); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0); bm.to_mesh(me); bm.free(); me.materials.append(mat_foliage())
+    for f in me.polygons: f.use_smooth = True
     for c in DR["cypress"]:
         h, r = c.get("h", 9.0), c.get("r", 1.1); o = bpy.data.objects.new("cypress", me); DRESS.objects.link(o)
         o.location = (c["at"][0], c["at"][1], (c["at"][2] if len(c["at"]) > 2 else gz) + h * 0.5); o.scale = (r, r, h * 0.5)
