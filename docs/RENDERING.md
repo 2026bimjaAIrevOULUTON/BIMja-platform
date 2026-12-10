@@ -34,3 +34,71 @@ In Render → Look, select path-traced quality, import a local auxiliary HDR OID
 Spatial FSR uses EASU/RCAS with a selectable internal render scale; it is not temporal FSR or frame generation. Both effects are lazy-loaded and apply to quality preview and export. Missing/corrupt weights, shader failures and device loss are surfaced; WebGL remains available. Changing render settings requires restarting an active quality preview.
 
 **Save device check report** runs small raster, path tracing, selected-effects and disposable-device-loss checks and downloads JSON. Enable the effects first to include them. The report records browser, adapter information, pixels and timings; `hardwareAttested:false` deliberately prevents a software adapter result from being mistaken for physical-device certification. Attach it with the physical GPU/driver, project size, browser version and visual acceptance evidence. Large-model performance and native iPhone/Revit acceptance remain separate gates.
+
+
+## Path-traced stills (render_job and the Blender Cycles worker)
+
+BIMja renders in two tiers. Both read the same model and the same presentation materials.
+
+| Tier | Where it runs | What it is for | Speed |
+|---|---|---|---|
+| **Realtime** (`render`, `render_preset`, `render_preview`) | In the browser (three.js / WebGL, optional WebGPU) | Working views, coordination, quick looks, walkthrough films | Interactive |
+| **Path traced** (`render_job` → Blender Cycles worker) | On a PC or server beside BIMja | Client stills: tender and marketing renders, design reviews | 3–8 min per 1600×900 frame on 2 CPU cores; much faster with a GPU |
+
+### How a path-traced render happens, step by step
+
+```
+BIMja session (web app, MCP, runner)              Render worker (Node + Blender)
+───────────────────────────────────              ──────────────────────────────────────────────
+model elements ─┐                                job.json
+render materials ┼─ render_job ──► job.json ───► 1 scene.json + config_<look>.json
+geolocation/sun ─┤   (read-only)                 2 fetch CC0 skies/trees (Poly Haven) into
+cameras ─────────┘                               ~/.bimja/render-assets, once
+                                                 3 python3 tools/render/cycles_render.py
+                                                   (Blender's bpy module, Cycles, OIDN denoise)
+                                                 4 renders/<look>/<view>.png + render_report.json
+```
+
+1. **Geometry.** `render_job` turns every mass element into the same polyhedral solids the 3D view, the IFC export and the quantities use (`src/author/solids.js`). Coordinates are in metres, z up, with level elevations applied. Services (E/P/M/F layers), temporary works and survey references are left out, as on GA drawings. Nothing is re-modelled for the picture: what you see is the model.
+2. **Materials.** Each element carries its presentation material from `material_assign`: colour, roughness, metalness, pattern (brick, paving, plaster, concrete, stone, timber, cladding) and transmission. The worker builds a physically based Cycles material for each:
+   - Brick gets real coursing (240 × 85 mm, mortar joints, per-brick colour variation, bump).
+   - Glass gets reflection, transmission and optional glazing bars.
+   - Paving gets block patterns.
+   - Elements without a material fall back to their class: walls plaster, slabs and beams banding, stairs granite, railings dark metal.
+   - Assigning presentation materials is a design decision, so agents propose it and a person applies it (`apply_proposal`).
+3. **Light.**
+   - **Sun:** each look (`golden`, `daylight`, `overcast`) places the sun from the project's `geolocate` position, date and time (the same solar model as `sun` and `solar_study`).
+   - **Sky:** an HDRI sky photograph (CC0) is rotated so its sun sits where the real sun is. It lights the scene and gives reflections.
+   - **Sun lamp:** a sun lamp adds crisp shadows.
+   - **Golden look:** turns on warm interior lights and up/down grazers on the outer columns.
+4. **Cameras.**
+   - Pass `views` ([name, pos, target, fov] in metres), or use the five automatic cameras: front and four corners.
+   - To match a tender or reference render, copy its camera positions into `views`.
+5. **Dressing.** Ground, trees (CC0 3D scans) placed outside the footprint and clear of every camera's line to the building, facade lights, interior lights. Add roads, footpaths, neighbouring massing and your own trees or lights with `dressing:{surfaces, context, trees, lights, rooms}`. Dressing is presentation only and never enters the model, IFC or quantities. Label it as such on client material.
+6. **Render.** Cycles path tracing with adaptive sampling, OpenImageDenoise and AgX tone mapping. `render_report.json` records the look, sun, sky, samples, size and time for each image.
+
+### Run it
+
+```bash
+pip install bpy                    # Blender as a Python module (or install Blender 4.2+ and pass --blender)
+# from a saved project (read-only):
+node skills/bimja/scripts/render_cycles.mjs --project my.bimja.json --out renders/ \
+     --job-args '{"looks":["golden","daylight"],"date":"2026-12-21"}'
+# or from a job made by any session (MCP / runner / window.bimja: render_job {...}):
+node skills/bimja/scripts/render_cycles.mjs job.json --out renders/ [--views 01_front] [--scale 0.5] [--samples 16]
+```
+
+Draft first at `--scale 0.4 --samples 16` (about 15 s a frame), then run the full size.
+
+### Licence
+
+Blender and its `bpy` module are GPL. The worker (`tools/render/`) runs Blender as a separate program beside BIMja (owner decision, 10 Dec 2026). Blender code is never imported into `src/` or loaded into the web app. Skies, trees and textures are Poly Haven CC0 assets, downloaded at render time, not shipped in the repository.
+
+### Limits (be honest in client material)
+
+- Detail the model does not hold is not invented. Parapet copings, reveals and railing designs need modelling. People are not yet available as CC0 3D assets.
+- Finishes are presentation assumptions until approved. Say so on every image set.
+- The physically placed sun can leave a facade in shade. Choose the time of day, or use the golden look's facade lights, rather than faking the sun.
+
+
+`render_job` is for stills with full presentation materials, sky and dressing. `scripts/render-offline.mjs` (above) remains the route for 4D frame sequences from `render_4d {offline:true}`; both run Blender beside BIMja.

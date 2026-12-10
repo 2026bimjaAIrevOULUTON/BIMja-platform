@@ -93,6 +93,28 @@ export function drawFoundation(model, sh, area, docs) {
 }
 
 // ---------------------------------------------------------------- floor framing plan and beam schedule
+// Beam schedule rows of one floor (one per mark), shared by the framing sheet and its continuation sheets.
+export const BEAM_HEAD = ["Mark", "b×D", "No.", "Top bars", "Bottom bars", "Stirrups", "TOB (m)"];
+// Rows that fit on a sheet's drawing area (height in mm): the framing sheet reserves room for the notes below its table,
+// a continuation sheet holds two columns. Both sides use the same arithmetic, so no mark is clipped or skipped.
+export const framingRows = (areaH) => Math.max(4, Math.floor((areaH - 110) / 6));
+export const schedRows = (areaH) => 2 * Math.max(4, Math.floor((areaH - 40) / 6));
+export const floorBeams = (model, levelId) => { const at = model.level(levelId).elevation; return beams(model).filter((e) => { const b = bboxSolid(e); return Math.abs(b.z1 - at) < 400 || (b.z1 <= at + 50 && b.z1 > at - 1200); }); };
+export function beamRows(model, levelId) {
+  const bm = new Map(); for (const e of floorBeams(model, levelId)) { const m = markOf(e) || "B"; (bm.get(m) || bm.set(m, []).get(m)).push(e); }
+  return [...bm].map(([m, l]) => { const e = l[0]; const b = bboxSolid(e); const [X, Y] = sizeXY(b); return [m, `${Math.min(X, Y)}×${Math.round(b.z1 - b.z0)}`, String(l.length), P_(e, "top", "TBC"), P_(e, "bottom", "TBC"), P_(e, "stirrups", "TBC"), (b.z1 / 1000).toFixed(3)]; });
+}
+export const beamSchedulePages = (model, levelId, areaH = 546) => Math.ceil(Math.max(0, beamRows(model, levelId).length - framingRows(areaH)) / schedRows(areaH));
+/** Continuation of a floor's beam schedule when it does not fit on the framing sheet. sh: {level, page} */
+export function drawBeamSchedule(model, sh, area) {
+  const items = []; const P = pen(items, "S-SCHD"); const lv = model.level(sh.level); const rows = beamRows(model, lv.id);
+  const H = area.y1 - area.y0, per = schedRows(H); const i0 = framingRows(H) + ((sh.page || 1) - 1) * per; const part = rows.slice(i0, i0 + per); const half = Math.ceil(part.length / 2);
+  const w = (area.x1 - area.x0 - 20) / 2;
+  table(items, area.x0, area.y1, { title: `BEAM SCHEDULE — ${lv.name} (continued, rows ${i0 + 1}–${i0 + part.length} of ${rows.length})`, head: BEAM_HEAD, rows: part.slice(0, half), maxW: w });
+  if (part.length > half) table(items, area.x0 + w + 20, area.y1, { title: " ", head: BEAM_HEAD, rows: part.slice(half), maxW: w });
+  P.text([area.x0, area.y0 + 8], S_NOTE, 2);
+  return { items, scale: null, nts: true, qa: null };
+}
 export function drawFraming(model, sh, area, docs) {
   const items = []; const P = pen(items, "S-FRAM"); const ls = levelsSorted(model); const lv = sh.level ? model.level(sh.level) : ls[1] || ls[0];
   const at = lv.elevation; const B = beams(model).filter((e) => { const b = bboxSolid(e); return Math.abs(b.z1 - at) < 400 || (b.z1 <= at + 50 && b.z1 > at - 1200); });
@@ -127,10 +149,9 @@ export function drawFraming(model, sh, area, docs) {
     if (horiz) pl.put(P, cands, lab, 1.8, { align: "middle" });
     else { for (const at2 of cands) { const w = tw(lab, 1.8); const r = { x0: at2[0] - 1.8, y0: at2[1] - w / 2, x1: at2[0] + 0.5, y1: at2[1] + w / 2 }; if (!pl.placed.some((o) => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0)) { pl.placed.push({ ...r, txt: lab }); P.text(at2, lab, 1.8, { align: "middle", rot: 90 }); break; } } }
   }
-  const rows = [...bm].map(([m, l]) => { const e = l[0]; const b = bboxSolid(e); const [X, Y] = sizeXY(b); return [m, `${Math.min(X, Y)}×${Math.round(b.z1 - b.z0)}`, String(l.length), P_(e, "top", "TBC"), P_(e, "bottom", "TBC"), P_(e, "stirrups", "TBC"), (b.z1 / 1000).toFixed(3)]; });
-  const fit = rowsFit ? Math.max(4, Math.floor((area.y1 - area.y0 - 80) / 6)) : 60; const shown = rows.slice(0, fit);
-  let y = table(items, sched, area.y1, { title: `BEAM SCHEDULE — ${lv.name}`, head: ["Mark", "b×D", "No.", "Top bars", "Bottom bars", "Stirrups", "TOB (m)"], rows: shown, maxW: 160 });
-  if (rows.length > shown.length) { y -= 5; P.text([sched, y], `+ ${rows.length - shown.length} more marks: see the full beam schedule`, 2); }
+  const rows = beamRows(model, lv.id); const shown = rows.slice(0, framingRows(area.y1 - area.y0));
+  let y = table(items, sched, area.y1, { title: `BEAM SCHEDULE — ${lv.name}`, head: BEAM_HEAD, rows: shown, maxW: 160 });
+  if (rows.length > shown.length) { y -= 5; P.text([sched, y], `Continued: ${rows.length - shown.length} more marks on the ${lv.name} beam schedule sheet(s)`, 2); }
   y -= 8; for (const n of [`${B.length} beams, ${C.length} columns, ${S.length} slab panels on this floor.`, "Beams below the slab are shown dashed; columns below are shaded.", "TOB = top of beam = top of slab unless noted.", S_NOTE]) { const parts = n.match(/.{1,70}(\s|$)/g) || [n]; for (const ln of parts) { P.text([sched, y], ln.trim(), 2); y -= 4.4; } y -= 1.5; }
   viewTitle(P, [draw.x0 + 4, area.y0 + 12], 1, `${lv.name} framing plan (TOS ${(at / 1000).toFixed(3)})`, `Scale 1:${s}`, 150); scaleBar(P, [draw.x0 + 170, area.y0 + 10], s); northArrow(P, [draw.x1 - 16, draw.y1 - 18]);
   const q = pl.qa(); return { items, scale: s, qa: { ...q, tags: { labels: q.tags, beams: B.length, columns: C.length } } };

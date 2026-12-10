@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-218 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+219 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -23,6 +23,7 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 |---|---|---|---|
 | `render_preview` | Start or stop an experimental live WebGPU raster or progressive path-traced preview; WebGL interaction remains available *(needs viewer)* | `on`: boolean; `mode`: webgpu\|quality? | view |
 | `render_capabilities` | Report runtime rendering support; probe:true initializes a WebGPU smoke render | `probe`: boolean?; `qualify`: boolean?; `codecs`: boolean? (explicit VP9 probe) | read |
+| `render_job` | Package the model for a path-traced render by the Blender Cycles worker: solids, render materials, cameras (auto if none), looks with the project sun, presentation dressing (trees, grazers, interior lights). Run it with skills/bimja/scripts/render_cycles.mjs | `views`: [{name,pos:[x,y,z] m,target,fov_v_deg}]?; `looks`: [golden\|daylight\|overcast]?; `date`: YYYY-MM-DD?; `times`: {look:HH:MM}?; `width`: number?; `height`: number?; `samples`: number?; `hide`: [layer]?; `dressing`: false\|{trees,seed,facade_lights,interior_lights,surfaces,context,lights,rooms,replace_auto}?; `materials`: {role:{...}}? | read |
 | `render_settings` | Read versioned render profiles, materials, assets and camera paths | — | read |
 | `render_profile` | Set rendering tier, exposure, shadows, samples and texture budget | `mode`: coordination\|realtime\|webgpu\|quality; `exposure`: number?; `shadows`: boolean?; `samples`: number?; `maxTextureSize`: number?; `denoise`: none\|oidn?; `oidnWeights`: local sha256 hash?; `upscaler`: none\|fsr?; `renderScale`: 0.5–1? | write |
 | `environment` | Set local HDRI, studio light or geolocated sun without modifying engineering data | `studio`: boolean?; `hdri`: local asset hash\|null?; `sun`: {date,time,timezone?}\|null?; `background`: #rrggbb?; `rotation`: degrees?; `sky`: none\|physical?; `sky_turbidity`: 1–20\|null?; `ground`: {y?,radius?,apron?,color?,apron_color?}\|true\|null?; `entourage`: {trees?,people?,seed?,palms?,keep_clear?:[[x0,z0,x1,z1] viewer metres]}\|null?; `context`: {buildings?,min_height?,max_height?,ring?,seed?}\|null? | write |

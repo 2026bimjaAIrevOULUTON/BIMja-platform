@@ -1,4 +1,5 @@
 import { clone, fail, id, number, vec, defaults, renderState, profile, material, cameraPath } from "./state.js";
+import { renderJob } from "./job.js";
 import { makeManifest } from "./manifest.js";
 
 // Validate a presentation-scenery block: numbers in range, colours #rrggbb, booleans. Unknown keys are refused.
@@ -45,6 +46,13 @@ export function installRender(bus) {
   bus.register("render_capabilities",()=>({headless:true,manifest:true,camera_paths:true,material_proposals:true,
     webgl:false,webgpu:false,pathtracer:false,offline:"probe using node scripts/render-offline.mjs --probe",reason:"pixel rendering requires an attached browser"}),read);
   bus.register("render_settings",()=>get(),read);
+  // Path-traced render job for the Blender Cycles worker (skills/bimja/scripts/render_cycles.mjs): headless, read-only.
+  bus.register("render_job",(a={})=>{
+    if(a.width!=null)number(a.width,320,7680,"width");if(a.height!=null)number(a.height,240,4320,"height");if(a.samples!=null)number(a.samples,1,4096,"samples");
+    if(a.views!=null){if(!Array.isArray(a.views)||a.views.length>40)fail("views must be up to 40 cameras");for(const v of a.views){if(!v||typeof v.name!=="string"||!/^[\w.-]{1,60}$/.test(v.name))fail("each view needs a name (letters, digits, _ . -)");vec(v.pos);vec(v.target);if(v.fov_v_deg!=null)number(v.fov_v_deg,5,120,"fov_v_deg");}}
+    const sunAt=(date,time)=>{try{return bus.handlers.get("sun").run({date,time});}catch{return null;}};
+    try{return renderJob(bus.model,get(),sunAt,a);}catch(e){fail(e.message);}
+  },read);
   bus.register("render_profile",a=>edit(r=>(r.profile=profile(a,r.profile))));
   bus.register("environment",a=>edit(r=>{
     const out={...r.environment};

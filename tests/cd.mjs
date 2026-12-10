@@ -6,7 +6,7 @@ import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { CD_SAMPLE, applyFinishes } from "../src/app/cd-sample.js";
 import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
-import { bbsRows, unitWt, parseBars, parseLinks } from "../src/docs/cd/struct.js";
+import { bbsRows, unitWt, parseBars, parseLinks, framingRows, schedRows } from "../src/docs/cd/struct.js";
 import { spoolList, isoLines, isTee } from "../src/docs/cd/piping.js";
 import { spools } from "../src/docs/services.js";
 import { checkSheet, REFERENCES, UP2026 } from "../src/docs/cd/standards.js";
@@ -34,6 +34,19 @@ for (const s of b.extra.docs.sheets.filter((x) => ["ga_plan", "ga_elevation", "g
   assert.ok(q, "ga_plan returns qa"); assert.equal(q.overlaps, 0, `${s.title}: overlaps ${JSON.stringify(q.overlap_pairs)}`); assert.deepEqual(q.missing, [], `${s.title}: unplaced labels`);
   if (s.kind === "ga_plan") { assert.ok(q.tags.grids > 0, "grids on the GA plan"); assert.ok(q.tags.door + q.tags.window > 0, "door and window tags on the GA plan"); }
 }
+// GA sheets stay registered to the model (sheet_transform / sheet_locate / overlays read their viewports)
+for (const s of b.extra.docs.sheets.filter((x) => ["ga_plan", "ga_elevation", "ga_section"].includes(x.kind))) {
+  const t = ok(rd("sheet_transform", { sheet: s.id })); assert.ok(t.viewports.length === 1 && t.viewports[0].anchored, `${s.title}: viewport anchored`);
+}
+// building extents tier measures wall faces, not centre lines: the overall dimension equals the outer face span
+{ const lv = b.model.data.levels[0].id; const ws = b.model.elements.filter((e) => e.kind === "wall" && e.level === lv); const xs = ws.flatMap((w) => [w.a[0], w.b[0]]);
+  const half = Math.max(...ws.map((w) => b.model.type("wall", w.type).thickness)) / 2; const outer = Math.round(Math.max(...xs) - Math.min(...xs) + 2 * half);
+  const g = b.extra.docs.sheets.find((x) => x.kind === "ga_plan" && x.level === lv); const svgTxt = ok(rd("drawing", { sheet: g.id, format: "svg" })).svg;
+  const nums = [...svgTxt.matchAll(/>(\d{4,6})</g)].map((m) => +m[1]); // outer faces (columns may stand proud of the walls), never the centre-line span
+  assert.ok(nums.some((n) => n >= outer && n <= outer + 600), `overall building dimension at least ${outer} (wall faces) on the GA plan: ${nums}`); }
+// beam schedule capacity follows the paper: framing sheet plus continuation pages hold every mark, on A1 and on A3
+for (const H of [546, 251]) { const first = framingRows(H), per = schedRows(H); assert.ok(10 + first * 6 + 110 <= H + 10, `framing table fits ${H}`); assert.ok(per / 2 * 6 + 40 <= H, `continuation fits ${H}`);
+  for (const N of [first, first + 1, first + 5 * per]) { const pages = Math.ceil(Math.max(0, N - first) / per); assert.ok(first + pages * per >= N && (pages === 0 || first + (pages - 1) * per < N), `pages for ${N} rows`); } }
 const chk = ok(rd("standards_check", {}));
 assert.equal(chk.errors, 0, JSON.stringify(chk.results.filter((r) => r.errors.length).slice(0, 3)));
 assert.ok(chk.sheets === b.extra.docs.sheets.length);
