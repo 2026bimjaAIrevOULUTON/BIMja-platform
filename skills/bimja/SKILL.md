@@ -75,4 +75,11 @@ Numbering follows ISO 19650 (`Project-Originator-Volume-Level-Type-Role-Number`,
 
 - Name files by their sheet number; send PDFs (and DXF when CAD is wanted), IFC per discipline, the XLSX register, COBie.
 - Report what was assumed, what QA showed, and what is not yet drawn — briefly.
-- Never put API keys in chats or commits; the MCP server binds 127.0.0.1 with a one-time token and sends no telemetry.
+- Never put API keys in chats or commits; the MCP server binds 127.0.0.1 with a one-time token and sends no telemetry.### Presentation renders (attached viewer)
+
+- `material_presets` adds starter materials with procedural textures (terracotta brick in running bond, reflective glass, charcoal metal, fair-faced concrete, plaster, stone, paving, timber, cladding). `material_assign` with a patterned material defaults to box UVs at the pattern's real tile size (brick 0.9 × 0.3 m = 4 bricks × 4 courses).
+- `render_preset {preset: daylight|sunset|overcast|clay|coordination, date, time}` sets everything in one call: realtime renderer with soft shadows, physical sky that also lights and reflects, sun from the project location (geolocate first), warm low-sun colour, grass ground with a paved apron, seeded trees and people, and optional `context: true` illustrative massing. Use `entourage.keep_clear: [[x0,z0,x1,z1]]` (viewer metres) to keep camera corridors free of trees; `ground.y` sets the external ground level.
+- Scenery, people and context are presentation only: they never enter the model, IFC, quantities or clash checks. Label context as illustrative and appearance as an assumption until finishes are approved.
+- `coordination` returns to the engineering look.
+
+
