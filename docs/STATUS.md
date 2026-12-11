@@ -1,12 +1,151 @@
 # Status
 
-## Current status: 8 December 2026
+## Current status: 11 December 2026
 
 This is the starting point for any new session or agent working on BIMja. It records what is on `main`, what was verified and how, what is open, and the next capability work. Earlier dated entries follow under [History](#history).
 
 ### How this was checked
 
-The check ran on `main` at `1c9b969` (PR #21), using a fresh clone with `npm ci` and Node 22.
+This update was checked against `main` at `a2b58a2` (PR #33). It uses the merged pull requests, the command registry, and the CI log for that commit. The suites were not re-run locally for this update, so the results below are CI results.
+
+| Check | Result |
+|---|---|
+| `npm test` (44 suites in `package.json`) | Pass in CI. `parity` reports 225 live commands, `mcp` 189 headless tools, `agent-eval` 3 briefs and 4 negative controls |
+| `npm run test:ref` (clash against IfcOpenShell, CRS against PROJ) | Pass in CI |
+| `npm run build`, `budget`, `sbom` | Pass. First load is 603,331 of 614,400 gzip bytes (about 11 KB headroom, down from 76 KB on 8 December) |
+| Browser jobs (Chromium, Firefox, WebKit, software WebGPU) | Pass on the pull-request run for #33. These jobs run on pull requests, not on pushes to `main` |
+| GitHub Actions on `main` (Test and deploy, Pages) | Green for every push from PR #26 to PR #33. The run for #28 was cancelled because #29 merged seconds later; the #29 run, which includes #28, passed |
+| Revit add-in builds (2025–2027) | No change to `revit/` since PR #9, so the workflow has not run again |
+| `npm ci` in CI | 0 vulnerabilities reported |
+| Live site | Pages deployed from `a2b58a2`. Not opened in a browser for this update |
+
+### What landed since 8 December
+
+- **#26 Capability stack:** `CAPABILITIES.md` with a runnable, tested example for each area (`tests/capabilities.mjs`). The runner now writes Excel, HTML and JSON outputs that it used to drop.
+- **#27 Construction documentation:** a full construction set (general, architecture, structure, services) and a UP Model Building Regulations 2026 submission set from `drawing_pack`. New `standards_check` (ISO 5457, 7200, 128-2, 3098, 5455, ISO 19650 numbers; UP 2026 in submission mode). The wall-join step in plan views is now indexed (44.6 s to 0.37 s on the data-centre ground floor).
+- **#28 Presentation renders:** `render_preset` (physical sky, project sun, soft shadows, ground, trees, people, optional context massing) and `material_presets` with procedural textures. The section cut now also clips models authored in BIMja.
+- **#29 Revit-style GA drawings:** `ga_plan` per storey with a view range, `ga_elevation` and `ga_section`, all QA-gated (no label overlaps, nothing unplaced). Framing plans now find all beams.
+- **#30 Path-traced renders:** `render_job` packages the model for the Blender Cycles worker (`skills/bimja/scripts/render_cycles.mjs`, `tools/render/`). Also fixes the four review findings on #29. See `docs/RENDERING.md`.
+- **#31 Taj Mahal complex:** the sample extended to the whole complex, path-traced README gallery, README rewrite. Site-wide elevations and sections up to 1:2000.
+- **#32 Ornament modelling:** `profiles`, `moulding`, `loft`, `eave`, `jali` and `inlay`, all as ordinary solids with IFC classes and quantities.
+- **#33 Agent evaluation suite:** `npm run eval:agents` runs scripted briefs through the headless MCP server and scores checks, refusals, steps and replay identity. It gates `npm test` and saves `artifacts/agent-eval.json` in CI. See `docs/AGENT-EVAL.md`.
+- **Direct commit `ca0b2a1`:** repository clean-up (CI artifacts and old demo renders removed) and a GPL-3.0-or-later notice for the separately licensed render worker in `tools/render/`.
+
+**Open pull request:** #34 adds `ste_check`, a plain-language check for site records and drawing text. When it merges, the counts become 226 commands and 190 headless, and Documents becomes 17. It edits the command line and the Documents row of this file, so whichever of #34 and this update merges second needs a small rebase.
+
+### What BIMja does today
+
+There are 225 commands, and every one is reachable from the UI, from `window.bimja` and from the runner. Over MCP, the 189 that do not need the 3D view run headless. All of them go through one command bus, which keeps an attributed, undoable log. Agent writes are proposals until a person applies them.
+
+| Area | Commands | What works |
+|---|---|---|
+| Authoring and geometry | 32 | Levels, walls, doors, windows, floors, rooms, roofs, mass/revolve/sweep/loft/boolean/array, families with parameters, ornament (mouldings from a profile library, chhajja with brackets, jali screens, inlay), IFC export |
+| Information management (ISO 19650) | 25 | Standards, naming check and fix, TIDP/MIDP, LOIN, IDS, CDE states, BEP, audit |
+| Rendering | 18 | WebGL by default; optional realtime PBR, WebGPU raster and path tracing; OIDN denoising and FSR; one-call presets with physical sky, sun, ground and entourage; procedural materials with approvals; camera paths; frozen 4D renders; PNG, WebM and Blender/Cycles exchange; path-traced stills through the Cycles worker (`render_job`) |
+| Revit bridge | 17 | Two-way commands with the BIMja Bridge add-in (Revit 2025–2027 builds in CI); sheet-transform export; API search |
+| Site and field | 16 | Survey import (CSV, DXF, LandXML, LAS, PLY), grading, site report; RFIs, submittals, inspections, NCRs and permits to work with FIDIC/NEC references; photos; QR codes; offline app |
+| Documents | 16 | Drafted sheets with QA, drawing packs, a full construction set and a UP 2026 submission set, Revit-style GA plans, elevations and sections, a drafting standards check, ISO 19650 publish (PDF with embedded fonts, DXF, register); sheets anchored to the model; PDF alignment from grid bubbles |
+| Session and agents | 13 | describe, script (atomic batches), log, proposals, apply/reject, undo/redo, pause agents |
+| Geo and twin | 15 | Geolocation, CRS, city context from OSM, sun and solar studies, live sensors (MQTT), history |
+| Project controls | 11 | Working calendars (UAE midday break, P6 and MS Project calendars), CPM, DCMA 14-point, EVM with earned schedule, delay risk (Monte Carlo), dashboard |
+| Team and delivery | 10 | Project brief, agent team by project type (8 types), RACI, delivery status, delivery review, blocker investigations dispatched to role agents with independent verification |
+| Coordination | 9 | Federation, clash (masses, walls with voids, floors, roofs), issues, BCF import, export and merge |
+| 3D view | 9 | Selection, isolate, section, walkthrough, sheet overlay |
+| Cost and handover | 8 | 5D estimate, assets, COBie with system and space links, handover checks |
+| 4D | 6 | Activities, links, P6/MSPDI import, auto sequence, timeline, animation |
+| Scan to BIM | 6 | E57/LAS/PLY/PTS/PTX import, wall/column/pipe detection, modelling with provenance, deviation |
+| 4D logistics | 5 | Equipment with joints, routes, timed zones, excavation cells, material ledger, swept-envelope screening, Blender and Unity exports |
+| Analytics, QS, code, handover | 9 | Power BI star schema (full and delta); NRM2 BOQ and valuations; Dubai Building Code screening and RFIs |
+
+The **team server** (`server/`, Docker) adds:
+- accounts and project roles (viewer, field, editor, manager, owner);
+- server-side command execution with an audit log;
+- live updates between browsers;
+- photo storage;
+- read-only Power BI keys.
+
+### Not yet verified (needs real hardware or software)
+
+- The BIMja Bridge add-in has not been run inside a real Revit session; CI only builds it. This covers sheet export and the face-finish round trip.
+- Rendering on physical GPUs (integrated, discrete, mobile) and native iPhone Safari (tracked in #14). The presentation presets from #28 were checked only in headless Chrome.
+- The Blender Cycles worker does not run in CI. It was run end to end on a private 7-storey model (#30) and for the README gallery (#31).
+- Unity Editor execution of the logistics binding (only the timestamp selector is compiled and tested).
+- The Docker image is not built in CI.
+
+### Open known limits
+
+- Multi-storey drawings go through the construction pack: one QA-gated `ga_plan` per storey, plus `ga_elevation`, `ga_section` and framing sheets (#29), checked on a 7-storey private model. The older drafted kinds were not re-checked on multi-storey models for this update.
+- Structural construction sheets are indicative until a licensed engineer designs and signs them. Submission sheets do not imply authority approval.
+- `auto_sequence` is a generic rise-by-rise sequence, not a programme.
+- The agent evaluation suite has three briefs (house handover, coordination, agent team). The agent is a script, so it measures the platform, not a model's planning.
+- Ornament is many small solids: the Taj sample's IFC is now about 33.5 MB.
+- Team server:
+  - undo after a server restart is not available;
+  - proposals made through the server are not kept across restarts;
+  - no SSO or two-factor sign-in;
+  - SQLite only.
+- Bundle headroom is about 11 KB. New features must load lazily, and the next large feature will not fit until workspaces do.
+
+## Next development: capability, agents and platform
+
+Licensing, pilots and launch are a separate discussion and are not covered here. In priority order:
+
+### 1. Agents that plan, act, check and hand over
+
+Today, agents are external clients (Claude, Codex, any MCP client) driving commands. The team, RACI and blocker commands give them roles and tasks, but the loop of choosing work, doing it, checking it and handing over lives in each client. Build that loop into the platform, so every client behaves the same:
+
+- **Work queue.** Generalise the `blocker_*` tasks into one queue for every deliverable and issue (`task_claim`, `task_update`, `task_complete`). Each task names an owner role, its inputs, its acceptance checks and its due stage. `delivery_status` reads from it.
+- **Acceptance checks per task.** A task is done only when its checks pass: drawing QA, clash pairs, IDS, code screening, DCMA, quantities against the estimate. The checks run as commands, and their results attach to the proposal.
+- **Role permissions.** Enforce the RACI, so each `agent:<role>` may only run its commands. For example, the Estimator does not move walls. Refuse with a typed reason.
+- **Proposal review.** Show what a proposal changes before it is applied: a 3D highlight of the elements, a property diff, the check results, and which task it serves. Apply or reject per proposal or per task.
+- **Hand-over notes.** When a task closes, record what was done, what was assumed, what was checked and what is open. The next role reads it through `describe`.
+- **Agent evaluation suite.** The first version landed in #33 and runs in CI. Still to add: data hall, excavation and tower briefs, and briefs that test role permissions and the work queue once those exist.
+- **Smaller tool surface.** Group the 189 MCP tools by stage and role, with a `commands {for: role}` filter, so a client loads only the tools it needs.
+
+### 2. Drawings and model together (Revizto-style)
+
+- 2D sheet and 3D view side by side and linked: click on the sheet to go there in 3D, select in 3D to show it on the sheet.
+- Issue pins shared between sheet and model (built on `sheet_locate` and BCF).
+- A drag-to-align screen for PDFs, using two or three points with a live residual.
+- Overlay two revisions of a sheet, with the changes highlighted.
+- Markups on sheets attached to issues and viewpoints.
+
+### 3. Platform connectors (the Revit bridge first)
+
+- Prove the Revit round trip on a real project: create, modify, parameters, sheets with transforms, and families. Record what works per Revit version.
+- Then AutoCAD and Civil 3D add-ins on the same bridge protocol (alignments, corridors, surfaces from BIMja site data).
+- One bridge protocol and capability list, so agents can ask which connected application can do a step.
+
+### 4. Model and documentation depth
+
+- Extend the multi-storey QA gate to the remaining drafted kinds (GA plans, elevations, sections and framing per storey landed in #29).
+- Scan to BIM: more element types (slabs, beams, ducts), progress from photos against the 4D plan.
+- Clash: rules (clearance, soft clashes), grouping and auto-assignment to roles.
+- Quantities: NRM2 for MEP and finishes; valuations from site progress.
+
+### 5. Platform robustness
+
+- Keep first load under budget: load workspaces lazily (rendering, logistics, docs). With about 11 KB left, this now comes before any large new feature.
+- Team server: persist proposals, undo across restarts, and a PostgreSQL store option.
+- Performance targets for large models (5,000+ elements is the current data-centre test) on mid-range laptops.
+
+## Working on BIMja from a new chat
+
+1. Read `AGENTS.md`, then `CAPABILITIES.md` (every capability with a runnable example), `skills/bimja/SKILL.md` for operating it, and this file for the current state.
+2. `git clone`, `npm ci`, `npm test` (about 8 minutes). `npm run eval:agents` scores the agent briefs (`docs/AGENT-EVAL.md`). Browser suites: `tests/render-browser.mjs` and `tests/logistics-browser.mjs` (Playwright).
+3. After changing commands, run `node scripts/gen-skill-commands.mjs`. The parity test fails if any command is unreachable.
+4. Open a PR against `main`. The pull-request workflow runs the full regression, IFC checks, build/budget/SBOM and browser jobs.
+5. Update this file's **Current status** section when a capability lands or a limit is lifted.
+
+## History
+
+Dated entries from before 11 December 2026, newest first. Command counts in them were true at the time.
+
+### 2026-12-08: Verification of main, open limits and the next capability plan
+
+At this point `main` had 215 commands, 179 of them headless.
+
+**How this was checked.** The check ran on `main` at `1c9b969` (PR #21), using a fresh clone with `npm ci` and Node 22.
 
 | Check | Result |
 |---|---|
@@ -30,110 +169,6 @@ The checks found defects, which were fixed and tested:
   A two-user browser check reproduces the drift and the stale tab on the old code, and shows both fixed. The PR also updates `ws`.
 - **PR #23 (ids):** the first level added to a new project reused the id `L1`. Ids are now never reused.
 - **Documentation:** the README listed COBie systems and embedded PDF fonts as missing, though #19 added both. `docs/SETUP.md` still said 105 commands. This update corrects both.
-
-### What BIMja does today
-
-There are 215 commands, and every one is reachable from the UI, from `window.bimja` and from the runner. Over MCP, the 179 that do not need the 3D view run headless. All of them go through one command bus, which keeps an attributed, undoable log. Agent writes are proposals until a person applies them.
-
-| Area | Commands | What works |
-|---|---|---|
-| Authoring and geometry | 26 | Levels, walls, doors, windows, floors, rooms, roofs, mass/revolve/sweep/boolean/array, families with parameters, IFC export |
-| Information management (ISO 19650) | 25 | Standards, naming check and fix, TIDP/MIDP, LOIN, IDS, CDE states, BEP, audit |
-| Revit bridge | 17 | Two-way commands with the BIMja Bridge add-in (Revit 2025–2027 builds in CI); sheet-transform export; API search |
-| Site and field | 16 | Survey import (CSV, DXF, LandXML, LAS, PLY), grading, site report; RFIs, submittals, inspections, NCRs and permits to work with FIDIC/NEC references; photos; QR codes; offline app |
-| Rendering | 15 | WebGL by default; optional realtime PBR, WebGPU raster and path tracing; OIDN denoising and FSR; materials with approvals; camera paths; frozen 4D renders; PNG, WebM and Blender/Cycles exchange |
-| Documents | 15 | Drafted sheets with QA, drawing packs, ISO 19650 publish (PDF with embedded fonts, DXF, register); sheets anchored to the model; PDF alignment from grid bubbles |
-| Session and agents | 13 | describe, script (atomic batches), log, proposals, apply/reject, undo/redo, pause agents |
-| Geo and twin | 15 | Geolocation, CRS, city context from OSM, sun and solar studies, live sensors (MQTT), history |
-| Project controls | 11 | Working calendars (UAE midday break, P6 and MS Project calendars), CPM, DCMA 14-point, EVM with earned schedule, delay risk (Monte Carlo), dashboard |
-| Team and delivery | 10 | Project brief, agent team by project type (8 types), RACI, delivery status, delivery review, blocker investigations dispatched to role agents with independent verification |
-| Coordination | 9 | Federation, clash (masses, walls with voids, floors, roofs), issues, BCF import, export and merge |
-| 3D view | 9 | Selection, isolate, section, walkthrough, sheet overlay |
-| Cost and handover | 8 | 5D estimate, assets, COBie with system and space links, handover checks |
-| 4D | 6 | Activities, links, P6/MSPDI import, auto sequence, timeline, animation |
-| Scan to BIM | 6 | E57/LAS/PLY/PTS/PTX import, wall/column/pipe detection, modelling with provenance, deviation |
-| 4D logistics | 5 | Equipment with joints, routes, timed zones, excavation cells, material ledger, swept-envelope screening, Blender and Unity exports |
-| Analytics, QS, code, handover | 9 | Power BI star schema (full and delta); NRM2 BOQ and valuations; Dubai Building Code screening and RFIs |
-
-The **team server** (`server/`, Docker) adds:
-- accounts and project roles (viewer, field, editor, manager, owner);
-- server-side command execution with an audit log;
-- live updates between browsers;
-- photo storage;
-- read-only Power BI keys.
-
-### Not yet verified (needs real hardware or software)
-
-- The BIMja Bridge add-in has not been run inside a real Revit session; CI only builds it. This covers sheet export and the face-finish round trip.
-- Rendering on physical GPUs (integrated, discrete, mobile) and native iPhone Safari (tracked in #14).
-- Unity Editor execution of the logistics binding (only the timestamp selector is compiled and tested).
-- The Docker image is not built in CI.
-
-### Open known limits
-
-- Drafted sheet kinds assume a single storey. For towers, use generic `plan` and `service` sheets, which have no QA gate.
-- `auto_sequence` is a generic rise-by-rise sequence, not a programme.
-- Team server:
-  - undo after a server restart is not available;
-  - proposals made through the server are not kept across restarts;
-  - no SSO or two-factor sign-in;
-  - SQLite only.
-- Bundle headroom is about 76 KB. New features should load lazily.
-
-## Next development: capability, agents and platform
-
-Licensing, pilots and launch are a separate discussion and are not covered here. In priority order:
-
-### 1. Agents that plan, act, check and hand over
-
-Today, agents are external clients (Claude, Codex, any MCP client) driving commands. The team, RACI and blocker commands give them roles and tasks, but the loop of choosing work, doing it, checking it and handing over lives in each client. Build that loop into the platform, so every client behaves the same:
-
-- **Work queue.** Generalise the `blocker_*` tasks into one queue for every deliverable and issue (`task_claim`, `task_update`, `task_complete`). Each task names an owner role, its inputs, its acceptance checks and its due stage. `delivery_status` reads from it.
-- **Acceptance checks per task.** A task is done only when its checks pass: drawing QA, clash pairs, IDS, code screening, DCMA, quantities against the estimate. The checks run as commands, and their results attach to the proposal.
-- **Role permissions.** Enforce the RACI, so each `agent:<role>` may only run its commands. For example, the Estimator does not move walls. Refuse with a typed reason.
-- **Proposal review.** Show what a proposal changes before it is applied: a 3D highlight of the elements, a property diff, the check results, and which task it serves. Apply or reject per proposal or per task.
-- **Hand-over notes.** When a task closes, record what was done, what was assumed, what was checked and what is open. The next role reads it through `describe`.
-- **Agent evaluation suite.** Scripted briefs (house, data hall, excavation, tower) run through MCP and are scored on checks passed, refusals, steps and replay identity. Run it in CI, so behaviour changes are measured rather than guessed.
-- **Smaller tool surface.** Group the 179 MCP tools by stage and role, with a `commands {for: role}` filter, so a client loads only the tools it needs.
-
-### 2. Drawings and model together (Revizto-style)
-
-- 2D sheet and 3D view side by side and linked: click on the sheet to go there in 3D, select in 3D to show it on the sheet.
-- Issue pins shared between sheet and model (built on `sheet_locate` and BCF).
-- A drag-to-align screen for PDFs, using two or three points with a live residual.
-- Overlay two revisions of a sheet, with the changes highlighted.
-- Markups on sheets attached to issues and viewpoints.
-
-### 3. Platform connectors (the Revit bridge first)
-
-- Prove the Revit round trip on a real project: create, modify, parameters, sheets with transforms, and families. Record what works per Revit version.
-- Then AutoCAD and Civil 3D add-ins on the same bridge protocol (alignments, corridors, surfaces from BIMja site data).
-- One bridge protocol and capability list, so agents can ask which connected application can do a step.
-
-### 4. Model and documentation depth
-
-- Multi-storey drafted sheets with the QA gate (towers, residences).
-- Scan to BIM: more element types (slabs, beams, ducts), progress from photos against the 4D plan.
-- Clash: rules (clearance, soft clashes), grouping and auto-assignment to roles.
-- Quantities: NRM2 for MEP and finishes; valuations from site progress.
-
-### 5. Platform robustness
-
-- Keep first load under budget: load workspaces lazily (rendering, logistics, docs).
-- Team server: persist proposals, undo across restarts, and a PostgreSQL store option.
-- Performance targets for large models (5,000+ elements is the current data-centre test) on mid-range laptops.
-
-## Working on BIMja from a new chat
-
-1. Read `AGENTS.md`, then `CAPABILITIES.md` (every capability with a runnable example), `skills/bimja/SKILL.md` for operating it, and this file for the current state.
-2. `git clone`, `npm ci`, `npm test` (about 8 minutes). Browser suites: `tests/render-browser.mjs` and `tests/logistics-browser.mjs` (Playwright).
-3. After changing commands, run `node scripts/gen-skill-commands.mjs`. The parity test fails if any command is unreachable.
-4. Open a PR against `main`. The pull-request workflow runs the full regression, IFC checks, build/budget/SBOM and browser jobs.
-5. Update this file's **Current status** section when a capability lands or a limit is lifted.
-
-## History
-
-Dated entries from before 8 December 2026, newest first. Command counts in them were true at the time.
 
 ### 2026-11-22: 120 MW AI factory pilot at Shadnagar (site selection, federation, LOD 400)
 
