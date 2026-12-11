@@ -72,7 +72,7 @@ export const DC_US_STAGES = {
     R("D-03", "Adiabatic dry cooler 1.4 MW", "IfcCoolingTower", "count", "no.", 310000), R("D-04", "Generator 3000 ekW, enclosed", "IfcElectricGenerator", "count", "no.", 1450000),
     R("D-05", "Transformers (pad-mount and grid)", "IfcTransformer", "count", "no.", 160000), R("D-06", "UPS and Li-ion batteries (per unit)", "IfcElectricFlowStorageDevice", "count", "no.", 520000),
     R("D-07", "Switchboards LV and MV", "IfcElectricDistributionBoard", "count", "no.", 210000), R("D-08", "Precast walls and fire walls", "IfcWall", "NetVolume", "m³", 780),
-    R("D-09", "Slabs and hardstanding", "IfcSlab", "NetVolume", "m³", 420), R("D-10", "Structural steel", "IfcBeam", "NetVolume", "m³", 38000), R("D-11", "Pipework", "IfcPipeSegment", "count", "no.", 34000),
+    R("D-09", "Slabs and hardstanding", "IfcSlab", "NetVolume", "m³", 420), R("D-10", "Structural steel columns", "IfcColumn", "NetVolume", "m³", 38000), R("D-11", "Pipework", "IfcPipeSegment", "count", "no.", 34000),
     R("D-12", "Chillers 300 ton", "IfcChiller", "count", "no.", 380000)],
   assets: [{ rule: { ifc_class: "IfcHeatExchanger" }, tag_prefix: "CDU-", manufacturer: "Vertiv", model_number: "CoolChip CDU 2300kW", warranty_years: 2, maintenance_days: 90 },
     { rule: { ifc_class: "IfcCoolingTower" }, tag_prefix: "DC-", manufacturer: "to confirm", model_number: "Adiabatic dry cooler 1.4 MW", warranty_years: 2, maintenance_days: 90 },
