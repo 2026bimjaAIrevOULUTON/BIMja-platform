@@ -66,8 +66,9 @@ export function installTeamUI({ bus, run, toast, sim }) {
     const fams = lp.landmark.commands.filter((c) => c.name === "family");
     for (const f of fams) famOwner[f.args.name] = ownerOf(T, f.args.discipline || disciplineOf({ ifc_class: f.args.ifc_class, kind: "mass" })) || M("architect");
     const zones = lp.landmark.commands.filter((c) => c.name === "zone"); // the Planner splits the site into zones first (each becomes an ISO 19650 volume)
+    const types = lp.landmark.commands.filter((c) => c.name === "type"); // wall and door types go in before any lane, because one discipline hosts another's doors
     const links = lp.landmark.commands.filter((c) => c.name === "connect"); // connections run once both ends exist
-    for (const c of lp.landmark.commands) { if (c.name === "family" || c.name === "zone" || c.name === "connect") continue; const m = ownerFor(c); if (c.as) refOwner[c.as] = m; push(m, c); }
+    for (const c of lp.landmark.commands) { if (c.name === "family" || c.name === "zone" || c.name === "connect" || c.name === "type") continue; const m = ownerFor(c); if (c.as) refOwner[c.as] = m; push(m, c); }
     const refs = {}; const R = (v) => (typeof v === "string" && /^\$[A-Za-z_][\w-]*$/.test(v) ? refs[v.slice(1)] ?? v : Array.isArray(v) ? v.map(R) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, R(x)])) : v);
     const exec = async (m, c) => { const r = await as(m, c.name, R(c.args)); if (c.as) refs[c.as] = r.data?.id; if (!r.ok) throw new Error(`${m.title}: ${c.name} refused: ${r.refusals?.[0]?.message}`); return r; };
     // a large project is delivered in work packages: each agent applies a batch (a rack row, a plant line-up) as one atomic,
@@ -81,6 +82,7 @@ export function installTeamUI({ bus, run, toast, sim }) {
     status(`Surveyor locating the site · Architect leading ${queues.size} designers in parallel…`);
     const geo = st.find((x) => x.name === "geolocate");
     const surveyor = (async () => { await as(M("surveyor"), "geolocate", geo.args); await sim.mapContext({ imagery: true, radius_m: id === "burj" ? 900 : dc ? 700 : 500 }); })();
+    for (const t of types) await exec(ownerFor(t), t);
     for (const f of fams) await exec(M("architect"), f);
     await Promise.all([surveyor, ...[...queues].map(([m, list]) => lane(m, list, gap))]);
     if (links.length) { const pe = M("power_distribution_engineer") || M("electrical_engineer") || M("architect"); status(`${pe.title}: connecting ${links.length} feeders and loops for the single-line diagram and schematics…`); await lane(pe, links, gap); }
