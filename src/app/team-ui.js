@@ -5,14 +5,15 @@ import { STAGES, ROLES, PROJECT_TYPES, ownerOf } from "../agents/team.js";
 import { disciplineOf } from "../coord/model-clash.js";
 import { landmarkProject, landmarkStages } from "./landmarks.js";
 import { DATACENTRE, DC_STAGES, dcProject, dcStages } from "./datacentre.js";
-import { DATACENTRE_US, DC_US_STAGES, dcUsProject, dcUsStages } from "./datacentre-us.js";
 // data centre pilots: id -> project, stages, asset register
-const DCS = { [DATACENTRE.id]: { project: dcProject, stages: dcStages, assets: DC_STAGES.assets }, [DATACENTRE_US.id]: { project: dcUsProject, stages: dcUsStages, assets: DC_US_STAGES.assets } };
+const DCS = { [DATACENTRE.id]: async () => ({ project: dcProject, stages: dcStages, assets: DC_STAGES.assets }),
+  // the US pilot loads on demand so the first page load stays inside the bundle budget
+  dc_abilene: async () => { const m = await import("./datacentre-us.js"); return { project: m.dcUsProject, stages: m.dcUsStages, assets: m.DC_US_STAGES.assets }; } };
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const LANDMARK_TYPE = { taj: "heritage", pisa: "heritage", fallingwater: "heritage", vitra: "building", burj: "building", [DATACENTRE.id]: "data_centre", [DATACENTRE_US.id]: "data_centre" };
+const LANDMARK_TYPE = { taj: "heritage", pisa: "heritage", fallingwater: "heritage", vitra: "building", burj: "building", [DATACENTRE.id]: "data_centre", dc_abilene: "data_centre" };
 
 export function installTeamUI({ bus, run, toast, sim }) {
   const busy = new Map(); // actor -> last activity time
@@ -45,7 +46,7 @@ export function installTeamUI({ bus, run, toast, sim }) {
 
   // ---------- run the delivery with the team ----------
   async function runDelivery(id) {
-    const DC = DCS[id]; const dc = !!DC; const lp = dc ? DC.project() : landmarkProject(id); const st = dc ? DC.stages() : landmarkStages(id); if (!lp) return; await window.__bimjaKernel;
+    const DC = DCS[id] ? await DCS[id]() : null; const dc = !!DC; const lp = dc ? DC.project() : landmarkProject(id); const st = dc ? DC.stages() : landmarkStages(id); if (!lp) return; await window.__bimjaKernel;
     const gap = dc ? 60 : 30; // the pilot is ~1,900 commands: the team works faster so the build plays in minutes
     const status = (t) => ($("#runStatus").textContent = t);
     const as = (m, name, args) => run(name, args, { actor: m.actor, apply: true }); // team mode: the person has let the team apply; every step is attributed and undoable
