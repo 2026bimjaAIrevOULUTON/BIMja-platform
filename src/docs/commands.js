@@ -51,7 +51,7 @@ export function installDocs(bus) {
     const d = D(); if (!a.keep) d.sheets = [];
     const m = bus.model; const add = (s) => { const id = `D${d.next++}`; d.sheets.push({ id, seq: seqOf(s.kind), ...s }); };
     add({ kind: "register", title: "Drawing register" });
-    if (bus.extra.site?.points?.length) { add({ kind: "site", title: "Site plan and grading" }); add({ kind: "site_section", title: "Site section S-S" }); }
+    const st = bus.extra.site; if (st?.points?.length || st?.plan) add({ kind: "site", title: "Site plan and grading" }); if (st?.points?.length) add({ kind: "site_section", title: "Site section S-S" });
     const cuts = m.data.drawing_plans;
     if (cuts?.length) cuts.forEach((c) => add({ kind: "plan", level: m.data.levels[0].id, cut_z: c.cut_z, title: c.title, view_title: c.title }));
     else for (const l of [...m.data.levels].sort((x, y) => x.elevation - y.elevation)) if (m.elements.some((e) => e.level === l.id && e.kind !== "roof")) add({ kind: "plan", level: l.id, title: `${l.name} plan` });

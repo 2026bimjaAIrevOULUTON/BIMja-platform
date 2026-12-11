@@ -214,23 +214,23 @@ export { bboxOf };
 import { siteSurfaces, footprint } from "../site/commands.js";
 /** Site plan: existing contours (major labelled), proposed contours, platform, building cut at 1.2 m, levels. Model mm. */
 export function sitePlanView(model, site) {
-  const v = siteSurfaces(site); const P = emptyPrims(); if (!v) return { prims: P, box: bboxOf(P), title: "Site plan", kind: "site" };
-  const M = (p) => [p[0] * 1000, p[1] * 1000]; const major = v.interval * 5;
-  for (const c of v.existing) { const isMaj = Math.abs(c.z / major - Math.round(c.z / major)) < 1e-6;
+  const v = siteSurfaces(site); const P = emptyPrims(); if (!v && !site.plan) return { prims: P, box: bboxOf(P), title: "Site plan", kind: "site" };
+  const M = (p) => [p[0] * 1000, p[1] * 1000]; const major = v?.interval * 5;
+  if (v) for (const c of v.existing) { const isMaj = Math.abs(c.z / major - Math.round(c.z / major)) < 1e-6;
     for (let i = 0; i < c.pts.length - 1; i++) P.lines.push({ p: [M(c.pts[i]), M(c.pts[i + 1])], layer: "ground", w: isMaj ? 0.35 : 0.13, dash: !!site.grading });
     if (isMaj && c.pts.length > 6) { const q = c.pts[Math.floor(c.pts.length / 2)]; P.texts.push({ at: M(q), text: c.z.toFixed(1), h: 2, layer: "level", align: "middle" }); } }
-  if (v.proposedContours) for (const c of v.proposedContours) for (let i = 0; i < c.pts.length - 1; i++) P.lines.push({ p: [M(c.pts[i]), M(c.pts[i + 1])], layer: "grading", w: 0.25 });
-  const b = v.tin.box; P.polys.push({ pts: [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(M), layer: "frame", fill: false, w: 0.18 });
-  if (site.plan) { const W = { boundary: 0.6, setback: 0.25, easement: 0.25, buildable: 0.18, road: 0.35, road_proposed: 0.35, building: 0.35, utility: 0.25, utility_proposed: 0.25, corridor: 0.25, tree: 0.13 };
-    const D = { setback: true, easement: true, buildable: true, utility_proposed: true, road_proposed: false };
-    const LY = { boundary: "C-PROP-BNDY", setback: "C-PROP-SETB", easement: "C-PROP-ESMT", buildable: "C-PROP-BLDB", road: "C-ROAD-EXST", road_proposed: "C-ROAD", building: "C-BLDG-EXST", utility: "C-UTIL-EXST", utility_proposed: "C-UTIL", corridor: "C-UTIL-CORR", tree: "L-PLNT-EXST" };
-    for (const f of site.plan.features) { const w = W[f.cls]; if (!w) continue;
-      if (f.type === "circle") { const c = f.pts[0]; const pts = Array.from({ length: 10 }, (_, k) => [c[0] + f.r * Math.cos((k / 10) * 2 * Math.PI), c[1] + f.r * Math.sin((k / 10) * 2 * Math.PI)]); P.polys.push({ pts: pts.map(M), layer: LY[f.cls], fill: false, w }); continue; }
+  if (v?.proposedContours) for (const c of v.proposedContours) for (let i = 0; i < c.pts.length - 1; i++) P.lines.push({ p: [M(c.pts[i]), M(c.pts[i + 1])], layer: "grading", w: 0.25 });
+  let b = v?.tin.box; if (b) P.polys.push({ pts: [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(M), layer: "frame", fill: false, w: 0.18 });
+  if (site.plan) { // class: NCS layer, line weight, dashed (1)
+    const T = { boundary: ["C-PROP-BNDY", 0.6], setback: ["C-PROP-SETB", 0.25, 1], easement: ["C-PROP-ESMT", 0.25, 1], buildable: ["C-PROP-BLDB", 0.18, 1], road: ["C-ROAD-EXST", 0.35], road_proposed: ["C-ROAD", 0.35], building: ["C-BLDG-EXST", 0.35], utility: ["C-UTIL-EXST", 0.25], utility_proposed: ["C-UTIL", 0.25, 1], corridor: ["C-UTIL-CORR", 0.25], tree: ["L-PLNT-EXST", 0.13] };
+    for (const f of site.plan.features) { if (!T[f.cls]) continue; const [layer, w, dash] = T[f.cls];
+      if (f.type === "circle") { const c = f.pts[0]; const pts = Array.from({ length: 10 }, (_, k) => [c[0] + f.r * Math.cos(k * 0.6283), c[1] + f.r * Math.sin(k * 0.6283)]); P.polys.push({ pts: pts.map(M), layer, w }); continue; }
       if (f.pts.length < 2 || f.type === "text") continue;
-      if (f.closed) P.polys.push({ pts: f.pts.map(M), layer: LY[f.cls], fill: false, w, dash: !!D[f.cls] });
-      else for (let i = 0; i < f.pts.length - 1; i++) P.lines.push({ p: [M(f.pts[i]), M(f.pts[i + 1])], layer: LY[f.cls], w, dash: !!D[f.cls] }); }
+      if (f.closed) P.polys.push({ pts: f.pts.map(M), layer, w, dash });
+      else for (let i = 0; i < f.pts.length - 1; i++) P.lines.push({ p: [M(f.pts[i]), M(f.pts[i + 1])], layer, w, dash }); }
     const bd = site.plan.boundary; if (bd) { const c = bd.pts.reduce((s, q) => [s[0] + q[0] / bd.pts.length, s[1] + q[1] / bd.pts.length], [0, 0]);
       P.texts.push({ at: M([c[0], c[1] + 20]), text: `PROPERTY ${(bd.area_m2 / 10000).toFixed(2)} ha (${(bd.area_m2 / 4046.8564).toFixed(1)} ac)`, h: 3, layer: "text", align: "middle" }); } }
+  if (!b) { const q = bboxOf(P); b = { x0: q.x0 / 1e3, y0: q.y0 / 1e3, x1: q.x1 / 1e3, y1: q.y1 / 1e3 }; } // a plan without a survey: its own extent
   if (site.grading) { P.polys.push({ pts: site.grading.pad.map(M), layer: "grading", fill: false, w: 0.5 });
     for (const q of site.grading.pad) P.texts.push({ at: M(q), text: `+${site.grading.pad_z.toFixed(3)}`, h: 2, layer: "level", align: "start", dy: 1 }); }
   const low = [...model.data.levels].sort((a, c) => a.elevation - c.elevation)[0];
@@ -240,7 +240,7 @@ export function sitePlanView(model, site) {
   const step = [5, 10, 20, 25, 50, 100, 200].find((s) => (b.x1 - b.x0) / s <= 8) || 500; const o = site.origin || [0, 0];
   for (let x = Math.ceil((b.x0 + o[0]) / step) * step; x <= b.x1 + o[0]; x += step) { const X = (x - o[0]) * 1000; P.lines.push({ p: [[X, b.y0 * 1000], [X, b.y0 * 1000 - 1500]], layer: "grid", w: 0.18 }); P.texts.push({ at: [X, b.y0 * 1000 - 4000], text: `E ${x}`, h: 2, layer: "grid", align: "middle" }); }
   for (let y = Math.ceil((b.y0 + o[1]) / step) * step; y <= b.y1 + o[1]; y += step) { const Y = (y - o[1]) * 1000; P.lines.push({ p: [[b.x0 * 1000, Y], [b.x0 * 1000 - 1500, Y]], layer: "grid", w: 0.18 }); P.texts.push({ at: [b.x0 * 1000 - 2000, Y], text: `N ${y}`, h: 2, layer: "grid", align: "end" }); }
-  const g = v.earthworks; const notes = [`Survey: ${site.sources.map((s) => s.name).join(", ")} · ${site.points.length} points · contours every ${v.interval} m (major ${major} m)`];
+  const g = v?.earthworks; const notes = v ? [`Survey: ${site.sources.map((s) => s.name).join(", ")} · ${site.points.length} points · contours every ${v.interval} m (major ${major} m)`] : ["No survey: no contours"];
   if (g) notes.push(`Earthworks: cut ${g.cut_m3.toFixed(1)} m³ · fill ${g.fill_m3.toFixed(1)} m³ · net ${g.net_m3.toFixed(1)} m³ (${g.net_m3 > 0 ? "surplus" : "import"}) · batters cut ${site.grading.cut_slope}:1, fill ${site.grading.fill_slope}:1 (H:V)`);
   notes.forEach((t, i) => P.texts.push({ at: [b.x0 * 1000, b.y1 * 1000 + 4000 + (notes.length - i) * 2500], text: t, h: 2.5, layer: "text", align: "start" }));
   return { prims: P, box: bboxOf(P), title: "Site plan", kind: "site" };

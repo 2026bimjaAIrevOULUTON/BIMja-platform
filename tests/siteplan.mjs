@@ -66,6 +66,15 @@ const text_ = typeof dxf === "string" ? dxf : dxf.dxf || dxf.text || JSON.string
 for (const L of ["C-PROP-BNDY", "C-PROP-SETB", "C-ROAD-EXST", "L-PLNT-EXST"]) assert.ok(text_.includes(L), `sheet layer ${L}`);
 assert.ok(text_.includes("PROPERTY 0.80 ha"), "property area note");
 
+// --- a CAD plan with no survey still gets a site sheet, and a re-import with the same name bumps the plan revision
+{ const b2 = installCore(new Bus()); const run2 = (n, a) => b2.execute({ name: n, args: a, actor: "agent:surveyor", apply: true });
+  assert.ok(run2("site_plan_import", { format: "dxf", name: "plan.dxf", data: DXF }).ok); const r1 = b2.extra.site.planRev;
+  assert.ok(run2("site_plan_import", { format: "dxf", name: "plan.dxf", data: DXF.replace("FM 707", "FM 708") }).ok); assert.ok(b2.extra.site.planRev > r1, "same-name re-import is a new revision");
+  run2("drawing_setup", { project_code: "SPO", standard: "us-ncs" }); run2("sheets_auto", {});
+  const s2 = b2.extra.docs.sheets.find((s) => s.kind === "site"); assert.ok(s2, "site sheet without a survey");
+  const d2 = run2("drawing", { sheet: s2.id, format: "dxf" }); assert.ok(d2.ok, JSON.stringify(d2.refusals)); const t2 = typeof d2.data === "string" ? d2.data : d2.data.dxf || d2.data.text || JSON.stringify(d2.data);
+  for (const L of ["C-PROP-BNDY", "C-ROAD-EXST"]) assert.ok(t2.includes(L), `plan-only sheet layer ${L}`); assert.ok(t2.includes("No survey"), "sheet says there is no survey"); }
+
 // --- arcs inside polylines (bulges): a cul-de-sac or a curved boundary must not come in as a straight chord
 { const semi = bulgePts([[0, 0, 0], [10, 0, 0]], [1, 0], false); // bulge 1 = half circle, anticlockwise, centre (5,0) r 5
   assert.ok(semi.length > 10, "arc tessellated"); for (const [x, y] of semi) assert.ok(Math.abs(Math.hypot(x - 5, y) - 5) < 1e-9, "points on the arc");

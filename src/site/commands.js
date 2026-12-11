@@ -90,7 +90,7 @@ export function installSite(bus) {
       a.plan = plan; delete a.data; delete a.base64; if (site.origin) a.origin = site.origin; // the log keeps the parsed plan, not the file
     }
     if (a.origin) site.origin ||= a.origin;
-    site.plan = plan;
+    site.plan = plan; site.planRev = (site.planRev || 0) + 1; // the site view redraws on a new revision, even for a same-name re-import
     const v = siteSurfaces(site); const ref = v ? (site.ffl ?? (Number.isFinite(v.tin.at(0, 0)) ? v.tin.at(0, 0) + 0.45 : (v.tin.box.z0 + v.tin.box.z1) / 2)) : null;
     const zAt = (q) => { if (!v) return 0; const z = v.tin.at(q[0], q[1]); return Number.isFinite(z) ? Math.round((z - ref) * 1000) : 0; };
     const mm = (pts) => pts.map((q) => [Math.round(q[0] * 1000), Math.round(q[1] * 1000)]);

@@ -43,7 +43,7 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
     const segs = {}; const push = (cls, a, b) => { const s = (segs[cls] ||= []); const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4));
       for (let k = 0; k < n; k++) { const p = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], q = [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]; s.push(p[0], zAt(...p), -p[1], q[0], zAt(...q), -q[1]); } };
     for (const f of plan.features) { if (f.type === "text" || f.type === "point" || f.type === "insert") continue;
-      if (f.type === "circle") { const c = f.pts[0]; const n = 12; for (let k = 0; k < n; k++) { const a0 = (k / n) * 2 * Math.PI, a1 = ((k + 1) / n) * 2 * Math.PI; push(f.cls, [c[0] + f.r * Math.cos(a0), c[1] + f.r * Math.sin(a0)], [c[0] + f.r * Math.cos(a1), c[1] + f.r * Math.sin(a1)]); } continue; }
+      if (f.type === "circle") { const c = f.pts[0]; for (let k = 0; k < 12; k++) { const a0 = k * 0.5236, a1 = a0 + 0.5236; push(f.cls, [c[0] + f.r * Math.cos(a0), c[1] + f.r * Math.sin(a0)], [c[0] + f.r * Math.cos(a1), c[1] + f.r * Math.sin(a1)]); } continue; }
       for (let i = 0; i < f.pts.length - (f.closed ? 0 : 1); i++) push(f.cls, f.pts[i], f.pts[(i + 1) % f.pts.length]); }
     for (const [cls, s] of Object.entries(segs)) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(s, 3)); const l = new THREE.LineSegments(g, planMat(cls)); l.userData = { site: true, planClass: cls }; l.renderOrder = 2; group.add(l); }
   }
@@ -97,8 +97,8 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
     const r = await run("survey_import", { format: "csv", name: `Terrain tiles z${zoom} around ${lat.toFixed(5)}, ${lon.toFixed(5)}`, data: rows.join("\n"), coords: "map" });
     $("#pinStatus").textContent = r.ok ? `${r.data.points} points from open elevation tiles (approx. ${Math.round((40075016 * Math.cos((lat * Math.PI) / 180)) / n / 256 * 2)} m spacing)` : r.refusals[0].message; setTimeout(() => viewer.fitObject(group), 50);
   }
-  let last = null; // redraw when the site state changes (any applied command, undo or redo)
-  bus.on((ev) => { if (ev.type !== "applied") return; const s = bus.extra.site; const key = s ? `${s.points?.length}|${s.points?.[0]}|${JSON.stringify(s.grading)}|${s.ffl}|${s.plan?.name}|${s.plan?.features?.length}` : ""; if (key !== last) { last = key; setTimeout(draw); } });
+  let last = null; // redraw when the site state changes (any applied command, undo or redo); every plan import bumps planRev
+  bus.on((ev) => { if (ev.type !== "applied") return; const s = bus.extra.site; const key = s ? `${s.points?.length}|${s.points?.[0]}|${JSON.stringify(s.grading)}|${s.ffl}|${s.planRev}` : ""; if (key !== last) { last = key; setTimeout(draw); } });
   draw();
   return { draw, terrainFromPin };
 }
