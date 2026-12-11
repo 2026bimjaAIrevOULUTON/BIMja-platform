@@ -88,6 +88,10 @@
       <div class="row"><label class="btn primary">Import survey…<input type="file" id="surveyFile" accept=".csv,.txt,.xyz,.pts,.dxf,.xml,.landxml,.las,.ply,.e57,.laz" hidden></label><select id="surveySample"><option value="">Sample survey</option><option value="sample-site.csv|csv">CSV points</option><option value="sample-site.dxf|dxf">DXF spot levels</option><option value="sample-site.xml|landxml">LandXML TIN</option></select></div>
       <p class="note">CSV/XYZ (E, N, Z), DXF (points, spot levels, 3D polylines, contours), LandXML, LAS point clouds (ground class used) and PLY. E57/LAZ: convert to LAS first.</p>
       <div id="siteInfo" class="note"></div>
+      <h4 class="sec">Site plan (CAD)</h4>
+      <div class="row"><label class="btn primary">Import site plan…<input type="file" id="sitePlanFile" accept=".dwg,.dxf" hidden></label><label class="note"><input type="checkbox" id="showPlan" checked> Linework</label></div>
+      <p class="note">DWG or DXF: boundary, setbacks, easements, roads, buildings, trees and utilities by layer. Map coordinates are placed on the georeference (true north).</p>
+      <div id="sitePlanInfo" class="note"></div>
       <h4 class="sec">Grading</h4>
       <div class="row"><label class="note">Margin mm <input id="gradeMargin" type="number" value="2000" style="width:80px"></label><label class="note">Plinth mm <input id="gradePlinth" type="number" value="450" style="width:70px"></label></div>
       <div class="row"><label class="note">Cut H:V <input id="gradeCut" type="number" value="1" step="0.5" style="width:60px"></label><label class="note">Fill H:V <input id="gradeFill" type="number" value="2" step="0.5" style="width:60px"></label><button class="btn primary" id="gradeBtn">Grade platform</button></div>

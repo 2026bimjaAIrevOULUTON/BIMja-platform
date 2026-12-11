@@ -1,0 +1,63 @@
+// Site plan CAD import: a DXF site plan (boundary, setback, road, building, trees, labels) reads by layer, lands on
+// the survey's origin, offers context commands per layer, and draws on the site plan sheet with NCS layer names.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Bus } from "../src/core/bus.js";
+import { installCore } from "../src/core/handlers.js";
+import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { dxfEntities, sitePlan, classOf } from "../src/site/siteplan.js";
+
+// --- a small site plan written the way CAD packages write R2000+ ASCII DXF (map coordinates, metres)
+const E0 = 482100, N0 = 2047280;
+const g = (...kv) => kv.join("\n");
+const lw = (layer, pts, closed = true) => g("0", "LWPOLYLINE", "8", layer, "90", pts.length, "70", closed ? 1 : 0, ...pts.flatMap(([x, y]) => ["10", (E0 + x).toFixed(3), "20", (N0 + y).toFixed(3)]));
+const text = (layer, x, y, s) => g("0", "TEXT", "8", layer, "10", (E0 + x).toFixed(3), "20", (N0 + y).toFixed(3), "40", "1.5", "1", s);
+const circle = (layer, x, y, r) => g("0", "CIRCLE", "8", layer, "10", (E0 + x).toFixed(3), "20", (N0 + y).toFixed(3), "40", r);
+const DXF = g("0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "6", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES",
+  lw("C-PROP-BNDY", [[0, 0], [100, 0], [100, 80], [0, 80]]),
+  text("C-PROP-BNDY", 50, 82, "LOT 7 BLOCK 2"),
+  lw("C-PROP-SETB", [[8, 8], [92, 8], [92, 72], [8, 72]]),
+  lw("C-ROAD-EXST", [[-10, -12], [110, -12], [110, -2], [-10, -2]]),
+  text("C-ROAD-EXST", 50, -7, "FM 707"),
+  lw("V-BLDG", [[70, 55], [85, 55], [85, 68], [70, 68]]),
+  lw("V-TOPO-MAJR", [[0, 20], [50, 22], [100, 25]], false),
+  circle("V-TREE", 20, 30, 3), circle("V-TREE", 30, 60, 4),
+  g("0", "ENDSEC", "0", "EOF"));
+
+// --- parser
+const r = dxfEntities(DXF); assert.ok(r.ok, r.error); assert.equal(r.units, 6);
+assert.equal(r.entities.length, 9);
+assert.equal(classOf("C-PROP-BNDY"), "boundary"); assert.equal(classOf("V-TREE"), "tree"); assert.equal(classOf("V-TOPO-MAJR"), "topo"); assert.equal(classOf("XYZ"), "other");
+const p = sitePlan(r.entities, { scale: 1 });
+assert.equal(Math.round(p.boundary.area_m2), 8000); assert.equal(Math.round(p.boundary.perimeter_m), 360);
+assert.equal(p.counts.tree, 2); assert.equal(p.counts.building, 1); assert.ok(!p.features.some((f) => f.cls === "topo"), "contours stay with the survey, not the plan");
+assert.equal(p.features.find((f) => f.cls === "road").label, "FM 707");
+assert.equal(dxfEntities("not a dxf").ok, false);
+
+// --- command, after the survey so both share one origin
+const b = installCore(new Bus()); const run = (n, a) => b.execute({ name: n, args: a, actor: "agent:surveyor" });
+assert.ok(run("script", { commands: SAMPLE_HOUSE }).ok);
+assert.ok(run("survey_import", { format: "csv", name: "sample-site.csv", data: readFileSync("public/survey/sample-site.csv", "utf8") }).ok);
+const o = b.extra.site.origin; assert.ok(o, "survey sets the local origin");
+const imp = run("site_plan_import", { format: "dxf", name: "Existing site plan", data: DXF });
+assert.ok(imp.ok, JSON.stringify(imp.refusals));
+const d = imp.data; assert.equal(d.coords, "map"); assert.equal(d.boundary.area_ha, 0.8); assert.equal(d.boundary.vertices, 4);
+assert.deepEqual(d.boundary.plot_mm[0], [Math.round((E0 - o[0]) * 1000), Math.round((N0 - o[1]) * 1000)], "boundary on the survey origin");
+assert.ok(d.labels.includes("boundary: LOT 7 BLOCK 2"));
+const lay = Object.fromEntries(d.layers.map((l) => [l.layer, l]));
+assert.equal(lay["C-ROAD-EXST"].count, 1); assert.equal(lay["A-BUILDING-EXST"].count, 1); assert.equal(lay["L-PLNT-EXST"].count, 2);
+const log = b.log.at(-1); assert.ok(log.args.plan && log.args.data == null, "the log keeps the parsed plan, not the file");
+// the context commands run as offered
+for (const l of d.layers) assert.ok(run("script", { commands: l.commands, atomic: true }).ok, l.layer);
+// bad input is refused without a change
+const rev = b.rev; assert.equal(run("site_plan_import", { format: "dxf", data: "0\nEOF" }).ok, false); assert.equal(b.rev, rev);
+assert.equal(run("site_plan_import", { format: "dwg", data: "x" }).ok, false);
+
+// --- sheet: the site plan carries the property line on NCS layers, and the DXF export keeps them
+run("drawing_setup", { project_code: "SPI", standard: "us-ncs" }); run("sheets_auto", {});
+const sp = b.extra.docs.sheets.find((s) => s.kind === "site"); assert.ok(sp, "site sheet");
+const dxf = run("drawing", { sheet: sp.id, format: "dxf" }).data;
+const text_ = typeof dxf === "string" ? dxf : dxf.dxf || dxf.text || JSON.stringify(dxf);
+for (const L of ["C-PROP-BNDY", "C-PROP-SETB", "C-ROAD-EXST", "L-PLNT-EXST"]) assert.ok(text_.includes(L), `sheet layer ${L}`);
+assert.ok(text_.includes("PROPERTY 0.80 ha"), "property area note");
+console.log("siteplan ok:", d.counts, d.layers.map((l) => `${l.layer} ${l.count}`).join(", "));

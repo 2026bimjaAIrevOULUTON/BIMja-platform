@@ -2,6 +2,8 @@
 // State: bus.extra.site. Plan units in commands: model millimetres for anything the user draws (pad), survey
 // metres for levels (FFL, pad level). The site local frame is the model frame: x, y in metres = model mm / 1000.
 import { parseSurvey, thin } from "./survey.js";
+import { dxfEntities, sitePlan, UNIT_M } from "./siteplan.js";
+import { readDWG } from "./dwg.js";
 import { buildTIN, heightGrid, contours, grade, autoInterval, gridTriangles } from "./terrain.js";
 import { mapToLocal } from "../geo/geo.js";
 import { offsetPolygon, polygonArea } from "../author/geom.js";
@@ -60,6 +62,54 @@ export function installSite(bus) {
     if (a.origin) site.origin = a.origin;
     const v = siteSurfaces(site); const b = v.tin.box;
     return { points: site.points.length, triangles: v.tin.triangles.length / 3, extent_m: [+(b.x1 - b.x0).toFixed(1), +(b.y1 - b.y0).toFixed(1)], levels_m: [+b.z0.toFixed(3), +b.z1.toFixed(3)], contour_interval_m: v.interval, contours: v.existing.length, source: info };
+  });
+
+
+  // Site plan linework from CAD: boundary, setbacks, easements, roads, buildings, trees, utilities (DXF, or DWG through
+  // the separately loaded DWG reader). Keeps the plan in the site state (local metres, true north, like the survey) and
+  // returns layered commands that model the context (roads, existing buildings, trees) for a script.
+  bus.register("site_plan_import", (a) => {
+    const site = S(); let plan = a.plan;
+    if (!plan) {
+      const fmt = String(a.format || "dxf").toLowerCase(); if (!["dxf", "dwg"].includes(fmt)) fail("format: dxf or dwg");
+      if (a.data == null && a.base64 == null) fail(fmt === "dwg" ? "give the DWG as base64" : "give the DXF as data (text) or base64");
+      let ents, units;
+      if (fmt === "dwg") { if (a.base64 == null) fail("a DWG is binary: pass base64"); const r = readDWG(b64(a.base64)); if (!r.ok) fail(r.error, r.code || "bad_arg"); ents = r.entities; units = r.units; }
+      else { const text = a.data != null ? a.data : new TextDecoder().decode(b64(a.base64)); const r = dxfEntities(text); if (!r.ok) fail(r.error); ents = r.entities; units = r.units; }
+      const scale = a.scale != null ? +a.scale : UNIT_M[units] ?? 1; if (!(scale > 0)) fail("scale: metres per drawing unit, > 0");
+      const p = sitePlan(ents, { layers: a.layers || null, scale });
+      if (!p.features.length) fail("no site plan linework found: boundary, roads, buildings, trees… on named layers");
+      const anchor = bus.extra.geo?.anchor; const first = p.boundary?.pts[0] || p.features[0].pts[0];
+      const coords = a.coords || (Math.abs(first[0]) > 20000 ? "map" : "local");
+      let T = (q) => q;
+      if (coords === "map" && anchor && Number.isFinite(anchor.easting)) T = (q) => { const l = mapToLocal([q[0], q[1], 0], anchor); return [+l[0].toFixed(3), +l[1].toFixed(3)]; };
+      else if (coords === "map") { const all = (p.boundary?.pts || p.features.flatMap((f) => f.pts)); site.origin ||= [Math.round(all.reduce((s, q) => s + q[0], 0) / all.length), Math.round(all.reduce((s, q) => s + q[1], 0) / all.length)]; const o = site.origin; T = (q) => [+(q[0] - o[0]).toFixed(3), +(q[1] - o[1]).toFixed(3)]; }
+      const keep = (f) => ({ ...f, pts: f.pts.map(T) });
+      plan = { name: String(a.name || `site plan (${fmt})`).slice(0, 80), format: fmt, coords, units_m: scale, boundary: p.boundary ? { ...p.boundary, pts: p.boundary.pts.map(T) } : null,
+        features: p.features.filter((f) => f.cls !== "other" || f.type !== "text").map(keep), counts: p.counts, layers: p.layers };
+      a.plan = plan; delete a.data; delete a.base64; if (site.origin) a.origin = site.origin; // the log keeps the parsed plan, not the file
+    }
+    if (a.origin) site.origin ||= a.origin;
+    site.plan = plan;
+    const v = siteSurfaces(site); const ref = v ? (site.ffl ?? (Number.isFinite(v.tin.at(0, 0)) ? v.tin.at(0, 0) + 0.45 : (v.tin.box.z0 + v.tin.box.z1) / 2)) : null;
+    const zAt = (q) => { if (!v) return 0; const z = v.tin.at(q[0], q[1]); return Number.isFinite(z) ? Math.round((z - ref) * 1000) : 0; };
+    const mm = (pts) => pts.map((q) => [Math.round(q[0] * 1000), Math.round(q[1] * 1000)]);
+    const cen = (pts) => pts.reduce((s, q) => [s[0] + q[0] / pts.length, s[1] + q[1] / pts.length], [0, 0]);
+    const L = {}; const add = (layer, title, discipline, cmd) => (L[layer] ||= { layer, title, discipline, commands: [] }).commands.push(cmd);
+    let nb = 0, nt = 0;
+    for (const f of plan.features) {
+      if ((f.cls === "road" || f.cls === "road_proposed") && f.closed) add(f.cls === "road" ? "C-ROAD-EXST" : "C-ROAD", f.cls === "road" ? "Existing roads (site plan)" : "Proposed roads (site plan)", "C",
+        { name: "mass", args: { name: f.label ? f.label.slice(0, 60) : f.cls === "road" ? "Existing road" : "Proposed road", outline: mm(f.pts), base: zAt(cen(f.pts)) - 150, height: 150, ifc_class: "IfcSlab", discipline: "C", layer: f.cls === "road" ? "C-ROAD-EXST" : "C-ROAD", material: "Asphalt", color: "#55585c" } });
+      else if (f.cls === "building" && f.closed) add("A-BUILDING-EXST", "Existing buildings (site plan, height assumed 6 m)", "A",
+        { name: "mass", args: { name: `${f.label ? f.label.slice(0, 50) : `Existing building ${++nb}`} (context massing, approximate)`, outline: mm(f.pts), base: zAt(cen(f.pts)), height: 6000, ifc_class: "IfcBuildingElementProxy", discipline: "A", layer: "A-BUILDING-EXST", color: "#d9d4ca" } });
+      else if (f.cls === "tree" && f.type === "circle") { const r = Math.max(1, Math.min(9, f.r)); const c = f.pts[0]; nt++;
+        add("L-PLNT-EXST", "Existing trees (site plan, canopy from the drawn radius)", "L", { name: "revolve", args: { name: `Existing tree ${nt}`, center: [Math.round(c[0] * 1000), Math.round(c[1] * 1000)], base: zAt(c),
+          profile: [[0, 0], [150, 0], [150, Math.round(r * 600)], [Math.round(r * 1000), Math.round(r * 1100)], [Math.round(r * 700), Math.round(r * 2100)], [0, Math.round(r * 2400)]], segments: 8, ifc_class: "IfcGeographicElement", discipline: "L", layer: "L-PLNT-EXST", material: "Vegetation", color: "#5b7a3a" } }); }
+    }
+    const b = plan.boundary; const lim = a.max_trees ?? 400; if (L["L-PLNT-EXST"]?.commands.length > lim) { const t = L["L-PLNT-EXST"]; const step = t.commands.length / lim; t.title += `, ${lim} of ${t.commands.length} shown`; t.commands = Array.from({ length: lim }, (_, i) => t.commands[Math.floor(i * step)]); }
+    return { name: plan.name, coords: plan.coords, counts: plan.counts, boundary: b ? { area_m2: b.area_m2, area_ha: +(b.area_m2 / 10000).toFixed(2), perimeter_m: b.perimeter_m, vertices: b.pts.length, plot_mm: mm(b.pts) } : null,
+      labels: [...new Set(plan.features.filter((f) => f.label).map((f) => `${f.cls}: ${f.label}`))].slice(0, 30), layers: Object.values(L).map((l) => ({ ...l, count: l.commands.length })),
+      run: "script each layer's commands to model the context; drawing_setup {plot: boundary.plot_mm} for the authority sheets" };
   });
 
   bus.register("site_pin", (a) => {

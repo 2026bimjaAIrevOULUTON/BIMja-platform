@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { siteSurfaces } from "../site/commands.js";
 import { gridTriangles } from "../site/terrain.js";
 import { proj4 } from "../geo/geo.js";
+import { loadDWG, dwgReady } from "../site/dwg.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -17,12 +18,15 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
   const mats = { ex: new THREE.MeshStandardMaterial({ color: 0x8c7a5b, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     pr: new THREE.MeshStandardMaterial({ color: 0xb9ab8c, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     cl: new THREE.LineBasicMaterial({ color: 0x3b3326 }), cp: new THREE.LineBasicMaterial({ color: 0xffffff }) };
+  // site plan linework colours by class (boundary red, easements amber, roads grey, trees green, utilities blue)
+  const PLAN_COL = { boundary: 0xe63346, setback: 0xff8a65, easement: 0xf2b134, buildable: 0xc8ff3d, road: 0x2b2b2b, road_proposed: 0x5adcff, building: 0x6b5b4b, tree: 0x2e7d32, utility: 0x1e88e5, utility_proposed: 0x42a5f5, corridor: 0x8d6e63, control: 0xffffff, other: 0x9e9e9e };
+  const planMats = {}; const planMat = (cls) => (planMats[cls] ||= new THREE.LineBasicMaterial({ color: PLAN_COL[cls] ?? 0x9e9e9e, depthTest: true }));
   const ref = (site, v) => site.ffl ?? (Number.isFinite(v.tin.at(0, 0)) ? v.tin.at(0, 0) + 0.45 : (v.tin.box.z0 + v.tin.box.z1) / 2);
 
   function draw() {
     group.children.slice().forEach((c) => { c.geometry?.dispose(); group.remove(c); });
     const site = bus.extra.site; const v = site?.points?.length ? siteSurfaces(site) : null; info(v);
-    if (!v) { viewer.fit?.(); return; }
+    if (!v) { if (site?.plan) drawPlan(site.plan, () => 0.05); viewer.fit?.(); return; }
     const w = document.getElementById("welcome"); if (w) w.hidden = true; // the survey is now the thing on screen
     const z0 = ref(site, v); const show = $("#showTerrain").checked, showC = $("#showContours").checked;
     const mesh = (grid, mat) => { const T = gridTriangles(grid, 1); const pos = new Float32Array(T.length); for (let i = 0; i < T.length; i += 3) { pos[i] = T[i]; pos[i + 1] = T[i + 2] - z0; pos[i + 2] = -T[i + 1]; }
@@ -31,7 +35,17 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
     if (showC) for (const [list, mat, lift] of [[v.proposed ? v.proposedContours : v.existing, v.proposed ? mats.cp : mats.cl, 0.03]]) {
       const pts = []; for (const c of list) for (let i = 0; i < c.pts.length - 1; i++) pts.push(c.pts[i][0], c.z - z0 + lift, -c.pts[i][1], c.pts[i + 1][0], c.z - z0 + lift, -c.pts[i + 1][1]);
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); group.add(new THREE.LineSegments(g, mat)); }
+    if (site.plan) drawPlan(site.plan, (x, y) => { const z = v.tin.at(x, y); return (Number.isFinite(z) ? z : z0) - z0 + 0.25; });
     viewer.grid.visible = !show;
+  }
+  function drawPlan(plan, zAt) {
+    if ($("#showPlan")?.checked === false) return;
+    const segs = {}; const push = (cls, a, b) => { const s = (segs[cls] ||= []); const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4));
+      for (let k = 0; k < n; k++) { const p = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], q = [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]; s.push(p[0], zAt(...p), -p[1], q[0], zAt(...q), -q[1]); } };
+    for (const f of plan.features) { if (f.type === "text" || f.type === "point" || f.type === "insert") continue;
+      if (f.type === "circle") { const c = f.pts[0]; const n = 12; for (let k = 0; k < n; k++) { const a0 = (k / n) * 2 * Math.PI, a1 = ((k + 1) / n) * 2 * Math.PI; push(f.cls, [c[0] + f.r * Math.cos(a0), c[1] + f.r * Math.sin(a0)], [c[0] + f.r * Math.cos(a1), c[1] + f.r * Math.sin(a1)]); } continue; }
+      for (let i = 0; i < f.pts.length - (f.closed ? 0 : 1); i++) push(f.cls, f.pts[i], f.pts[(i + 1) % f.pts.length]); }
+    for (const [cls, s] of Object.entries(segs)) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(s, 3)); const l = new THREE.LineSegments(g, planMat(cls)); l.userData = { site: true, planClass: cls }; l.renderOrder = 2; group.add(l); }
   }
   function info(v) {
     const site = bus.extra.site;
@@ -50,6 +64,15 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
   $("#pinTerrain").onclick = () => terrainFromPin().catch((e) => { $("#pinStatus").textContent = ""; toast(`Terrain tiles: ${e.message}`); });
   $("#gradeBtn").onclick = async () => { const r = await run("site_grade", { margin: +$("#gradeMargin").value, plinth: +$("#gradePlinth").value, cut_slope: +$("#gradeCut").value, fill_slope: +$("#gradeFill").value });
     if (r.ok) toast(`Cut ${r.data.cut_m3} m³ · fill ${r.data.fill_m3} m³ · net ${r.data.net_m3} m³`); else toast(r.refusals[0].message); };
+  $("#sitePlanFile").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    const fmt = f.name.toLowerCase().endsWith(".dwg") ? "dwg" : "dxf"; const buf = new Uint8Array(await read(f));
+    if (fmt === "dwg" && !dwgReady()) { toast("Loading the DWG reader (LibreDWG, about 10 MB)…"); try { await loadDWG(); } catch (err) { toast(`DWG reader: ${err.message}. Save the drawing as DXF instead.`); return; } }
+    let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    const r = await run("site_plan_import", { format: fmt, name: f.name, base64: btoa(bin) });
+    if (!r.ok) { toast(r.refusals[0].message); return; }
+    const d = r.data; $("#sitePlanInfo").innerHTML = `${esc(d.name)}<br>${d.boundary ? `Boundary ${d.boundary.area_ha} ha, ${d.boundary.perimeter_m} m perimeter · ` : ""}${Object.entries(d.counts).map(([k, n]) => `${esc(k)} ${n}`).join(" · ")}`;
+    toast(d.boundary ? `Site plan: ${d.boundary.area_ha} ha boundary, ${d.layers.reduce((s, l) => s + l.count, 0)} context elements ready to model` : "Site plan imported"); setTimeout(() => viewer.fitObject(group), 50); };
+  $("#showPlan").onchange = draw;
   $("#siteClear").onclick = () => run("site_clear", {});
   $("#showTerrain").onchange = draw; $("#showContours").onchange = draw;
 
@@ -75,7 +98,7 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
     $("#pinStatus").textContent = r.ok ? `${r.data.points} points from open elevation tiles (approx. ${Math.round((40075016 * Math.cos((lat * Math.PI) / 180)) / n / 256 * 2)} m spacing)` : r.refusals[0].message; setTimeout(() => viewer.fitObject(group), 50);
   }
   let last = null; // redraw when the site state changes (any applied command, undo or redo)
-  bus.on((ev) => { if (ev.type !== "applied") return; const s = bus.extra.site; const key = s ? `${s.points?.length}|${s.points?.[0]}|${JSON.stringify(s.grading)}|${s.ffl}` : ""; if (key !== last) { last = key; setTimeout(draw); } });
+  bus.on((ev) => { if (ev.type !== "applied") return; const s = bus.extra.site; const key = s ? `${s.points?.length}|${s.points?.[0]}|${JSON.stringify(s.grading)}|${s.ffl}|${s.plan?.name}|${s.plan?.features?.length}` : ""; if (key !== last) { last = key; setTimeout(draw); } });
   draw();
   return { draw, terrainFromPin };
 }

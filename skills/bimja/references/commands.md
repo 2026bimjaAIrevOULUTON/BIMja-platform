@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-226 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+227 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -141,6 +141,7 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 | Command | What it does | Args | Kind |
 |---|---|---|---|
 | `survey_import` | Import survey data as terrain: CSV/XYZ points (E,N,Z), DXF (spot levels, 3D polylines, contours with elevation, 3DFACE), LandXML (TIN or CgPoints), LAS point cloud (ground class), PLY. Map coordinates follow the georeference, or set the site origin | `format`: csv\|xyz\|dxf\|landxml\|las\|ply; `data`: text?; `base64`: binary (LAS/PLY)?; `name`: string?; `merge`: boolean?; `coords`: map\|local?<br>e.g. `{"format":"csv","data":"Easting,Northing,Level\n482150,2047320,512.4\n…"}` | write |
+| `site_plan_import` | Import a CAD site plan (DXF, or DWG through the separately loaded LibreDWG reader): property boundary with area, setbacks, easements, buildable zone, roads, existing buildings, trees, utilities and corridors, classified by layer (US National CAD Standard and common names, or your own layer map). Map coordinates follow the georeference (true north); returns layered commands that model roads, buildings and trees | `format`: dxf\|dwg; `data`: DXF text?; `base64`: DWG or DXF bytes?; `name`: string?; `layers`: {class: layer regex}?; `scale`: m per drawing unit?; `coords`: map\|local?; `max_trees`: number?<br>e.g. `{"format":"dxf","name":"Existing site plan","data":"0\nSECTION\n2\nENTITIES\n…"}` | write |
 | `site_pin` | Pin the site from a map location (lat/lon, e.g. a Google Maps pin); suggests the UTM CRS | `lat`: deg; `lon`: deg; `label`: string?<br>e.g. `{"lat":18.5204,"lon":73.8567}` | write |
 | `site_grade` | Grade a building platform: pad around the footprint (or pad:[[x,y]] mm) at FFL minus plinth, cut/fill batters (H:V) daylighting into the survey; returns cut, fill and net volumes | `pad`: [[x,y],...] mm?; `margin`: mm?; `ffl`: m?; `plinth`: mm?; `cut_slope`: H:V?; `fill_slope`: H:V?<br>e.g. `{"margin":2000,"cut_slope":1,"fill_slope":2}` | write |
 | `site_report` | Survey and earthworks summary: sources, extent, levels, contour interval, FFL, cut/fill | —<br>e.g. `{}` | read |

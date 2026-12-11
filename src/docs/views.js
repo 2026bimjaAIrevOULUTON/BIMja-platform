@@ -221,6 +221,16 @@ export function sitePlanView(model, site) {
     if (isMaj && c.pts.length > 6) { const q = c.pts[Math.floor(c.pts.length / 2)]; P.texts.push({ at: M(q), text: c.z.toFixed(1), h: 2, layer: "level", align: "middle" }); } }
   if (v.proposedContours) for (const c of v.proposedContours) for (let i = 0; i < c.pts.length - 1; i++) P.lines.push({ p: [M(c.pts[i]), M(c.pts[i + 1])], layer: "grading", w: 0.25 });
   const b = v.tin.box; P.polys.push({ pts: [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(M), layer: "frame", fill: false, w: 0.18 });
+  if (site.plan) { const W = { boundary: 0.6, setback: 0.25, easement: 0.25, buildable: 0.18, road: 0.35, road_proposed: 0.35, building: 0.35, utility: 0.25, utility_proposed: 0.25, corridor: 0.25, tree: 0.13 };
+    const D = { setback: true, easement: true, buildable: true, utility_proposed: true, road_proposed: false };
+    const LY = { boundary: "C-PROP-BNDY", setback: "C-PROP-SETB", easement: "C-PROP-ESMT", buildable: "C-PROP-BLDB", road: "C-ROAD-EXST", road_proposed: "C-ROAD", building: "C-BLDG-EXST", utility: "C-UTIL-EXST", utility_proposed: "C-UTIL", corridor: "C-UTIL-CORR", tree: "L-PLNT-EXST" };
+    for (const f of site.plan.features) { const w = W[f.cls]; if (!w) continue;
+      if (f.type === "circle") { const c = f.pts[0]; const pts = Array.from({ length: 10 }, (_, k) => [c[0] + f.r * Math.cos((k / 10) * 2 * Math.PI), c[1] + f.r * Math.sin((k / 10) * 2 * Math.PI)]); P.polys.push({ pts: pts.map(M), layer: LY[f.cls], fill: false, w }); continue; }
+      if (f.pts.length < 2 || f.type === "text") continue;
+      if (f.closed) P.polys.push({ pts: f.pts.map(M), layer: LY[f.cls], fill: false, w, dash: !!D[f.cls] });
+      else for (let i = 0; i < f.pts.length - 1; i++) P.lines.push({ p: [M(f.pts[i]), M(f.pts[i + 1])], layer: LY[f.cls], w, dash: !!D[f.cls] }); }
+    const bd = site.plan.boundary; if (bd) { const c = bd.pts.reduce((s, q) => [s[0] + q[0] / bd.pts.length, s[1] + q[1] / bd.pts.length], [0, 0]);
+      P.texts.push({ at: M([c[0], c[1] + 20]), text: `PROPERTY ${(bd.area_m2 / 10000).toFixed(2)} ha (${(bd.area_m2 / 4046.8564).toFixed(1)} ac)`, h: 3, layer: "text", align: "middle" }); } }
   if (site.grading) { P.polys.push({ pts: site.grading.pad.map(M), layer: "grading", fill: false, w: 0.5 });
     for (const q of site.grading.pad) P.texts.push({ at: M(q), text: `+${site.grading.pad_z.toFixed(3)}`, h: 2, layer: "level", align: "start", dy: 1 }); }
   const low = [...model.data.levels].sort((a, c) => a.elevation - c.elevation)[0];
