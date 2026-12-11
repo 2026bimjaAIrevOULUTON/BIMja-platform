@@ -19,13 +19,29 @@ const WORDS = [
 const IRREGULAR = "built|made|done|given|taken|shown|seen|written|set|put|held|kept|laid|left|cut|run|sent|found|known|chosen|broken|drawn|fixed|shut";
 const PASSIVE = new RegExp(`\\b(?:am|is|are|was|were|be|been|being)\\s+(?:(?:not|also|then|already|still|always|never|\\w+ly)\\s+)*(?:\\w{3,}ed|${IRREGULAR})\\b`, "i");
 const CONTRACTION = /\b(?:\w+n['’]t|\w+['’](?:re|ll|ve|d|m)|(?:it|that|there|here|what|let|he|she)['’]s)\b/i;
-const ABBREV = ["e.g.", "i.e.", "etc.", "approx.", "no.", "dwg.", "ref.", "fig.", "vs.", "min.", "max.", "mm.", "m."];
+// Units such as "mm." and "m." are left out on purpose: in site text they usually end a sentence ("Cover is 25 mm.").
+const ABBREV = ["e.g.", "i.e.", "etc.", "approx.", "no.", "dwg.", "ref.", "fig.", "vs.", "min.", "max."];
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// An abbreviation counts only as a whole token, and only when the sentence plainly goes on after it
+// (a lower-case word, a digit, a bracket or punctuation), so "etc. Check" still ends a sentence.
+// Case-sensitive on purpose so the lookahead's lower-case test holds; capitalised forms ("No. 5") are listed too.
+const ABBREV_FORMS = ABBREV.flatMap((a) => [a, a[0].toUpperCase() + a.slice(1)]);
+const ABBREV_RE = new RegExp(`(^|[^A-Za-z0-9])(${ABBREV_FORMS.map(esc).join("|")})(?=\\s+[a-z0-9(\\[]|[,;:)\\]])`, "g");
 
 const split = (para) => {
-  let t = para; ABBREV.forEach((a, i) => { t = t.split(a).join(a.replace(/\./g, `\u0001${i}\u0002`)); });
-  return t.split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])|\n+/).map((s) => s.replace(/\u0001\d+\u0002/g, ".").trim()).filter(Boolean);
+  const t = para.replace(ABBREV_RE, (m, pre, ab) => pre + ab.replace(/\./g, "\u0001"));
+  return t.split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])|\n+/).map((s) => s.replace(/\u0001/g, ".").trim()).filter(Boolean);
 };
 const wordCount = (s) => (s.match(/[A-Za-z0-9][A-Za-z0-9'’./-]*/g) || []).length;
+
+// A leading "Then" opens one instruction; "If ..., then ..." is one conditional step. A semicolon, "and then",
+// or "then" joining two actions ("Close the valve, then check the gauge") is more than one instruction.
+const CONDITIONAL = /^(?:if|when|once|after|before|where|unless|as soon as)\b/i;
+function multipleInstructions(sentence) {
+  const body = sentence.trim().replace(/^then\b,?\s*/i, "");
+  if (/;/.test(body) || /\band\s+then\b/i.test(body)) return true;
+  return /\bthen\b/i.test(body) && !CONDITIONAL.test(body);
+}
 
 export function checkSentence(sentence, mode = "description") {
   const out = []; const words = wordCount(sentence); const limit = LIMITS[mode];
@@ -33,7 +49,7 @@ export function checkSentence(sentence, mode = "description") {
   for (const { w, to, re } of WORDS) { const m = sentence.match(re); if (m) out.push({ rule: "word", severity: "info", message: `"${m[0]}": use a simpler word`, suggestion: `${to}` }); }
   if (PASSIVE.test(sentence)) out.push({ rule: "passive", severity: "info", message: `May be passive voice: "${sentence.match(PASSIVE)[0]}"`, suggestion: "Say who does the action: 'The contractor installs the duct'." });
   if (CONTRACTION.test(sentence)) out.push({ rule: "contraction", severity: "info", message: `Contraction "${sentence.match(CONTRACTION)[0]}"`, suggestion: "Write the full words." });
-  if (mode === "procedure" && (/;/.test(sentence) || /\b(?:and then|then)\b/i.test(sentence) || /,\s*(?:and\s+)?then\b/i.test(sentence)))
+  if (mode === "procedure" && multipleInstructions(sentence))
     out.push({ rule: "one-instruction", severity: "warn", message: "More than one instruction in one sentence", suggestion: "Write one instruction per sentence." });
   return { words, findings: out };
 }

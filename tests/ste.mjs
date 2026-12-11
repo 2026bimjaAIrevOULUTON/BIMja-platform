@@ -35,10 +35,20 @@ assert.ok(!rules("The engineer's drawing shows the vent.").includes("contraction
 assert.ok(rules("Close the valve; check the gauge.", "procedure").includes("one-instruction"));
 assert.ok(rules("Close the valve and then check the gauge.", "procedure").includes("one-instruction"));
 assert.ok(!rules("Close the valve; check the gauge.", "description").includes("one-instruction"));
+assert.ok(rules("Close the valve, then check the gauge.", "procedure").includes("one-instruction"));
+assert.ok(!rules("Then check the gauge.", "procedure").includes("one-instruction"), "a leading Then opens one instruction");
+assert.ok(!rules("If the gauge reads zero, then close the valve.", "procedure").includes("one-instruction"), "a conditional step is one instruction");
+assert.equal(checkText("Close the valve. Then check the gauge reads zero.", "procedure").score, 100, "the registry example is clean");
 
 // sentence splitting: abbreviations and lines
 assert.equal(checkText("Use a fixing, e.g. a bolt, at each end. Check it.").sentences, 2);
 assert.equal(checkText("Close the valve.\nCheck the gauge.\nRecord the value.", "procedure").sentences, 3);
+assert.equal(checkText("Inspect the beam. Check the fixing.", "procedure").sentences, 2, "a word ending in m is not an abbreviation");
+assert.equal(checkText("Cover is 25 mm. Spec needs 40 mm.").sentences, 2, "a unit can end a sentence");
+assert.equal(checkText("Fit bolts, washers etc. Check them.").sentences, 2, "etc. before a capital ends a sentence");
+assert.equal(checkText("Fit washers etc. at each end. Check them.").sentences, 2);
+assert.equal(checkText("See dwg. no. 12 for the detail. Check it.").sentences, 2);
+assert.equal(checkText("Tighten the piano. Check it.").sentences, 2, "abbreviations match whole tokens only");
 
 // paragraph length (description only)
 const para = Array(7).fill("The wall is dry.").join(" ");
