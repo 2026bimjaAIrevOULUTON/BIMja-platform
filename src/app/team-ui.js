@@ -57,7 +57,9 @@ export function installTeamUI({ bus, run, toast, sim }) {
     await as(P, "team_assemble", { type: LANDMARK_TYPE[id], reset: true }); const T = team(); const M = (rid) => T.find((m) => m.id === rid);
     // design queues: each command goes to the agent that owns its discipline; cuts and copies stay with the owner of what they change
     const refOwner = {}; const famOwner = {}; const queues = new Map(); const push = (m, c) => { if (!queues.has(m)) queues.set(m, []); queues.get(m).push(c); };
-    const ownerFor = (c) => { const a = c.args; if (c.owner && M(c.owner)) return M(c.owner); if (c.name === "family") return M("architect");
+    const ownerFor = (c) => { const a = c.args; const host = ["door", "window"].includes(c.name) && typeof a.wall === "string" && a.wall.startsWith("$") ? refOwner[a.wall.slice(1)] : null;
+      if (host) return host; // a door goes to whoever owns its wall, so it runs after the wall in the same lane
+      if (c.owner && M(c.owner)) return M(c.owner); if (c.name === "family") return M("architect");
       if (["boolean", "opening", "array"].includes(c.name)) return refOwner[String(a.base || a.target || a.source).slice(1)] || M("architect");
       if (c.name === "place") return famOwner[a.family] || M("architect");
       return ownerOf(T, a.discipline || disciplineOf({ ifc_class: a.ifc_class, kind: "mass" })) || M("architect"); };
