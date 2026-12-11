@@ -65,7 +65,7 @@ export const DATACENTRE_US = {
 
 const R = (code, description, ifc_class, basis, unit, rate) => ({ code, description, match: { ifc_class }, basis, unit, rate });
 export const DC_US_STAGES = {
-  site: { lat: 32.426712, lon: -99.621404, height_m: 559.5, timezone: -6, orient_deg: 0, label: "Hypothetical greenfield parcel near Abilene, Taylor County, Texas: campus SW corner at UTM 14N 441578 E 3587905 N (not a surveyed parcel)" },
+  site: { lat: 32.426712, lon: -99.621404, height_m: 559.3, timezone: -6, orient_deg: 0, label: "Hypothetical greenfield parcel near Abilene, Taylor County, Texas: campus SW corner at UTM 14N 441578 E 3587905 N (not a surveyed parcel)" },
   utm: { epsg: 32614, easting: 441578, northing: 3587905 },
   program: ["2027-02-01", "2028-12-15"], code: "XAB", currency: "USD",
   rates: [R("D-01", "GB300 NVL72 rack position fit-out (excl. IT)", "IfcFurniture", "count", "no.", 22000), R("D-02", "CDU 2300 kW supplied and installed", "IfcHeatExchanger", "count", "no.", 420000),
@@ -87,7 +87,7 @@ export const DC_US_NOTES = {
   GA: ["Data hall: 14 pods of 2 rows × (8 NVIDIA GB300 NVL72 + 2 network racks), pods at 7.3 m on grids 4–17, hot aisle contained and ducted to the plenum (+5.50).",
     "Aisles: cold 2.1 m, hot 2.8 m; rack fronts 2.6 m off the pod grid line; 4.15 m end zones (transport aisle west).",
     "Electrical gallery: 28 line rooms (7 blocks × sources A–D) with 2 h walls and enclosed Li-ion battery rooms; mechanical gallery: 28 CDUs and 15 fan walls.",
-    "Slab on grade, no raised floor; 25 kN/m² with a 3.6 t rack point load; clear height to structure 8.0 m. FFL +559.50 (NAVD 88), platform cut and fill balanced on site.",
+    "Slab on grade, no raised floor; 25 kN/m² with a 3.6 t rack point load; clear height to structure 8.0 m. FFL +559.30 (NAVD 88), pad +559.00; cut and fill balance on site within about 1,000 m³ (civil engineer, from the 3DEP-derived survey).",
     "Egress, fire separation and ratings are assumed and must be checked against IBC 2021 as adopted by the City of Abilene, NFPA 101 and NFPA 75/76 by the fire engineer.",
     "LOD 400 geometry; as-built (LOD 500) fields assumed, not field-verified."],
   E: ["Power is 4N/3 distributed redundant: 7 blocks × 4 lines (A–D). Each line: 3000 kVA 34.5 kV/480Y/277 V pad-mount transformer, 4000 A MSB, Schneider Galaxy VX 1500 kW UPS with Li-ion (≥ 5 min), 3200 A output board, Cat C175-16 3000 ekW generator.",
