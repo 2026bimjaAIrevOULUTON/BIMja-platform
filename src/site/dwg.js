@@ -3,6 +3,8 @@
 // src/. Without it, DXF still works and the error says how to get the DWG reader.
 // Output: the neutral entity list of siteplan.js ({type, layer, pts, closed?, r?, text?, h?, block?}) and $INSUNITS.
 
+import { bulgePts } from "./siteplan.js";
+
 let lib = null, loading = null, loadError = null;
 export const DWG_READER = "@mlightcad/libredwg-web@0.9.11";
 const CDN = `https://cdn.jsdelivr.net/npm/${DWG_READER}/`;
@@ -44,8 +46,11 @@ export function dwgEntities(db) {
   for (const e of ents) {
     const layer = String(e.layer || "0"); const t = String(e.type || "").toUpperCase();
     if (t === "LINE") out.push({ type: "line", layer, pts: [P(e.startPoint), P(e.endPoint)] });
-    else if (t === "LWPOLYLINE") out.push({ type: "polyline", layer, closed: !!(e.flag & 1 || e.closed), pts: (e.vertices || []).map((v) => [+v.x, +v.y, +(e.elevation || 0)]) });
-    else if (t === "POLYLINE2D" || t === "POLYLINE3D" || t === "POLYLINE") out.push({ type: "polyline", layer, closed: !!(e.flag & 1 || e.closed), pts: (e.vertices || []).map((v) => P(v.point || v)) });
+    else if (t === "LWPOLYLINE") { const vs = e.vertices || [], closed = !!(e.flag & 1 || e.closed);
+      out.push({ type: "polyline", layer, closed, pts: bulgePts(vs.map((v) => [+v.x, +v.y, +(e.elevation || 0)]), vs.map((v) => +v.bulge || 0), closed) }); }
+    else if (t === "POLYLINE2D" || t === "POLYLINE3D" || t === "POLYLINE") { if (e.flag & 16 || e.flag & 64) continue; // polygon meshes and polyface meshes are not site plan linework (as in the DXF reader)
+      const vs = (e.vertices || []).filter((v) => !(v.flag & 128)), closed = !!(e.flag & 1 || e.closed), z2 = t === "POLYLINE2D" ? +(e.elevation || 0) : null;
+      out.push({ type: "polyline", layer, closed, pts: bulgePts(vs.map((v) => { const p = P(v.point || v); if (z2 !== null && !+(v.z || 0)) p[2] = z2; return p; }), vs.map((v) => (t === "POLYLINE3D" ? 0 : +v.bulge || 0)), closed) }); }
     else if (t === "CIRCLE") out.push({ type: "circle", layer, pts: [P(e.center)], r: +e.radius });
     else if (t === "ARC") { const c = e.center, r = +e.radius; let a0 = +e.startAngle, a1 = +e.endAngle; if (a1 < a0) a1 += 2 * Math.PI; const n = Math.max(2, Math.ceil((a1 - a0) / 0.17));
       out.push({ type: "polyline", layer, closed: false, pts: Array.from({ length: n + 1 }, (_, k) => { const a = a0 + ((a1 - a0) * k) / n; return [c.x + r * Math.cos(a), c.y + r * Math.sin(a), +(c.z || 0)]; }) }); }

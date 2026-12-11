@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
-import { dxfEntities, sitePlan, classOf } from "../src/site/siteplan.js";
+import { dxfEntities, sitePlan, classOf, bulgePts } from "../src/site/siteplan.js";
+import { dwgEntities } from "../src/site/dwg.js";
 
 // --- a small site plan written the way CAD packages write R2000+ ASCII DXF (map coordinates, metres)
 const E0 = 482100, N0 = 2047280;
@@ -60,4 +61,29 @@ const dxf = run("drawing", { sheet: sp.id, format: "dxf" }).data;
 const text_ = typeof dxf === "string" ? dxf : dxf.dxf || dxf.text || JSON.stringify(dxf);
 for (const L of ["C-PROP-BNDY", "C-PROP-SETB", "C-ROAD-EXST", "L-PLNT-EXST"]) assert.ok(text_.includes(L), `sheet layer ${L}`);
 assert.ok(text_.includes("PROPERTY 0.80 ha"), "property area note");
+
+// --- arcs inside polylines (bulges): a cul-de-sac or a curved boundary must not come in as a straight chord
+{ const semi = bulgePts([[0, 0, 0], [10, 0, 0]], [1, 0], false); // bulge 1 = half circle, anticlockwise, centre (5,0) r 5
+  assert.ok(semi.length > 10, "arc tessellated"); for (const [x, y] of semi) assert.ok(Math.abs(Math.hypot(x - 5, y) - 5) < 1e-9, "points on the arc");
+  assert.ok(semi.slice(1, -1).every(([, y]) => y < 0), "anticlockwise from (0,0) to (10,0) runs below the chord");
+  const lw = dxfEntities(["0","SECTION","2","ENTITIES","0","LWPOLYLINE","8","C-PROP","90","2","70","0","10","0","20","0","42","-1","10","10","20","0","0","ENDSEC","0","EOF"].join("\n"));
+  assert.ok(lw.ok && lw.entities[0].pts.length > 10 && lw.entities[0].pts.slice(1, -1).every(([, y]) => y > 0), "DXF LWPOLYLINE bulge read, clockwise above the chord"); }
+
+// --- DWG entity mapping, checked against objects shaped like the reader's documented DwgDatabase types
+// (@mlightcad/libredwg-web 0.9.11 lib/database/entities/*.d.ts). This checks the mapping only, not the WASM reader itself.
+{ const db = { header: { INSUNITS: 6 }, entities: [
+    { type: "LINE", layer: "C-ROAD", startPoint: { x: 0, y: 0, z: 0 }, endPoint: { x: 50, y: 0, z: 0 } },
+    { type: "LWPOLYLINE", layer: "C-PROP", flag: 1, elevation: 0, vertices: [{ x: 0, y: 0, bulge: 0 }, { x: 100, y: 0, bulge: 0.4142135623730951 }, { x: 100, y: 60, bulge: 0 }, { x: 0, y: 60, bulge: 0 }] },
+    { type: "POLYLINE2D", layer: "C-PROP", flag: 64, elevation: 0, vertices: [{ x: 0, y: 0, z: 0, flag: 128 }] },
+    { type: "POLYLINE3D", layer: "V-TOPO", flag: 0, vertices: [{ x: 0, y: 0, z: 101 }, { x: 5, y: 5, z: 102 }] },
+    { type: "ARC", layer: "C-ROAD", center: { x: 0, y: 0, z: 0 }, radius: 10, startAngle: 0, endAngle: Math.PI / 2 },
+    { type: "MTEXT", layer: "C-ANNO", insertionPoint: { x: 1, y: 2, z: 0 }, text: "{\\fArial;PLOT\\P12}", textHeight: 2 },
+    { type: "TEXT", layer: "C-ANNO", startPoint: { x: 3, y: 4 }, text: "ROAD", textHeight: 1.5 },
+    { type: "INSERT", layer: "L-PLNT", name: "TREE", insertionPoint: { x: 7, y: 8, z: 0 } },
+    { type: "POINT", layer: "V-TOPO", position: { x: 9, y: 9, z: 100 } }] };
+  const es = dwgEntities(db); const types = es.map((e) => e.type);
+  assert.deepEqual(types, ["line", "polyline", "polyline", "polyline", "text", "text", "insert", "point"], "polyface skipped, the rest mapped");
+  const bnd = es[1]; assert.ok(bnd.closed && bnd.pts.length > 4, "closed boundary with its arc corner tessellated");
+  const arc = es[3]; assert.ok(Math.abs(arc.pts.at(-1)[0]) < 1e-9 && Math.abs(arc.pts.at(-1)[1] - 10) < 1e-9, "ARC angles read as radians");
+  assert.equal(es[4].text, "PLOT 12"); assert.equal(es[7].pts[0][2], 100); }
 console.log("siteplan ok:", d.counts, d.layers.map((l) => `${l.layer} ${l.count}`).join(", "));

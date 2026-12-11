@@ -22,6 +22,22 @@ export const LAYER_CLASSES = [
   ["topo", /TOPO|CONT|SPOT|LEVEL/i],
   ["annotation", /ANNO|TTLB|TITLE|TEXT|DIMS|NOTE|BORD|NPLT/i],
 ];
+/** Polyline vertices with DXF/DWG bulges (tan of a quarter of the included angle, + = anticlockwise) to points,
+ * with each arc segment tessellated at about 10 degrees. Straight segments (bulge 0) keep their two vertices. */
+export function bulgePts(pts, bulges = [], closed = false) {
+  if (!bulges.some((b) => b)) return pts;
+  const out = []; const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]; out.push(a); const b = bulges[i] || 0; if (!b || (i === n - 1 && !closed)) continue;
+    const c = pts[(i + 1) % n]; const th = 4 * Math.atan(b), dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); if (!(L > 0)) continue;
+    const r = L / (2 * Math.sin(Math.abs(th) / 2)), h = (L / 2) / Math.tan(th / 2); // signed distance from chord midpoint to centre
+    const cx = (a[0] + c[0]) / 2 - (dy / L) * h, cy = (a[1] + c[1]) / 2 + (dx / L) * h;
+    const a0 = Math.atan2(a[1] - cy, a[0] - cx), k = Math.max(2, Math.ceil(Math.abs(th) / 0.17));
+    for (let j = 1; j < k; j++) { const t = a0 + (th * j) / k; out.push([cx + r * Math.cos(t), cy + r * Math.sin(t), a[2] + ((c[2] ?? a[2]) - a[2]) * (j / k)]); }
+  }
+  return out;
+}
+
 export function classOf(layer, custom) {
   if (custom) for (const [cls, re] of Object.entries(custom)) if (new RegExp(re, "i").test(layer)) return cls;
   for (const [cls, re] of LAYER_CLASSES) if (re.test(layer)) return cls;
@@ -41,11 +57,12 @@ export function dxfEntities(text) {
   for (const e of raw) {
     const layer = (g1(e, 8) || "0").trim();
     if (e.type === "LINE") out.push({ type: "line", layer, pts: [[n1(e, 10), n1(e, 20), n1(e, 30) || 0], [n1(e, 11), n1(e, 21), n1(e, 31) || 0]] });
-    else if (e.type === "LWPOLYLINE") { const xs = e.g.filter(([c]) => c === 10).map(([, v]) => num(v)), ys = e.g.filter(([c]) => c === 20).map(([, v]) => num(v)); const z = n1(e, 38) || 0;
-      out.push({ type: "polyline", layer, closed: !!((n1(e, 70) || 0) & 1), pts: xs.map((x, k) => [x, ys[k], z]) }); }
-    else if (e.type === "POLYLINE") poly = { type: "polyline", layer, closed: !!((n1(e, 70) || 0) & 1), flags: n1(e, 70) || 0, pts: [] };
-    else if (e.type === "VERTEX" && poly) { const p = [n1(e, 10), n1(e, 20), n1(e, 30) || 0]; if (!((n1(e, 70) || 0) & 128)) poly.pts.push(p); }
-    else if (e.type === "SEQEND" && poly) { if (!(poly.flags & 16) && !(poly.flags & 64)) out.push(poly); poly = null; }
+    else if (e.type === "LWPOLYLINE") { const z = n1(e, 38) || 0, vs = []; // vertex order: 10, 20, then optional 40/41/42 for that vertex
+      for (const [c, v] of e.g) { if (c === 10) vs.push({ p: [num(v), NaN, z], b: 0 }); else if (c === 20 && vs.length) vs.at(-1).p[1] = num(v); else if (c === 42 && vs.length) vs.at(-1).b = num(v); }
+      const closed = !!((n1(e, 70) || 0) & 1); out.push({ type: "polyline", layer, closed, pts: bulgePts(vs.map((x) => x.p), vs.map((x) => x.b), closed) }); }
+    else if (e.type === "POLYLINE") poly = { type: "polyline", layer, closed: !!((n1(e, 70) || 0) & 1), flags: n1(e, 70) || 0, pts: [], bulges: [] };
+    else if (e.type === "VERTEX" && poly) { const p = [n1(e, 10), n1(e, 20), n1(e, 30) || 0]; if (!((n1(e, 70) || 0) & 128)) { poly.pts.push(p); poly.bulges.push(n1(e, 42) || 0); } }
+    else if (e.type === "SEQEND" && poly) { if (!(poly.flags & 16) && !(poly.flags & 64)) out.push({ type: "polyline", layer: poly.layer, closed: poly.closed, pts: bulgePts(poly.pts, poly.bulges, poly.closed) }); poly = null; }
     else if (e.type === "CIRCLE") out.push({ type: "circle", layer, pts: [[n1(e, 10), n1(e, 20), n1(e, 30) || 0]], r: n1(e, 40) });
     else if (e.type === "ARC") { const c = [n1(e, 10), n1(e, 20)], r = n1(e, 40); let a0 = n1(e, 50), a1 = n1(e, 51); if (a1 < a0) a1 += 360; const n = Math.max(2, Math.ceil((a1 - a0) / 10));
       out.push({ type: "polyline", layer, closed: false, pts: Array.from({ length: n + 1 }, (_, k) => { const a = ((a0 + ((a1 - a0) * k) / n) * Math.PI) / 180; return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), n1(e, 30) || 0]; }) }); }
