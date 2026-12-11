@@ -5,8 +5,12 @@ import { readFileSync } from "node:fs";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
-import { dxfEntities, sitePlan, classOf, bulgePts } from "../src/site/siteplan.js";
+import { dxfEntities, sitePlan, classOf, loadCurves } from "../src/site/siteplan.js";
+import { bulgePts } from "../src/site/bulge.js";
 import { dwgEntities } from "../src/site/dwg-map.js";
+import { loadDWG, readDWG } from "../src/site/dwg.js";
+import { existsSync } from "node:fs";
+await loadCurves(); // spline, ellipse and attribute maths is a lazy chunk in the app
 
 // --- a small site plan written the way CAD packages write R2000+ ASCII DXF (map coordinates, metres)
 const E0 = 482100, N0 = 2047280;
@@ -86,4 +90,35 @@ assert.ok(text_.includes("PROPERTY 0.80 ha"), "property area note");
   const bnd = es[1]; assert.ok(bnd.closed && bnd.pts.length > 4, "closed boundary with its arc corner tessellated");
   const arc = es[3]; assert.ok(Math.abs(arc.pts.at(-1)[0]) < 1e-9 && Math.abs(arc.pts.at(-1)[1] - 10) < 1e-9, "ARC angles read as radians");
   assert.equal(es[4].text, "PLOT 12"); assert.equal(es[7].pts[0][2], 100); }
+// --- DXF curves: ELLIPSE, SPLINE (control points and fit points) and block ATTRIB read into polylines and labels
+{ const pt = (c, x, y) => [c, x, c + 10, y, c + 20, 0];
+  const ell = g("0", "ELLIPSE", "8", "C-ROAD", ...pt(10, 0, 0), "11", "20", "21", "0", "31", "0", "40", "0.5", "41", "0", "42", (2 * Math.PI).toFixed(9));
+  const spc = g("0", "SPLINE", "8", "V-TOPO", "70", "8", "71", "3", "72", "8", "73", "4", ...[0, 0, 0, 0, 1, 1, 1, 1].flatMap((k) => ["40", k]), ...[[0, 0], [10, 20], [20, 20], [30, 0]].flatMap(([x, y]) => pt(10, x, y)));
+  const spf = g("0", "SPLINE", "8", "V-TOPO", "70", "8", "71", "3", "74", "4", ...[[0, 0], [10, 5], [20, 0], [30, 5]].flatMap(([x, y]) => pt(11, x, y)));
+  const att = g("0", "ATTRIB", "8", "C-ANNO", ...pt(10, 5, 6), "40", "2", "1", "LOT 9", "2", "LOTNO");
+  const c = dxfEntities(g("0", "SECTION", "2", "ENTITIES", ell, spc, spf, att, "0", "ENDSEC", "0", "EOF"));
+  assert.ok(c.ok, c.error); assert.deepEqual(c.entities.map((e) => e.type), ["polyline", "polyline", "polyline", "text"]);
+  const [e, s1, s2, a] = c.entities;
+  assert.ok(e.closed && e.pts.every(([x, y]) => Math.abs((x / 20) ** 2 + (y / 10) ** 2 - 1) < 1e-6), "full ellipse, closed, points on the curve");
+  assert.deepEqual(s1.pts[0].slice(0, 2), [0, 0]); assert.deepEqual(s1.pts.at(-1).slice(0, 2), [30, 0]);
+  const mid = s1.pts[Math.floor(s1.pts.length / 2)]; assert.ok(Math.abs(mid[0] - 15) < 0.5 && Math.abs(mid[1] - 15) < 0.5, "Bezier midpoint (15, 15)");
+  for (const q of [[0, 0], [10, 5], [20, 0], [30, 5]]) assert.ok(s2.pts.some((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6), "fit-point spline passes through " + q);
+  assert.equal(a.text, "LOT 9"); assert.deepEqual(a.pts[0].slice(0, 2), [5, 6]); }
+
+// --- real AutoCAD DWG files (LibreDWG's public test drawings, fetched by CI; GPL test data, never committed or shipped)
+const DWG_DIR = process.env.BIMJA_DWG_DIR;
+if (DWG_DIR && existsSync(DWG_DIR)) {
+  await loadDWG();
+  for (const f of ["example_r14.dwg", "example_2018.dwg"]) {
+    const w = readDWG(new Uint8Array(readFileSync(`${DWG_DIR}/${f}`))); assert.ok(w.ok, `${f}: ${w.error}`);
+    assert.ok(w.entities.length > 20, f + " has model space entities");
+    assert.ok(w.entities.every((e) => (e.pts || []).every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))), f + " points are finite");
+    assert.ok(sitePlan(w.entities, { scale: 0.001 }), f + " builds a site plan"); }
+  if (existsSync(`${DWG_DIR}/example_2000.dwg`) && existsSync(`${DWG_DIR}/example_2000.dxf`)) {
+    const a = readDWG(new Uint8Array(readFileSync(`${DWG_DIR}/example_2000.dwg`))).entities, x = dxfEntities(readFileSync(`${DWG_DIR}/example_2000.dxf`, "utf8")).entities;
+    assert.equal(a.length, x.length, "DWG and its DXF twin read the same number of model space entities");
+    const same = a.filter((e, i) => e.type === x[i].type && e.layer === x[i].layer && (e.pts || []).slice(0, 2).every((p, j) => Math.hypot(p[0] - x[i].pts[j][0], p[1] - x[i].pts[j][1]) < 1e-3)).length;
+    assert.ok(same >= a.length - 1, `DWG matches its DXF twin (${same}/${a.length})`); }
+  console.log("siteplan: real DWG files read");
+} else console.log("siteplan: real DWG check skipped (set BIMJA_DWG_DIR)");
 console.log("siteplan ok:", d.counts, d.layers.map((l) => `${l.layer} ${l.count}`).join(", "));

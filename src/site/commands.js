@@ -75,7 +75,7 @@ export function installSite(bus) {
       if (a.data == null && a.base64 == null) fail(fmt === "dwg" ? "give the DWG as base64" : "give the DXF as data (text) or base64");
       let ents, units;
       if (fmt === "dwg") { if (a.base64 == null) fail("a DWG is binary: pass base64"); const r = readDWG(b64(a.base64)); if (!r.ok) fail(r.error, r.code || "bad_arg"); ents = r.entities; units = r.units; }
-      else { const text = a.data != null ? a.data : new TextDecoder().decode(b64(a.base64)); const r = dxfEntities(text); if (!r.ok) fail(r.error); ents = r.entities; units = r.units; }
+      else { const text = a.data != null ? a.data : new TextDecoder().decode(b64(a.base64)); const r = dxfEntities(text); if (!r.ok) fail(r.error, r.code || "bad_arg"); ents = r.entities; units = r.units; }
       const scale = a.scale != null ? +a.scale : UNIT_M[units] ?? 1; if (!(scale > 0)) fail("scale: metres per drawing unit, > 0");
       const p = sitePlan(ents, { layers: a.layers || null, scale });
       if (!p.features.length) fail("no site plan linework found: boundary, roads, buildings, trees… on named layers");

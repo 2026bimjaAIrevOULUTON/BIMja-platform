@@ -23,7 +23,9 @@ export const LAYER_CLASSES = [
   ["annotation", /ANNO|TTLB|TITLE|TEXT|DIMS|NOTE|BORD|NPLT/i],
 ];
 import { bulgePts } from "./bulge.js";
-export { bulgePts };
+// Spline and ellipse maths loads in the background right after start, with the DWG entity mapping (one lazy chunk, outside the first load).
+let C = null; export const loadCurves = () => (C ? Promise.resolve(C) : import("./dwg-map.js").then((m) => (C = m)));
+loadCurves().catch(() => {});
 
 export function classOf(layer, custom) {
   if (custom) for (const [cls, re] of Object.entries(custom)) if (new RegExp(re, "i").test(layer)) return cls;
@@ -41,6 +43,7 @@ export function dxfEntities(text) {
   const out = []; let poly = null;
   const g1 = (e, code) => { const p = e.g.find(([c]) => c === code); return p ? p[1] : undefined; };
   const n1 = (e, code) => num(g1(e, code) ?? NaN);
+  if (!C && raw.some((e) => /^(SPLINE|ELLIPSE|ATTRIB)$/.test(e.type))) return { ok: false, code: "unavailable", error: "splines are loading: run again in a moment" };
   for (const e of raw) {
     const layer = (g1(e, 8) || "0").trim();
     if (e.type === "LINE") out.push({ type: "line", layer, pts: [[n1(e, 10), n1(e, 20), n1(e, 30) || 0], [n1(e, 11), n1(e, 21), n1(e, 31) || 0]] });
@@ -54,6 +57,7 @@ export function dxfEntities(text) {
     else if (e.type === "ARC") { const c = [n1(e, 10), n1(e, 20)], r = n1(e, 40); let a0 = n1(e, 50), a1 = n1(e, 51); if (a1 < a0) a1 += 360; const n = Math.max(2, Math.ceil((a1 - a0) / 10));
       out.push({ type: "polyline", layer, closed: false, pts: Array.from({ length: n + 1 }, (_, k) => { const a = ((a0 + ((a1 - a0) * k) / n) * Math.PI) / 180; return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), n1(e, 30) || 0]; }) }); }
     else if (e.type === "TEXT" || e.type === "MTEXT") { const t = (g1(e, 1) || "").replace(/\\P/g, " ").replace(/\\[A-Za-z][^;]*;|[{}]/g, "").trim(); if (t) out.push({ type: "text", layer, pts: [[n1(e, 10), n1(e, 20), n1(e, 30) || 0]], text: t, h: n1(e, 40) || 0 }); }
+    else if (/^(SPLINE|ELLIPSE|ATTRIB)$/.test(e.type)) out.push(C.dxfCurve(e.type, e.g, layer));
     else if (e.type === "POINT") out.push({ type: "point", layer, pts: [[n1(e, 10), n1(e, 20), n1(e, 30) || 0]] });
     else if (e.type === "INSERT") out.push({ type: "insert", layer, block: (g1(e, 2) || "").trim(), pts: [[n1(e, 10), n1(e, 20), n1(e, 30) || 0]] });
   }
