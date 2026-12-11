@@ -18,6 +18,7 @@ import { installIM } from "../im/commands.js";
 import { installScan } from "../scan/commands.js";
 import { installControls } from "../controls/commands.js";
 import { installField } from "../field/commands.js";
+import { installSte } from "../docs/ste-commands.js";
 import { installMedia } from "../field/media.js";
 import { installLogistics } from "../logistics/commands.js";
 import { installRender } from "../render/commands.js";
@@ -85,6 +86,7 @@ export function installCore(bus) {
   installScan(bus);
   installControls(bus);
   installField(bus);
+  installSte(bus);
   installMedia(bus);
   installQS(bus);
   installCode(bus);

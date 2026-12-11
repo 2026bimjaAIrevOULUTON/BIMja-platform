@@ -6,7 +6,7 @@ This is the starting point for any new session or agent working on BIMja. It rec
 
 ### How this was checked
 
-This update was checked against `main` at `a2b58a2` (PR #33). It uses the merged pull requests, the command registry, and the CI log for that commit. The suites were not re-run locally for this update, so the results below are CI results.
+This update was checked against `main` at `a2b58a2` (PR #33). PR #34 merged afterwards; it is listed below, and the counts in this file include it. It uses the merged pull requests, the command registry, and the CI log for that commit. The suites were not re-run locally for this update, so the results below are CI results.
 
 | Check | Result |
 |---|---|
@@ -31,11 +31,11 @@ This update was checked against `main` at `a2b58a2` (PR #33). It uses the merged
 - **#33 Agent evaluation suite:** `npm run eval:agents` runs scripted briefs through the headless MCP server and scores checks, refusals, steps and replay identity. It gates `npm test` and saves `artifacts/agent-eval.json` in CI. See `docs/AGENT-EVAL.md`.
 - **Direct commit `ca0b2a1`:** repository clean-up (CI artifacts and old demo renders removed) and a GPL-3.0-or-later notice for the separately licensed render worker in `tools/render/`.
 
-**Open pull request:** #34 adds `ste_check`, a plain-language check for site records and drawing text. When it merges, the counts become 226 commands and 190 headless, and Documents becomes 17. It edits the command line and the Documents row of this file, so whichever of #34 and this update merges second needs a small rebase.
+**Merged after the check:** #34 added `ste_check`, a plain-language check for site records and drawing text (`examples/capabilities/15-writing-check.json`, `tests/ste.mjs`). It is not the ASD-STE100 standard and does not certify compliance. Its pull-request checks passed. It also brought `CAPABILITIES.md` and `docs/SETUP.md` up to the true command counts.
 
 ### What BIMja does today
 
-There are 225 commands, and every one is reachable from the UI, from `window.bimja` and from the runner. Over MCP, the 189 that do not need the 3D view run headless. All of them go through one command bus, which keeps an attributed, undoable log. Agent writes are proposals until a person applies them.
+There are 226 commands, and every one is reachable from the UI, from `window.bimja` and from the runner. Over MCP, the 190 that do not need the 3D view run headless. All of them go through one command bus, which keeps an attributed, undoable log. Agent writes are proposals until a person applies them.
 
 | Area | Commands | What works |
 |---|---|---|
@@ -44,7 +44,7 @@ There are 225 commands, and every one is reachable from the UI, from `window.bim
 | Rendering | 18 | WebGL by default; optional realtime PBR, WebGPU raster and path tracing; OIDN denoising and FSR; one-call presets with physical sky, sun, ground and entourage; procedural materials with approvals; camera paths; frozen 4D renders; PNG, WebM and Blender/Cycles exchange; path-traced stills through the Cycles worker (`render_job`) |
 | Revit bridge | 17 | Two-way commands with the BIMja Bridge add-in (Revit 2025–2027 builds in CI); sheet-transform export; API search |
 | Site and field | 16 | Survey import (CSV, DXF, LandXML, LAS, PLY), grading, site report; RFIs, submittals, inspections, NCRs and permits to work with FIDIC/NEC references; photos; QR codes; offline app |
-| Documents | 16 | Drafted sheets with QA, drawing packs, a full construction set and a UP 2026 submission set, Revit-style GA plans, elevations and sections, a drafting standards check, ISO 19650 publish (PDF with embedded fonts, DXF, register); sheets anchored to the model; PDF alignment from grid bubbles |
+| Documents | 17 | Drafted sheets with QA, drawing packs, a full construction set and a UP 2026 submission set, Revit-style GA plans, elevations and sections, a drafting standards check, ISO 19650 publish (PDF with embedded fonts, DXF, register); sheets anchored to the model; PDF alignment from grid bubbles; plain-language check of site and drawing text (`ste_check`) |
 | Session and agents | 13 | describe, script (atomic batches), log, proposals, apply/reject, undo/redo, pause agents |
 | Geo and twin | 15 | Geolocation, CRS, city context from OSM, sun and solar studies, live sensors (MQTT), history |
 | Project controls | 11 | Working calendars (UAE midday break, P6 and MS Project calendars), CPM, DCMA 14-point, EVM with earned schedule, delay risk (Monte Carlo), dashboard |
@@ -100,7 +100,7 @@ Today, agents are external clients (Claude, Codex, any MCP client) driving comma
 - **Proposal review.** Show what a proposal changes before it is applied: a 3D highlight of the elements, a property diff, the check results, and which task it serves. Apply or reject per proposal or per task.
 - **Hand-over notes.** When a task closes, record what was done, what was assumed, what was checked and what is open. The next role reads it through `describe`.
 - **Agent evaluation suite.** The first version landed in #33 and runs in CI. Still to add: data hall, excavation and tower briefs, and briefs that test role permissions and the work queue once those exist.
-- **Smaller tool surface.** Group the 189 MCP tools by stage and role, with a `commands {for: role}` filter, so a client loads only the tools it needs.
+- **Smaller tool surface.** Group the 190 MCP tools by stage and role, with a `commands {for: role}` filter, so a client loads only the tools it needs.
 
 ### 2. Drawings and model together (Revizto-style)
 
