@@ -84,9 +84,14 @@ const FAMILIES = [
 // ---------------------------------------------------------------- helpers that emit commands
 function build() {
   const c = []; const fam = (f) => c.push({ name: "family", args: f });
-  const mass = (name, outline, base, height, ifc_class, discipline, layer, color, extra = {}, owner) => c.push({ name: "mass", owner, args: { name, outline, base, height, ifc_class, discipline, layer, color, material: extra.material || "Concrete", ...extra } });
+  // every solid carries a type for COBie and IFC (IfcXType): given, or material and class (e.g. "Concrete wall")
+  const typeOf = (ifc_class, material) => `${material} ${ifc_class.replace(/^Ifc/, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`;
+  const mass = (name, outline, base, height, ifc_class, discipline, layer, color, extra = {}, owner) => c.push({ name: "mass", owner, args: { name, outline, base, height, ifc_class, discipline, layer, color, material: extra.material || "Concrete", type_name: typeOf(ifc_class, extra.material || "Concrete"), ...extra, ...(ifc_class === "IfcWall" ? { params: { IsExternal: true, LoadBearing: false, ...(extra.params || {}) } } : {}) } });
   const place = (family, x, y, z, mark, owner, rot = 0, extra = {}) => c.push({ name: "place", owner, as: mark.replace(/[^\w]/g, "_"), args: { family, at: [x, y, z], mark, ...(rot ? { rotation_deg: rot } : {}), ...extra } });
-  const sweep = (name, system, profile, path, ifc_class, discipline, layer, color, owner, material = "Steel") => c.push({ name: "sweep", owner, args: { name, ...(system ? { system } : {}), profile, path, ifc_class, discipline, layer, color, material } });
+  const sweep = (name, system, profile, path, ifc_class, discipline, layer, color, owner, material = "Steel") => { const xs = profile.map((p) => p[0]), ys = profile.map((p) => p[1]);
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+    const type_name = ifc_class === "IfcPipeSegment" ? `${material} pipe OD ${Math.round(w)} mm` : ifc_class === "IfcCableCarrierSegment" ? `Cable ladder ${Math.round(w)} x ${Math.round(h)}` : `${typeOf(ifc_class, material)} ${Math.round(w)} x ${Math.round(h)}`;
+    c.push({ name: "sweep", owner, args: { name, ...(system ? { system } : {}), profile, path, ifc_class, discipline, layer, color, material, type_name } }); };
   const pipe = (name, system, r, path, discipline, layer, color, owner) => sweep(name, system, ring(r), path, "IfcPipeSegment", discipline, layer, color, owner);
   const connect = (from, to, medium, rating, label) => c.push({ name: "connect", args: { from: `$${from.replace(/[^\w]/g, "_")}`, to: `$${to.replace(/[^\w]/g, "_")}`, medium, ...(rating ? { rating } : {}), ...(label ? { label } : {}) } });
   FAMILIES.forEach(fam);
