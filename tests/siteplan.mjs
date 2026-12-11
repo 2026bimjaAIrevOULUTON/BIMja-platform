@@ -35,7 +35,7 @@ assert.equal(p.features.find((f) => f.cls === "road").label, "FM 707");
 assert.equal(dxfEntities("not a dxf").ok, false);
 
 // --- command, after the survey so both share one origin
-const b = installCore(new Bus()); const run = (n, a) => b.execute({ name: n, args: a, actor: "agent:surveyor" });
+const b = installCore(new Bus()); const run = (n, a) => b.execute({ name: n, args: a, actor: "agent:surveyor", apply: true });
 assert.ok(run("script", { commands: SAMPLE_HOUSE }).ok);
 assert.ok(run("survey_import", { format: "csv", name: "sample-site.csv", data: readFileSync("public/survey/sample-site.csv", "utf8") }).ok);
 const o = b.extra.site.origin; assert.ok(o, "survey sets the local origin");

@@ -15,7 +15,7 @@ import { CD_KINDS } from "./cd/index.js";
 import { bindLevels } from "./cd/plan.js";
 import { frameMarks, stampBox } from "./cd/standards.js";
 
-export const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], "ARCH D": [914.4, 609.6], "ANSI D": [863.6, 558.8], "ARCH E1": [1066.8, 762] };
+export const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], "ARCH D": [914.4, 609.6], "ANSI D": [863.6, 558.8], "ARCH E1": [1066.8, 762], "ARCH E": [1219.2, 914.4] };
 export const SCALES = [50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000]; // preferred GA scales (ISO 5455)
 
 // UK National Annex to BS EN ISO 19650-2 status codes (suitability) and revision prefixes
@@ -116,11 +116,11 @@ export function composeSheet(model, docs, sh, opts = {}) {
     const a1 = composeOn(model, docs, sh, opts, "A1", views), a0 = composeOn(model, docs, sh, opts, "A0", views);
     return a0.scale < a1.scale ? a0 : a1;
   }
-  if (DRAFT_KINDS[sh.kind] || ["block_sld", "hall_section", "site_plan"].includes(sh.kind)) return composeOn(model, docs, sh, opts, sh.paper || (sh.kind === "block_sld" ? "A1" : "A0"));
+  if (DRAFT_KINDS[sh.kind] || ["block_sld", "hall_section", "site_plan"].includes(sh.kind)) return composeOn(model, docs, sh, opts, sh.paper || (sh.kind === "block_sld" ? (std.paper === "ARCH D" ? "ARCH D" : "A1") : std.paper === "ARCH D" ? "ARCH E" : "A0")); // US sets use ARCH sizes
   return composeOn(model, docs, sh, opts, sh.paper || docs.paper || std.paper);
 }
 function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = null) {
-  const std = STANDARDS[docs.standard] || STANDARDS["iso19650-uk"]; const [W, H] = PAPER[paper] || PAPER.A1; sh = { ...sh, paper };
+  const std = STANDARDS[docs.standard] || STANDARDS["iso19650-uk"]; const [W, H] = PAPER[paper] || PAPER.A1; sh = Object.defineProperty({ ...sh, paper }, "__site", { value: sh.__site, enumerable: false }); // keep the site (not enumerable) for site sheets on any paper
   const items = []; const L = std.layers;
   const line = (a, b, w = 0.25, layer = L.frame, dash = false) => items.push({ t: "line", p: [a, b], w, layer, dash });
   const rectP = (x0, y0, x1, y1, w = 0.25, layer = L.frame) => items.push({ t: "poly", pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], w, layer, fill: null });
