@@ -123,7 +123,7 @@ Restart Claude Desktop.
 Any agent that can run commands can use the runner: `node skills/bimja/scripts/bimja.mjs plan.json --out out/`. See `skills/bimja/SKILL.md`.
 
 ### Check the connection
-Ask the agent to call `commands`, then `describe`. It should list about 215 commands and the current model summary. In attached mode, the BIMja tab shows the agent as connected.
+Ask the agent to call `commands`, then `describe`. It should list about 226 commands and the current model summary. In attached mode, the BIMja tab shows the agent as connected.
 
 ---
 
