@@ -6,7 +6,7 @@ import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
 import { dxfEntities, sitePlan, classOf, bulgePts } from "../src/site/siteplan.js";
-import { dwgEntities } from "../src/site/dwg.js";
+import { dwgEntities } from "../src/site/dwg-map.js";
 
 // --- a small site plan written the way CAD packages write R2000+ ASCII DXF (map coordinates, metres)
 const E0 = 482100, N0 = 2047280;
