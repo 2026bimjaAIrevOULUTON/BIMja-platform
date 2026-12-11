@@ -1,0 +1,10 @@
+{
+ "id": "agent-team",
+ "goal": "Assemble the delivery team for a building and read back delivery status.",
+ "plan": ["examples/capabilities/00-house.json", "examples/capabilities/14-agent-team.json"],
+ "checks": [
+  { "id": "team-has-roles", "tool": "team", "args": {}, "path": "ok", "op": "==", "value": true },
+  { "id": "status-readable", "tool": "delivery_status", "args": {}, "path": "ok", "op": "==", "value": true }
+ ],
+ "budget": { "steps": 11 }
+}
