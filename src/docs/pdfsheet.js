@@ -4,7 +4,7 @@
 // says how well the picks agree. Revit sheets do not need this: their transforms come through the bridge.
 
 const PT = 25.4 / 72; // PDF points to mm
-const SIZES = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297], "ANSI D": [559, 864], "ANSI E": [864, 1118], "ARCH D": [610, 914], "ARCH E": [914, 1219] };
+const SIZES = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297], "ARCH B": [305, 457], "ARCH C": [457, 610], "ANSI D": [559, 864], "ANSI E": [864, 1118], "ARCH D": [610, 914], "ARCH E": [914, 1219] };
 export function sheetSize([w, h]) { const a = Math.min(w, h), b = Math.max(w, h); for (const [k, [x, y]] of Object.entries(SIZES)) if (Math.abs(a - x) <= 6 && Math.abs(b - y) <= 6) return k; return null; }
 /** "1:100 @ A1", "SCALE 1 : 50", "1/100" -> 100 */
 export function scaleFrom(texts) {

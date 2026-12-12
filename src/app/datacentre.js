@@ -82,11 +82,19 @@ const FAMILIES = [
 ];
 
 // ---------------------------------------------------------------- helpers that emit commands
-function build() {
+function build(o = {}) {
+  // sizes: the defaults are the 120 MW campus; a smaller variant passes fewer halls and pods (even), and plant to suit
+  const NH = o.halls ?? 4, NP = o.pods ?? 14, NB = NP / 2, NG = NP + 6, GTX = o.grid_tx ?? 4, NGIS = o.gis_bays ?? 7, NGAN = o.gantries ?? 4, NFT = o.fuel_tanks ?? 4,
+    DCG = o.dc_grids ?? 11, NFWS = o.fws_pumps ?? 5, EXITS = o.exits ?? [6, 10, 14], FWR = o.fws_r ?? 420, CHR = o.chw_r ?? 245;
   const c = []; const fam = (f) => c.push({ name: "family", args: f });
-  const mass = (name, outline, base, height, ifc_class, discipline, layer, color, extra = {}, owner) => c.push({ name: "mass", owner, args: { name, outline, base, height, ifc_class, discipline, layer, color, material: extra.material || "Concrete", ...extra } });
+  // every solid carries a type for COBie and IFC (IfcXType): given, or material and class (e.g. "Concrete wall")
+  const typeOf = (ifc_class, material) => `${material} ${ifc_class.replace(/^Ifc/, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`;
+  const mass = (name, outline, base, height, ifc_class, discipline, layer, color, extra = {}, owner) => c.push({ name: "mass", owner, args: { name, outline, base, height, ifc_class, discipline, layer, color, material: extra.material || "Concrete", type_name: typeOf(ifc_class, extra.material || "Concrete"), ...extra, ...(ifc_class === "IfcWall" ? { params: { IsExternal: true, LoadBearing: false, ...(extra.params || {}) } } : {}) } });
   const place = (family, x, y, z, mark, owner, rot = 0, extra = {}) => c.push({ name: "place", owner, as: mark.replace(/[^\w]/g, "_"), args: { family, at: [x, y, z], mark, ...(rot ? { rotation_deg: rot } : {}), ...extra } });
-  const sweep = (name, system, profile, path, ifc_class, discipline, layer, color, owner, material = "Steel") => c.push({ name: "sweep", owner, args: { name, ...(system ? { system } : {}), profile, path, ifc_class, discipline, layer, color, material } });
+  const sweep = (name, system, profile, path, ifc_class, discipline, layer, color, owner, material = "Steel") => { const xs = profile.map((p) => p[0]), ys = profile.map((p) => p[1]);
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+    const type_name = ifc_class === "IfcPipeSegment" ? `${material} pipe OD ${Math.round(w)} mm` : ifc_class === "IfcCableCarrierSegment" ? `Cable ladder ${Math.round(w)} x ${Math.round(h)}` : `${typeOf(ifc_class, material)} ${Math.round(w)} x ${Math.round(h)}`;
+    c.push({ name: "sweep", owner, args: { name, ...(system ? { system } : {}), profile, path, ifc_class, discipline, layer, color, material, type_name } }); };
   const pipe = (name, system, r, path, discipline, layer, color, owner) => sweep(name, system, ring(r), path, "IfcPipeSegment", discipline, layer, color, owner);
   const connect = (from, to, medium, rating, label) => c.push({ name: "connect", args: { from: `$${from.replace(/[^\w]/g, "_")}`, to: `$${to.replace(/[^\w]/g, "_")}`, medium, ...(rating ? { rating } : {}), ...(label ? { label } : {}) } });
   FAMILIES.forEach(fam);
@@ -112,19 +120,19 @@ function build() {
   c.push({ name: "zone", owner: "planner", args: { name: "220 kV substation", code: "SS", outline: rect(390000, 232000, 488000, 322000) } });
   c.push({ name: "zone", owner: "planner", args: { name: "Utilities yard", code: "UT", outline: rect(415000, 25000, 490000, 180000) } });
   mass("220 kV GIS building", rect(442000, 278000, 482000, 296000), 0, 13000, "IfcBuildingElementProxy", "A", "A-BUILDING", "#d7d3cb", {}, "architect");
-  for (let i = 0; i < 7; i++) place("Hyosung 220 kV GIS bay", 446500 + i * 5000, 287000, 0, i ? `GIS-${i + 1}` : "GIS-220", "power_distribution_engineer");
-  for (let i = 0; i < 4; i++) { place("CG Power 63 MVA 220/33 kV transformer", 402000 + i * 16000, 264000, 0, `TX-${i + 1}`, "power_distribution_engineer");
-    if (i < 3) mass(`Transformer fire wall ${i + 1}`, rect(409500 + i * 16000, 259000, 410000 + i * 16000, 269000), 0, 7000, "IfcWall", "A", "A-FIREWALL", "#cfcac0", { params: { FireRating: 120 } }, "fire_engineer"); }
-  for (let i = 0; i < 4; i++) sweep(`220 kV line gantry ${i + 1}`, "HV", [[-200, -200], [200, -200], [200, 200], [-200, 200]], [[449000 + i * 9000, 298000, 0], [449000 + i * 9000, 298000, 14000], [449000 + i * 9000, 318000, 14000]], "IfcMember", "E", "E-HV", "#9aa3ad", "power_distribution_engineer");
+  for (let i = 0; i < NGIS; i++) place("Hyosung 220 kV GIS bay", 446500 + i * 5000, 287000, 0, i ? `GIS-${i + 1}` : "GIS-220", "power_distribution_engineer");
+  for (let i = 0; i < GTX; i++) { place("CG Power 63 MVA 220/33 kV transformer", 402000 + i * 16000, 264000, 0, `TX-${i + 1}`, "power_distribution_engineer");
+    if (i < GTX - 1) mass(`Transformer fire wall ${i + 1}`, rect(409500 + i * 16000, 259000, 410000 + i * 16000, 269000), 0, 7000, "IfcWall", "A", "A-FIREWALL", "#cfcac0", { params: { FireRating: 120 } }, "fire_engineer"); }
+  for (let i = 0; i < NGAN; i++) sweep(`220 kV line gantry ${i + 1}`, "HV", [[-200, -200], [200, -200], [200, 200], [-200, 200]], [[449000 + i * 9000, 298000, 0], [449000 + i * 9000, 298000, 14000], [449000 + i * 9000, 318000, 14000]], "IfcMember", "E", "E-HV", "#9aa3ad", "power_distribution_engineer");
   mass("33 kV main switchroom", rect(396000, 238000, 456000, 250000), 0, 6000, "IfcBuildingElementProxy", "A", "A-BUILDING", "#ddd8cf", {}, "architect");
   place("33 kV switchboard", 426000, 244000, 0, "MSB-33", "power_distribution_engineer");
   mass("Operations and NOC building", rect(380000, 186000, 410000, 206000), 0, 12000, "IfcBuildingElementProxy", "A", "A-BUILDING", "#e9e6df", {}, "architect");
   const trench = (name, path) => sweep(name, "MV-33", [[-600, -600], [600, -600], [600, 0], [-600, 0]], path, "IfcCableCarrierSegment", "E", "E-CONTAINMENT", "#e0a428", "power_distribution_engineer", "Concrete");
   trench("33 kV cable trench, campus", [[400000, 238000, -300], [400000, 162000, -300], [30000, 162000, -300]]);
-  for (let i = 0; i < 4; i++) { connect("GIS-220", `TX-${i + 1}`, "power", "220 kV"); connect(`TX-${i + 1}`, "MSB-33", "power", "63 MVA"); }
+  for (let i = 0; i < GTX; i++) { connect("GIS-220", `TX-${i + 1}`, "power", "220 kV"); connect(`TX-${i + 1}`, "MSB-33", "power", "63 MVA"); }
 
   // ---- utilities (E): fuel farm, water plant, fire pumps
-  for (let i = 0; i < 4; i++) place("Fuel tank 300 kL", 430000 + (i % 2) * 14000, 150000 + Math.floor(i / 2) * 14000, 0, `FT-${i + 1}`, "fuel_generator_engineer");
+  for (let i = 0; i < NFT; i++) place("Fuel tank 300 kL", 430000 + (i % 2) * 14000, 150000 + Math.floor(i / 2) * 14000, 0, `FT-${i + 1}`, "fuel_generator_engineer");
   mass("Fuel farm bund", rect(420000, 140000, 454000, 174000), 0, 1200, "IfcWall", "C", "C-BUND", "#c9c3b4", {}, "civil_engineer");
   pipe("Fuel ring main", "FUEL-01", 60, [[437000, 140000, -800], [437000, 152000, -800], [22000, 152000, -800], [22000, 24000, -800], [400000, 24000, -800]], "M", "M-FUEL", "#8a6d2b", "fuel_generator_engineer");
   for (let i = 0; i < 2; i++) place("Treated water tank 1 ML", 430000 + i * 20000, 60000, 0, `WT-${i + 1}`, "plumbing_engineer");
@@ -147,25 +155,26 @@ function build() {
   c.push({ name: "type", owner: "fire_engineer", args: { kind: "door", name: "Fire door 1200x2400", width: 1200, height: 2400, fireRating: "120 min", operation: "SINGLE_SWING_LEFT", material: "Steel" } });
   c.push({ name: "type", owner: "architect", args: { kind: "door", name: "Equipment door 2400x3000", width: 2400, height: 3000, fireRating: "120 min", operation: "DOUBLE_DOOR_SINGLE_SWING", material: "Steel" } });
   c.push({ name: "type", owner: "architect", args: { kind: "door", name: "Roller shutter 3000x3600", width: 3000, height: 3600, fireRating: "None", operation: "ROLLINGUP", material: "Steel" } });
-  for (const h of HALLS) hall(h);
+  for (const h of HALLS.slice(0, NH)) hall(h);
   function hall({ k, ox, oy }) {
     const X = (u) => ox + u, Y = (v) => oy + v, P2 = (u, v) => [X(u), Y(v)], R = (u0, v0, u1, v1) => rect(X(u0), Y(v0), X(u1), Y(v1));
-    const L = 138700, D = 55600, MID = 69350, PIT = 7300, HT = 10500, ROOF = 9000;
+    const L = (NG - 1) * 7300, D = 55600, MID = L / 2, PIT = 7300, HT = 10500, ROOF = 9000;
     const A = "architect", S = "structural_engineer", EE = "power_distribution_engineer", EL = "electrical_engineer", PC = "process_cooling_engineer", HV = "hvac_consultant", WS = "it_whitespace_designer";
-    const gU = (n) => (n - 1) * PIT; const yk = (p) => 14600 + PIT * p; // grid n; pod p (1–14) hot-aisle centreline, on grid p + 3
+    const gU = (n) => (n - 1) * PIT; const yk = (p) => 14600 + PIT * p; // grid n; pod p (1–NP) hot-aisle centreline, on grid p + 3
+    const NE = gU(NP + 4), BH = NE + 4000, LRE = 18250 + PIT * NP, RFW = gU(3 + DCG) + 3650; // north hall end, back-of-house corridor, end of the line rooms, roof riser
     const z2 = (n) => String(n).padStart(2, "0");
     // zones: the hall with its yards, and the two halves its 1:100 plans are split into (matchline in the cold aisle between pods 7 and 8)
-    c.push({ name: "zone", owner: "planner", args: { name: `Hall ${k}`, code: `H${k}`, outline: R(-26000, -55000, 142000, 72000) } });
-    c.push({ name: "zone", owner: "planner", args: { name: `Hall ${k} part 1 (grids 1–10)`, code: `H${k}1`, parent: `H${k}`, outline: R(-3000, -3000, MID, 58600) } });
-    c.push({ name: "zone", owner: "planner", args: { name: `Hall ${k} part 2 (grids 11–20)`, code: `H${k}2`, parent: `H${k}`, outline: R(MID, -3000, 141700, 58600) } });
-    c.push({ name: "zone", owner: "planner", args: { name: `Hall ${k} yards`, code: `H${k}Y`, parent: `H${k}`, outline: R(-26000, -55000, 142000, 0) } });
+    c.push({ name: "zone", owner: "planner", args: { name: `Hall ${k}`, code: `H${k}`, outline: R(-26000, -55000, L + 3300, 72000) } });
+    c.push({ name: "zone", owner: "planner", args: { name: `Hall ${k} part 1 (grids 1–${NG / 2})`, code: `H${k}1`, parent: `H${k}`, outline: R(-3000, -3000, MID, 58600) } });
+    c.push({ name: "zone", owner: "planner", args: { name: `Hall ${k} part 2 (grids ${NG / 2 + 1}–${NG})`, code: `H${k}2`, parent: `H${k}`, outline: R(MID, -3000, L + 3000, 58600) } });
+    c.push({ name: "zone", owner: "planner", args: { name: `Hall ${k} yards`, code: `H${k}Y`, parent: `H${k}`, outline: R(-26000, -55000, L + 3300, 0) } });
     // structure: slab on grade, roof deck at +9.00, columns on the numbered grids at lines A, C, E, F, G
     mass(`Hall ${k} ground slab`, R(-150, -150, L + 150, D + 150), -300, 300, "IfcSlab", "S", "S-SLAB", "#c9c6bf", {}, S);
     mass(`Hall ${k} roof deck`, R(-150, -150, L + 150, D + 150), ROOF, 300, "IfcSlab", "S", "S-SLAB", "#c9c6bf", {}, S);
-    for (let n = 1; n <= 20; n++) c.push({ name: "grid", owner: S, args: { name: String(n), zone: `H${k}`, start: P2(gU(n), -3000), end: P2(gU(n), D + 3000) } });
+    for (let n = 1; n <= NG; n++) c.push({ name: "grid", owner: S, args: { name: String(n), zone: `H${k}`, start: P2(gU(n), -3000), end: P2(gU(n), D + 3000) } });
     const LET = [["A", 0], ["B", 10000], ["C", 20000], ["D", 26000], ["E", 29000], ["F", 43600], ["G", D]];
     for (const [n, v] of LET) c.push({ name: "grid", owner: S, args: { name: n, zone: `H${k}`, start: P2(-3000, v), end: P2(L + 3000, v) } });
-    for (let n = 1; n <= 20; n++) for (const v of [0, 20000, 29000, 43600, D]) { const u = gU(n); mass(`Hall ${k} column ${n}/${LET.find((q) => q[1] === v)[0]}`, R(u - 250, v - 250, u + 250, v + 250), 0, ROOF, "IfcColumn", "S", "S-COLUMN", "#b7b2a8", { material: "Steel" }, S); }
+    for (let n = 1; n <= NG; n++) for (const v of [0, 20000, 29000, 43600, D]) { const u = gU(n); mass(`Hall ${k} column ${n}/${LET.find((q) => q[1] === v)[0]}`, R(u - 250, v - 250, u + 250, v + 250), 0, ROOF, "IfcColumn", "S", "S-COLUMN", "#b7b2a8", { material: "Steel" }, S); }
     // walls (centrelines on the grids); long walls break at the matchline so each sheet part holds whole walls
     let wn = 0; const wall = (name, a, b, type = "Fire wall 300 EI120", as = null) => { const id = as || `W${++wn}`; c.push({ name: "wall", owner: /Fire|Block/.test(type) ? "fire_engineer" : A, as: `${k}_${id}`, args: { name: `Hall ${k} ${name}`, start: P2(...a), end: P2(...b), type, height: HT } }); return id; };
     let dn = 0; const door = (w, offset, type) => c.push({ name: "door", owner: A, args: { wall: `$${k}_${w}`, offset, type, mark: `${k}-D${String(++dn).padStart(3, "0")}` } });
@@ -179,27 +188,27 @@ function build() {
     for (const v of [14500, 29000, 43600]) wall(`south block divider ${v / 1000}`, [0, v], [11600, v], "Blockwork 200 EI120");
     wall("hall end south, gallery E", [14600, 0], [14600, 29000], "Fire wall 300 EI120", "S1"); wall("hall end south", [14600, 29000], [14600, 43600], "Fire wall 300 EI120", "SH"); wall("hall end south, gallery M", [14600, 43600], [14600, D], "Fire wall 300 EI120", "SM");
     // north back-of-house block (grids 18–20)
-    wall("hall end north, gallery E", [124100, 0], [124100, 29000], "Fire wall 300 EI120", "N1"); wall("hall end north", [124100, 29000], [124100, 43600], "Fire wall 300 EI120", "NH"); wall("hall end north, gallery M", [124100, 43600], [124100, D], "Fire wall 300 EI120", "NM");
-    wall("back-of-house corridor", [128100, 0], [128100, D], "Blockwork 200 EI120", "BC");
-    for (const v of [7300, 14600, 22000, 37000]) wall(`north block divider ${v / 1000}`, [128100, v], [L, v], "Blockwork 200 EI120");
+    wall("hall end north, gallery E", [NE, 0], [NE, 29000], "Fire wall 300 EI120", "N1"); wall("hall end north", [NE, 29000], [NE, 43600], "Fire wall 300 EI120", "NH"); wall("hall end north, gallery M", [NE, 43600], [NE, D], "Fire wall 300 EI120", "NM");
+    wall("back-of-house corridor", [BH, 0], [BH, D], "Blockwork 200 EI120", "BC");
+    for (const v of [7300, 14600, 22000, 37000]) wall(`north block divider ${v / 1000}`, [BH, v], [L, v], "Blockwork 200 EI120");
     // electrical gallery: corridor and hall wall, 28 line rooms (3.65 m slots) with their battery rooms
-    wall("data hall, gallery side 1", [14600, 29000], [MID, 29000], "Fire wall 300 EI120", "EH1"); wall("data hall, gallery side 2", [MID, 29000], [124100, 29000], "Fire wall 300 EI120", "EH2");
-    wall("gallery corridor 1", [14600, 26000], [MID, 26000], "Blockwork 200 EI120", "EC1"); wall("gallery corridor 2", [MID, 26000], [124100, 26000], "Blockwork 200 EI120", "EC2");
-    for (let j = 0; j <= 28; j++) { const u = 18250 + 3650 * j; wall(`line room wall ${j}`, [u, 0], [u, 26000], "Blockwork 200 EI120"); }
+    wall("data hall, gallery side 1", [14600, 29000], [MID, 29000], "Fire wall 300 EI120", "EH1"); wall("data hall, gallery side 2", [MID, 29000], [NE, 29000], "Fire wall 300 EI120", "EH2");
+    wall("gallery corridor 1", [14600, 26000], [MID, 26000], "Blockwork 200 EI120", "EC1"); wall("gallery corridor 2", [MID, 26000], [NE, 26000], "Blockwork 200 EI120", "EC2");
+    for (let j = 0; j <= 4 * NB; j++) { const u = 18250 + 3650 * j; wall(`line room wall ${j}`, [u, 0], [u, 26000], "Blockwork 200 EI120"); }
     // mechanical gallery wall: 2.3 m panels on the grid lines between the fan walls; exit passages at grids 6, 10, 14
-    for (let n = 3; n <= 18; n++) { const u = gU(n); const id = wall(`mechanical gallery panel ${n}`, [Math.max(14600, u - 1150), 43600], [Math.min(124100, u + 1150), 43600], "Fire wall 300 EI120", `MP${n}`);
-      if ([6, 10, 14].includes(n)) door(id, 1150, "Fire door 1200x2400"); }
-    for (const n of [6, 10, 14]) { const u = gU(n); wall(`exit passage ${n} west`, [u - 1300, 43600], [u - 1300, D], "Blockwork 200 EI120"); wall(`exit passage ${n} east`, [u + 1300, 43600], [u + 1300, D], "Blockwork 200 EI120"); // 2.4 m clear; the pod's TCS headers run overhead
+    for (let n = 3; n <= NP + 4; n++) { const u = gU(n); const id = wall(`mechanical gallery panel ${n}`, [Math.max(14600, u - 1150), 43600], [Math.min(NE, u + 1150), 43600], "Fire wall 300 EI120", `MP${n}`);
+      if (EXITS.includes(n)) door(id, 1150, "Fire door 1200x2400"); }
+    for (const n of EXITS) { const u = gU(n); wall(`exit passage ${n} west`, [u - 1300, 43600], [u - 1300, D], "Blockwork 200 EI120"); wall(`exit passage ${n} east`, [u + 1300, 43600], [u + 1300, D], "Blockwork 200 EI120"); // 2.4 m clear; the pod's TCS headers run overhead
       door(u < MID ? WN1 : WN2, u < MID ? u : u - MID, "Fire door 1200x2400"); }
     // rooms
     room("Mech switchroom MA", `${k}.01`, 150, 150, 11450, 14400); room("Mech switchroom MB", `${k}.02`, 150, 14600, 11450, 28900); room("Fire and water services", `${k}.03`, 150, 29100, 11450, 43500); room("FWS and CHW pumps", `${k}.04`, 150, 43700, 11450, D - 150);
-    room("South corridor", `${k}.05`, 11750, 150, 14450, D - 150); room("Data hall", `${k}.10`, 14750, 29150, 123950, 43450); room("Gallery corridor", `${k}.13`, 14750, 26100, 123950, 28850);
-    room("Mechanical gallery", `${k}.20`, 14750, 43750, 123950, D - 150);
-    room("Back-of-house corridor", `${k}.30`, 124250, 150, 128000, D - 150); room("MMR A", `${k}.31`, 128200, 150, L - 150, 7200); room("MMR B", `${k}.32`, 128200, 7400, L - 150, 14500);
-    room("NOC and security", `${k}.33`, 128200, 14700, L - 150, 21900); room("Receiving and dock", `${k}.34`, 128200, 22100, L - 150, 36900); room("Staging and unpack", `${k}.35`, 128200, 37100, L - 150, D - 150);
-    room("Gallery stair", `${k}.11`, 14750, 150, 18150, 25900); room("Gallery spare", `${k}.12`, 120550, 150, 123950, 25900);
+    room("South corridor", `${k}.05`, 11750, 150, 14450, D - 150); room("Data hall", `${k}.10`, 14750, 29150, NE - 150, 43450); room("Gallery corridor", `${k}.13`, 14750, 26100, NE - 150, 28850);
+    room("Mechanical gallery", `${k}.20`, 14750, 43750, NE - 150, D - 150);
+    room("Back-of-house corridor", `${k}.30`, NE + 150, 150, BH - 100, D - 150); room("MMR A", `${k}.31`, BH + 100, 150, L - 150, 7200); room("MMR B", `${k}.32`, BH + 100, 7400, L - 150, 14500);
+    room("NOC and security", `${k}.33`, BH + 100, 14700, L - 150, 21900); room("Receiving and dock", `${k}.34`, BH + 100, 22100, L - 150, 36900); room("Staging and unpack", `${k}.35`, BH + 100, 37100, L - 150, D - 150);
+    room("Gallery stair", `${k}.11`, 14750, 150, 18150, 25900); room("Gallery spare", `${k}.12`, LRE + 100, 150, NE - 150, 25900);
     // doors: exits, equipment route, dock
-    door(WS1, 13100, "Double 1800x2400"); door(WN1, 13100, "Double 1800x2400"); door(WS2, 126100 - MID, "Double 1800x2400"); door(WN2, 126100 - MID, "Double 1800x2400");
+    door(WS1, 13100, "Double 1800x2400"); door(WN1, 13100, "Double 1800x2400"); door(WS2, NE + 2000 - MID, "Double 1800x2400"); door(WN2, NE + 2000 - MID, "Double 1800x2400");
     door("SH", 2000, "Fire door 1200x2400"); door("SH", 12600, "Fire door 1200x2400");            // data hall exits to the south corridor
     door("NH", 2075, "Equipment door 2400x3000"); door("NH", 12525, "Equipment door 2400x3000"); // equipment route from receiving, at both end zones
     door("S1", 27500, "Fire door 1200x2400"); door("N1", 27500, "Fire door 1200x2400"); door("SM", 4500, "Fire door 1200x2400"); door("NM", 4500, "Fire door 1200x2400");
@@ -209,7 +218,7 @@ function build() {
 
     // ---- electrical: 7 blocks × lines A–D (4N/3). Line room: MSB, UPS, output board along the west wall, battery room at the inboard end
     const SRC = ["A", "B", "C", "D"];
-    for (let b = 1; b <= 7; b++) SRC.forEach((s, si) => { const s0 = 18250 + 3650 * (4 * (b - 1) + si), id = `L${b}${s}`, uc = s0 + 1825;
+    for (let b = 1; b <= NB; b++) SRC.forEach((s, si) => { const s0 = 18250 + 3650 * (4 * (b - 1) + si), id = `L${b}${s}`, uc = s0 + 1825;
       room("Line room", id, s0 + 100, 100, s0 + 3550, 19900); room("Battery", `${id}.B`, s0 + 100, 20100, s0 + 2150, 25900);
       const bw = wall(`battery room ${id}`, [s0, 20000], [s0 + 2250, 20000], "Blockwork 200 EI120"); const bs = wall(`battery room ${id} side`, [s0 + 2250, 20000], [s0 + 2250, 26000], "Blockwork 200 EI120");
       door(bs, 3000, "Fire door 1200x2400"); door(s0 + 2450 < MID ? WS1 : WS2, s0 + 2450 < MID ? s0 + 2450 : s0 + 2450 - MID, "Double 1800x2400"); door(s0 + 2950 < MID ? "EC1" : "EC2", s0 + 2950 < MID ? s0 + 2950 - 14600 : s0 + 2950 - MID, "Fire door 1200x2400");
@@ -222,7 +231,7 @@ function build() {
       const gcol = si === 0 || si === 1 ? -22100 : -40300, gn = 4 + 2 * (b - 1) + (si === 1 || si === 3 ? 1 : 0);
       place("Cummins 2500 kVA containerised generator", X(gU(gn)), Y(gcol), 0, `${k}-GEN-${id}`, "fuel_generator_engineer");
       if (k === "A" && b === 1) { connect(`${k}-TX-${id}`, `${k}-MSB-${id}`, "power", "2.5 MVA"); connect(`${k}-GEN-${id}`, `${k}-MSB-${id}`, "power", "2.5 MVA standby"); connect(`${k}-MSB-${id}`, `${k}-UPS-${id}`, "power", "2000 kVA"); connect(`${k}-UPS-${id}`, `${k}-OB-${id}`, "power", "3200 A"); } });
-    for (let j = 0; j <= 28; j++) mass(`Hall ${k} transformer fire wall ${j}`, R(18250 + 3650 * j - 125, -10000, 18250 + 3650 * j + 125, -500), 0, 4000, "IfcWall", "A", "A-FIREWALL", "#cfcac0", { params: { FireRating: 120 } }, "fire_engineer");
+    for (let j = 0; j <= 4 * NB; j++) mass(`Hall ${k} transformer fire wall ${j}`, R(18250 + 3650 * j - 125, -10000, 18250 + 3650 * j + 125, -500), 0, 4000, "IfcWall", "A", "A-FIREWALL", "#cfcac0", { params: { FireRating: 120 } }, "fire_engineer");
     // mechanical power, 2N (MA / MB): switchboards and UPS in the south block, transformers and generators in the yard
     for (const [i, side] of ["MA", "MB"].entries()) { const v0 = i ? 14500 : 0;
       for (const n of [1, 2]) { place("LV main switchboard 4000 A", X(1050), Y(v0 + (n === 1 ? 4000 : 10600)), 0, `${k}-MSB-${side}${n}`, EE); place("UPS 1000 kVA lithium-ion", X(5000), Y(v0 + (n === 1 ? 3500 : 10100)), 0, `${k}-UPS-${side}${n}`, EL);
@@ -233,7 +242,7 @@ function build() {
     place("33 kV switchboard", X(-18000), Y(-37400), 0, `${k}-MV`, EE, 90); connect("MSB-33", `${k}-MV`, "power", "33 kV feeders");
 
     // ---- data hall: 14 pods × 2 rows × (8 GB300 NVL72 + 2 network racks), contained hot aisle, 4 busways per row
-    for (let p = 1; p <= 14; p++) { const y = yk(p);
+    for (let p = 1; p <= NP; p++) { const y = yk(p);
       for (const [ri, side] of [[2 * p - 1, -1], [2 * p, 1]]) { const front = y + side * 2600, rc = y + side * 2000, row = `${k}${z2(ri)}`;
         for (let i = 1; i <= 10; i++) place(i === 1 || i === 10 ? "Network rack 14 kW" : "NVIDIA GB300 NVL72 rack", X(rc), Y(33600 + 600 * (i - 1)), 0, `${row}-${z2(i)}`, WS, side < 0 ? 0 : 180);
         for (const [s, off, zb] of [["A", 150, 2900], ["C", 450, 3400], ["B", 750, 2900], ["D", 1050, 3400]]) { const u = front - side * off;
@@ -251,28 +260,28 @@ function build() {
       for (const sd of [-1, 1]) { pipe(`Hall ${k} TCS supply header P${z2(p)}${sd < 0 ? "S" : "N"}`, sys, 118, T([[y + sd * 1100, 46300, 2600], [y + sd * 1100, 33300, 2600]]), "M", "M-TCS", "#2f7fd8", PC);
         pipe(`Hall ${k} TCS return header P${z2(p)}${sd < 0 ? "S" : "N"}`, sys, 118, T([[y + sd * 700, 33300, 2700], [y + sd * 700, 46700, 2700]]), "M", "M-TCS", "#6aa8e8", PC); } }
     // busway feeders: one cable ladder per block from the output boards, over the battery rooms, into the hall's west end zone
-    for (let b = 1; b <= 7; b++) { const ub = 18250 + 3650 * (4 * (b - 1) + 1) + 2900; /* in line room B's passage, over its battery room */ const lad = (nm, pts) => sweep(`Hall ${k} feeder ladder B${b} ${nm}`, `FDR-${k}${b}`, [[-600, 0], [600, 0], [600, 100], [-600, 100]], pts.map(([u, v]) => [X(u), Y(v), 4700]), "IfcCableCarrierSegment", "E", "E-CONTAINMENT", "#e0a428", EE);
+    for (let b = 1; b <= NB; b++) { const ub = 18250 + 3650 * (4 * (b - 1) + 1) + 2900; /* in line room B's passage, over its battery room */ const lad = (nm, pts) => sweep(`Hall ${k} feeder ladder B${b} ${nm}`, `FDR-${k}${b}`, [[-600, 0], [600, 0], [600, 100], [-600, 100]], pts.map(([u, v]) => [X(u), Y(v), 4700]), "IfcCableCarrierSegment", "E", "E-CONTAINMENT", "#e0a428", EE);
       lad("west", [[ub, 17000], [ub, 30600], [yk(2 * b - 1) - 2600, 30600]]); lad("east", [[ub, 30600], [yk(2 * b) + 2600, 30600]]); }
     // fan walls (15, on the cold aisles) and chilled water from the roof chillers
-    for (let m = 0; m < 15; m++) { const u = 18250 + PIT * m; place("Fan wall 450 kW", X(u), Y(44600), 0, `${k}-FWU-${z2(m + 1)}`, HV);
+    for (let m = 0; m <= NP; m++) { const u = 18250 + PIT * m; place("Fan wall 450 kW", X(u), Y(44600), 0, `${k}-FWU-${z2(m + 1)}`, HV);
       pipe(`Hall ${k} CHW branch FWU-${z2(m + 1)}`, `CHW-S-${k}`, 60, [[X(u), Y(51600), 5050], [X(u), Y(51600), 5700], [X(u), Y(45600), 5700], [X(u), Y(45600), 4000]], "M", "M-CHW", "#36a3c9", HV); }
     // facility water (FWS, DN700) mains in the gallery, risers at grid 3 and between grids 14 and 15, roof headers to the dry coolers
-    const loopMain = (name, sys, vG, vR, zR, u0, u1, col) => pipe(`Hall ${k} ${name}`, sys, 420, [[124100, vG, 4800], [u0, vG, 4800], [u0, vG, zR], [u0, vR, zR], [u1, vR, zR], [u1, vG, zR], [u1, vG, 4800]].map(([u, v, z]) => [X(u), Y(v), z]), "M", "M-FW", col, PC);
-    loopMain("FWS supply main", `FWS-S-${k}`, 49800, 42000, 9900, 14600, 98550, "#1f5fa8"); loopMain("FWS return main", `FWS-R-${k}`, 50800, 43200, 10900, 15400, 99350, "#5f9be0");
-    pipe(`Hall ${k} CHW supply main`, `CHW-S-${k}`, 245, [[14600, 51600, 4800], [120450, 51600, 4800], [120450, 51600, 9900], [120450, 42200, 9900], [99800, 42200, 9900]].map(([u, v, z]) => [X(u), Y(v), z]), "M", "M-CHW", "#36a3c9", HV);
-    pipe(`Hall ${k} CHW return main`, `CHW-R-${k}`, 245, [[99800, 43000, 10900], [121200, 43000, 10900], [121200, 52300, 10900], [121200, 52300, 4800], [14600, 52300, 4800]].map(([u, v, z]) => [X(u), Y(v), z]), "M", "M-CHW", "#7cc4dc", HV);
+    const loopMain = (name, sys, vG, vR, zR, u0, u1, col) => pipe(`Hall ${k} ${name}`, sys, FWR, [[NE, vG, 4800], [u0, vG, 4800], [u0, vG, zR], [u0, vR, zR], [u1, vR, zR], [u1, vG, zR], [u1, vG, 4800]].map(([u, v, z]) => [X(u), Y(v), z]), "M", "M-FW", col, PC);
+    loopMain("FWS supply main", `FWS-S-${k}`, 49800, 42000, 9900, 14600, RFW, "#1f5fa8"); loopMain("FWS return main", `FWS-R-${k}`, 50800, 43200, 10900, 15400, RFW + 800, "#5f9be0");
+    pipe(`Hall ${k} CHW supply main`, `CHW-S-${k}`, CHR, [[14600, 51600, 4800], [LRE, 51600, 4800], [LRE, 51600, 9900], [LRE, 42200, 9900], [RFW + 1250, 42200, 9900]].map(([u, v, z]) => [X(u), Y(v), z]), "M", "M-CHW", "#36a3c9", HV);
+    pipe(`Hall ${k} CHW return main`, `CHW-R-${k}`, CHR, [[RFW + 1250, 43000, 10900], [LRE + 750, 43000, 10900], [LRE + 750, 52300, 10900], [LRE + 750, 52300, 4800], [14600, 52300, 4800]].map(([u, v, z]) => [X(u), Y(v), z]), "M", "M-CHW", "#7cc4dc", HV);
     // pre-action sprinklers: valve set in the fire and water services room, DN150 main along the hall, DN50 branches on the cold aisles
     place("Pre-action valve set DN150", X(5800), Y(36300), 0, `${k}-PAV-01`, "fire_engineer");
-    pipe(`Hall ${k} sprinkler main`, `SPR-${k}`, 85, [[X(5800), Y(36300), 1500], [X(5800), Y(36300), 6200], [X(124100), Y(36300), 6200]], "F", "F-SPRINKLER", "#c8102e", "fire_engineer");
-    for (let m = 0; m < 15; m++) { const u = 18250 + PIT * m; pipe(`Hall ${k} sprinkler branch ${z2(m + 1)}`, `SPR-${k}`, 30, [[X(u), Y(29500), 6000], [X(u), Y(43100), 6000]], "F", "F-SPRINKLER", "#c8102e", "fire_engineer"); }
+    pipe(`Hall ${k} sprinkler main`, `SPR-${k}`, 85, [[X(5800), Y(36300), 1500], [X(5800), Y(36300), 6200], [X(NE), Y(36300), 6200]], "F", "F-SPRINKLER", "#c8102e", "fire_engineer");
+    for (let m = 0; m <= NP; m++) { const u = 18250 + PIT * m; pipe(`Hall ${k} sprinkler branch ${z2(m + 1)}`, `SPR-${k}`, 30, [[X(u), Y(29500), 6000], [X(u), Y(43100), 6000]], "F", "F-SPRINKLER", "#c8102e", "fire_engineer"); }
     // pumps (south block): FWS 4 + 1, CHW 2 + 1; buffer tanks in the north yard
-    for (let i = 0; i < 5; i++) place("FWS pump 160 L/s", X(1500 + 2100 * i), Y(46200), 0, `${k}-P-FWS-${z2(i + 1)}`, PC);
+    for (let i = 0; i < NFWS; i++) place("FWS pump 160 L/s", X(1500 + 2100 * i), Y(46200), 0, `${k}-P-FWS-${z2(i + 1)}`, PC);
     for (let i = 0; i < 3; i++) place("CHW pump 82 L/s", X(1500 + 2100 * i), Y(52200), 0, `${k}-P-CHW-${z2(i + 1)}`, HV);
     for (const [i, u] of [20000, 30000].entries()) place("Buffer tank 100 m³", X(u), Y(64000), 0, `${k}-BT-FWS-${i + 1}`, PC);
     for (const [i, u] of [40000, 46000].entries()) place("Buffer tank 25 m³", X(u), Y(64000), 0, `${k}-BT-CHW-${i + 1}`, HV);
     // roof: adiabatic dry coolers in pairs on grids 4–14, chillers on grids 15–17, each pair branched off the headers
     let dc = 0, ch = 0;
-    for (let n = 4; n <= 17; n++) { const u = gU(n), isCh = n >= 15;
+    for (let n = 4; n <= NP + 3; n++) { const u = gU(n), isCh = n >= 4 + DCG;
       for (const [vc, vConn] of [[35700, 41000], [49500, 44200]]) { const tg = isCh ? `${k}-CH-${z2(++ch)}` : `${k}-DC-${z2(++dc)}`;
         place(isCh ? "Air-cooled free-cooling chiller 1500 kW" : "Thermax adiabatic dry cooler 1.4 MW", X(u), Y(vc), ROOF + 1000, tg, isCh ? HV : PC);
         const [sS, sR, zS, zR, sysS, sysR] = isCh ? [42200, 43000, 9900, 10900, `CHW-S-${k}`, `CHW-R-${k}`] : [42000, 43200, 9900, 10900, `FWS-S-${k}`, `FWS-R-${k}`];
@@ -282,6 +291,9 @@ function build() {
   }
   return c;
 }
+
+/** The model's commands at another size (see build): used by the US pilot. */
+export const buildDatacentre = (o) => build(o);
 
 export const DATACENTRE = {
   id: "dc_shadnagar", name: "Shadnagar AI factory, 120 MW",

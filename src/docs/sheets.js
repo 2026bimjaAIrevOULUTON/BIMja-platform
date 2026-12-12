@@ -15,7 +15,7 @@ import { CD_KINDS } from "./cd/index.js";
 import { bindLevels } from "./cd/plan.js";
 import { frameMarks, stampBox } from "./cd/standards.js";
 
-export const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], "ARCH D": [914.4, 609.6], "ANSI D": [863.6, 558.8], "ARCH E1": [1066.8, 762] };
+export const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], "ARCH B": [457.2, 304.8], "ARCH C": [609.6, 457.2], "ARCH D": [914.4, 609.6], "ANSI D": [863.6, 558.8], "ARCH E1": [1066.8, 762], "ARCH E": [1219.2, 914.4] };
 export const SCALES = [50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000]; // preferred GA scales (ISO 5455)
 
 // UK National Annex to BS EN ISO 19650-2 status codes (suitability) and revision prefixes
@@ -53,10 +53,14 @@ export function sheetNumber(docs, model, sh) {
   const cd = CD_KINDS[sh.kind]; const series = cd ? cd.series : { register: 1, site: 100, site_section: 150, plan: 1000, elevations: 2000, sections: 3000, isometric: 4000, service: 5000 + 100 * (" MEPF".indexOf(sh.discipline || " ")), coordinated: 5500, piping_iso: 5600, spool: 5700, bwic: 5800, plant: 5900, schedule: 6000, containment: 6100, sld: 6200, whitespace: 6300, equipment: 6400, fire: 7000, ga: 1100, mech: 5150, elec: 5250, roof: 1300, fire_plan: 1500, block_sld: 6010, hall_section: 3000, site_plan: 1000 }[sh.kind] ?? 9000;
   const num = String(series + (sh.seq || 1)).padStart(4, "0");
   const container = [docs.project_code, docs.originator, sh.zone || docs.volume, sh.kind === "plan" || (CD_KINDS[sh.kind] && sh.level) ? levelCode(model, sh.level) : sh.kind === "roof" ? "RF" : ["ga", "elec", "mech", "fire_plan"].includes(sh.kind) ? "00" : "ZZ", typeCode, sh.role || docs.role, num].join("-");
-  if (docs.standard === "us-ncs" && cd) { // NCS UDS: discipline - sheet type digit - sequence, counted across every kind sharing that prefix
-    const role = sh.role || cd.role || "A", t = cd.ncs ?? 7; const peers = docs.sheets.filter((q) => CD_KINDS[q.kind] && (q.role || CD_KINDS[q.kind].role || "A") === role && (CD_KINDS[q.kind].ncs ?? 7) === t);
-    const i = peers.findIndex((q) => q.id === sh.id); return { container, shown: `${role}-${t}${String(i >= 0 ? i + 1 : sh.seq || 1).padStart(2, "0")}` }; }
-  if (docs.standard === "us-ncs") { const t = { register: "G-00", site: "C-10", site_section: "C-30", plan: "A-10", elevations: "A-20", sections: "A-30", isometric: "A-40", schedule: "A-60" }[sh.kind] || "A-90"; return { container, shown: `${t}${sh.seq || 1}` }; }
+  if (docs.standard === "us-ncs") { // NCS UDS: discipline, sheet type (0 general, 1 plans, 2 elevations, 3 sections, 4 large scale, 5 details, 6 schedules and diagrams, 9 3D), then one sequence across every sheet sharing that prefix, construction kinds included
+    const T = { register: "G-0", site: "C-1", site_plan: "C-1", site_section: "C-3", plan: "A-1", elevations: "A-2", sections: "A-3", isometric: "A-4", schedule: "A-6", ga: "A-1", hall_section: "A-3", elec: "E-1", mech: "M-1", roof: "M-1", fire_plan: "F-1", block_sld: "E-6", sld: "E-6",
+      coordinated: "M-1", plant: "M-4", whitespace: "E-1", containment: "E-1", service: "M-1", piping_iso: "M-9", spool: "M-5", bwic: "A-5", equipment: "M-6", fire: "F-0" };
+    const KEEP = ["register", "site", "site_plan", "site_section", "plan", "elevations", "sections", "isometric", "schedule", "ga", "hall_section"];
+    const ncs = (q) => { const c = CD_KINDS[q.kind]; if (c) return `${q.role || c.role || "A"}-${c.ncs ?? 7}`;
+      const [d, t] = (T[q.kind] || "A-7").split("-"); return `${KEEP.includes(q.kind) ? d : q.role || (q.kind === "service" ? q.discipline : null) || d}-${t}`; };
+    const pre = ncs(sh), same = docs.sheets.filter((q) => ncs(q) === pre), peers = [...same.filter((q) => CD_KINDS[q.kind]), ...same.filter((q) => !CD_KINDS[q.kind])]; const i = peers.findIndex((q) => q.id === sh.id);
+    return { container, shown: `${pre}${String(i >= 0 ? i + 1 : sh.seq || 1).padStart(2, "0")}` }; }
   if (docs.standard === "is-nbc") return { container, shown: `${sh.kind === "register" || CD_KINDS[sh.kind]?.role === "G" ? "G" : sh.role || CD_KINDS[sh.kind]?.role || docs.role || "A"}-${num}` }; // discipline letter + 4-digit series number (IS 962 practice)
   return { container, shown: container };
 }
@@ -99,14 +103,16 @@ export function sheetViews(model, sh) {
 }
 
 // ---------- composition ----------
+const ISO_TO_ARCH = { A0: "ARCH E", A1: "ARCH D", A2: "ARCH C", A3: "ARCH B" };
 import { viewport } from "./sheetxf.js";
 
 export function composeSheet(model, docs, sh, opts = {}) {
   const std = STANDARDS[docs.standard] || STANDARDS["iso19650-uk"];
   if (CD_KINDS[sh.kind]) { // construction-documentation kinds: their own default size; scaled plans go up to A0 when that gives a larger scale
-    const p0 = sh.paper || docs.paper || CD_KINDS[sh.kind].paper || std.paper; const r = composeOn(model, docs, sh, opts, p0);
-    if (sh.paper || docs.paper || r.nts || !r.scale || r.scale <= 100 || p0 === "A0") return r;
-    const r0 = composeOn(model, docs, sh, opts, "A0"); return r0.scale && r0.scale < r.scale ? r0 : r;
+    const us = std.paper === "ARCH D", big = us ? "ARCH E" : "A0"; // US sets use ARCH sizes: A0 -> ARCH E, A1 -> ARCH D, A2 -> ARCH C, A3 -> ARCH B
+    const own = CD_KINDS[sh.kind].paper, p0 = sh.paper || docs.paper || (own && us ? ISO_TO_ARCH[own] || own : own) || std.paper; const r = composeOn(model, docs, sh, opts, p0);
+    if (sh.paper || docs.paper || r.nts || !r.scale || r.scale <= 100 || p0 === big) return r;
+    const r0 = composeOn(model, docs, sh, opts, big); return r0.scale && r0.scale < r.scale ? r0 : r;
   }
   if (!sh.paper && !docs.paper && std.paper === "A1" && ["piping_iso", "spool", "sld"].includes(sh.kind)) return composeOn(model, docs, sh, opts, "A2"); // diagrams: not to scale
   if (!sh.paper && !docs.paper && std.paper === "A1" && ["plan", "elevations", "sections", "isometric", "site", "site_section", ...GRAPHIC].includes(sh.kind)) {
@@ -116,11 +122,11 @@ export function composeSheet(model, docs, sh, opts = {}) {
     const a1 = composeOn(model, docs, sh, opts, "A1", views), a0 = composeOn(model, docs, sh, opts, "A0", views);
     return a0.scale < a1.scale ? a0 : a1;
   }
-  if (DRAFT_KINDS[sh.kind] || ["block_sld", "hall_section", "site_plan"].includes(sh.kind)) return composeOn(model, docs, sh, opts, sh.paper || (sh.kind === "block_sld" ? "A1" : "A0"));
+  if (DRAFT_KINDS[sh.kind] || ["block_sld", "hall_section", "site_plan"].includes(sh.kind)) return composeOn(model, docs, sh, opts, sh.paper || (sh.kind === "block_sld" ? (std.paper === "ARCH D" ? "ARCH D" : "A1") : std.paper === "ARCH D" ? "ARCH E" : "A0")); // US sets use ARCH sizes
   return composeOn(model, docs, sh, opts, sh.paper || docs.paper || std.paper);
 }
 function composeOn(model, docs, sh, { date = "" } = {}, paper, cachedViews = null) {
-  const std = STANDARDS[docs.standard] || STANDARDS["iso19650-uk"]; const [W, H] = PAPER[paper] || PAPER.A1; sh = { ...sh, paper };
+  const std = STANDARDS[docs.standard] || STANDARDS["iso19650-uk"]; const [W, H] = PAPER[paper] || PAPER.A1; sh = Object.defineProperty({ ...sh, paper }, "__site", { value: sh.__site, enumerable: false }); // keep the site (not enumerable) for site sheets on any paper
   const items = []; const L = std.layers;
   const line = (a, b, w = 0.25, layer = L.frame, dash = false) => items.push({ t: "line", p: [a, b], w, layer, dash });
   const rectP = (x0, y0, x1, y1, w = 0.25, layer = L.frame) => items.push({ t: "poly", pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], w, layer, fill: null });

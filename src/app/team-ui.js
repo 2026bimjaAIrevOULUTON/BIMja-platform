@@ -5,11 +5,15 @@ import { STAGES, ROLES, PROJECT_TYPES, ownerOf } from "../agents/team.js";
 import { disciplineOf } from "../coord/model-clash.js";
 import { landmarkProject, landmarkStages } from "./landmarks.js";
 import { DATACENTRE, DC_STAGES, dcProject, dcStages } from "./datacentre.js";
+// data centre pilots: id -> project, stages, asset register
+const DCS = { [DATACENTRE.id]: async () => ({ project: dcProject, stages: dcStages, assets: DC_STAGES.assets }),
+  // the US pilot loads on demand so the first page load stays inside the bundle budget
+  dc_abilene: async () => { const m = await import("./datacentre-us.js"); return { project: m.dcUsProject, stages: m.dcUsStages, assets: m.DC_US_STAGES.assets }; } };
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const LANDMARK_TYPE = { taj: "heritage", pisa: "heritage", fallingwater: "heritage", vitra: "building", burj: "building", [DATACENTRE.id]: "data_centre" };
+const LANDMARK_TYPE = { taj: "heritage", pisa: "heritage", fallingwater: "heritage", vitra: "building", burj: "building", [DATACENTRE.id]: "data_centre", dc_abilene: "data_centre" };
 
 export function installTeamUI({ bus, run, toast, sim }) {
   const busy = new Map(); // actor -> last activity time
@@ -42,7 +46,7 @@ export function installTeamUI({ bus, run, toast, sim }) {
 
   // ---------- run the delivery with the team ----------
   async function runDelivery(id) {
-    const dc = id === DATACENTRE.id; const lp = dc ? dcProject() : landmarkProject(id); const st = dc ? dcStages() : landmarkStages(id); if (!lp) return; await window.__bimjaKernel;
+    const DC = DCS[id] ? await DCS[id]() : null; const dc = !!DC; const lp = dc ? DC.project() : landmarkProject(id); const st = dc ? DC.stages() : landmarkStages(id); if (!lp) return; await window.__bimjaKernel;
     const gap = dc ? 60 : 30; // the pilot is ~1,900 commands: the team works faster so the build plays in minutes
     const status = (t) => ($("#runStatus").textContent = t);
     const as = (m, name, args) => run(name, args, { actor: m.actor, apply: true }); // team mode: the person has let the team apply; every step is attributed and undoable
@@ -53,15 +57,18 @@ export function installTeamUI({ bus, run, toast, sim }) {
     await as(P, "team_assemble", { type: LANDMARK_TYPE[id], reset: true }); const T = team(); const M = (rid) => T.find((m) => m.id === rid);
     // design queues: each command goes to the agent that owns its discipline; cuts and copies stay with the owner of what they change
     const refOwner = {}; const famOwner = {}; const queues = new Map(); const push = (m, c) => { if (!queues.has(m)) queues.set(m, []); queues.get(m).push(c); };
-    const ownerFor = (c) => { const a = c.args; if (c.owner && M(c.owner)) return M(c.owner); if (c.name === "family") return M("architect");
+    const ownerFor = (c) => { const a = c.args; const host = ["door", "window"].includes(c.name) && typeof a.wall === "string" && a.wall.startsWith("$") ? refOwner[a.wall.slice(1)] : null;
+      if (host) return host; // a door goes to whoever owns its wall, so it runs after the wall in the same lane
+      if (c.owner && M(c.owner)) return M(c.owner); if (c.name === "family") return M("architect");
       if (["boolean", "opening", "array"].includes(c.name)) return refOwner[String(a.base || a.target || a.source).slice(1)] || M("architect");
       if (c.name === "place") return famOwner[a.family] || M("architect");
       return ownerOf(T, a.discipline || disciplineOf({ ifc_class: a.ifc_class, kind: "mass" })) || M("architect"); };
     const fams = lp.landmark.commands.filter((c) => c.name === "family");
     for (const f of fams) famOwner[f.args.name] = ownerOf(T, f.args.discipline || disciplineOf({ ifc_class: f.args.ifc_class, kind: "mass" })) || M("architect");
     const zones = lp.landmark.commands.filter((c) => c.name === "zone"); // the Planner splits the site into zones first (each becomes an ISO 19650 volume)
+    const types = lp.landmark.commands.filter((c) => c.name === "type"); // wall and door types go in before any lane, because one discipline hosts another's doors
     const links = lp.landmark.commands.filter((c) => c.name === "connect"); // connections run once both ends exist
-    for (const c of lp.landmark.commands) { if (c.name === "family" || c.name === "zone" || c.name === "connect") continue; const m = ownerFor(c); if (c.as) refOwner[c.as] = m; push(m, c); }
+    for (const c of lp.landmark.commands) { if (c.name === "family" || c.name === "zone" || c.name === "connect" || c.name === "type") continue; const m = ownerFor(c); if (c.as) refOwner[c.as] = m; push(m, c); }
     const refs = {}; const R = (v) => (typeof v === "string" && /^\$[A-Za-z_][\w-]*$/.test(v) ? refs[v.slice(1)] ?? v : Array.isArray(v) ? v.map(R) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, R(x)])) : v);
     const exec = async (m, c) => { const r = await as(m, c.name, R(c.args)); if (c.as) refs[c.as] = r.data?.id; if (!r.ok) throw new Error(`${m.title}: ${c.name} refused: ${r.refusals?.[0]?.message}`); return r; };
     // a large project is delivered in work packages: each agent applies a batch (a rack row, a plant line-up) as one atomic,
@@ -75,6 +82,7 @@ export function installTeamUI({ bus, run, toast, sim }) {
     status(`Surveyor locating the site · Architect leading ${queues.size} designers in parallel…`);
     const geo = st.find((x) => x.name === "geolocate");
     const surveyor = (async () => { await as(M("surveyor"), "geolocate", geo.args); await sim.mapContext({ imagery: true, radius_m: id === "burj" ? 900 : dc ? 700 : 500 }); })();
+    for (const t of types) await exec(ownerFor(t), t);
     for (const f of fams) await exec(M("architect"), f);
     await Promise.all([surveyor, ...[...queues].map(([m, list]) => lane(m, list, gap))]);
     if (links.length) { const pe = M("power_distribution_engineer") || M("electrical_engineer") || M("architect"); status(`${pe.title}: connecting ${links.length} feeders and loops for the single-line diagram and schematics…`); await lane(pe, links, gap); }
@@ -89,7 +97,7 @@ export function installTeamUI({ bus, run, toast, sim }) {
     await Promise.all([(async () => { await as(D, "drawing_setup", ds.args); await sleep(60); if (dc) { for (const x of st.filter((y) => y.name === "sheet")) { await as(D, "sheet", x.args); await sleep(40); } } else await as(D, "sheets_auto", {}); })(), (async () => { await as(E, "cost", cost.args); await sleep(60); await as(E, "auto_sequence", seq.args); })()]);
     // stage 7: the Asset Manager checks the asset data and hands over
     status("Asset Manager: checking the asset data and handing over…"); const A = M("asset_manager");
-    if (dc) for (const a of DC_STAGES.assets) { await as(A, "asset", { ...a, installed: "2028-12-29" }); await sleep(40); } // LOD 500 fields: planned dates and assumed makes, not field-verified
+    if (dc) for (const a of DC.assets) { await as(A, "asset", { ...a, installed: a.installed || "2028-12-29" }); await sleep(40); } // LOD 500 fields: planned dates and assumed makes, not field-verified
     await run("check_handover", {}, { actor: A.actor }); await as(A, "handover_mark", { note: `${lp.landmark.name}: model, drawings, programme and cost issued` });
     status(`Done: ${T.length} agents took ${lp.landmark.name} from brief to handover · ${bus.log.length} logged steps. Filter Activity by agent to see who did what.`);
     sim.setSun(true);

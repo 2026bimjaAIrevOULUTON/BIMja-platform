@@ -229,13 +229,14 @@ const massCommon = (m, c, e) => {
   if (c.system != null) { if (!/^[A-Za-z0-9][A-Za-z0-9 ._\/-]{0,39}$/.test(String(c.system))) fail("system: a line or circuit name like CHW-F-01 or LV-A (letters, digits, - . _ /)"); e.system = String(c.system); }
   if (c.params != null) { if (typeof c.params !== "object" || Array.isArray(c.params) || Object.keys(c.params).length > 24) fail("params: up to 24 {name: number|string|boolean}");
     e.params = Object.fromEntries(Object.entries(c.params).map(([k, v]) => { if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(k)) fail(`params name "${k}": letters, digits, _`); if (!["number", "string", "boolean"].includes(typeof v) || (typeof v === "number" && !Number.isFinite(v))) fail(`params.${k} must be a number, text or true/false`); return [k, typeof v === "string" ? v.slice(0, 80) : v]; })); }
+  if (c.type_name != null) { const t = String(c.type_name).trim(); if (!t || t.length > 60) fail("type_name: 1 to 60 characters, e.g. Steel pipe DN200 (exported as the IFC type, COBie Type)"); e.type_name = t; }
   if (c.layer != null) { if (!LAYER_RE.test(c.layer)) fail("layer like C-ROAD or P-SEWER: discipline role code, hyphen, upper-case name (BS EN ISO 13567 style)"); e.layer = c.layer; }
   if (c.discipline != null) { if (!/^[ASMEPCLF]$/.test(c.discipline)) fail("discipline must be one role code: A architecture, S structure, M mechanical, E electrical, P public health, C civil, L landscape, F fire"); e.discipline = c.discipline; }
   let sol; try { sol = solidOf(e); } catch (err) { if (err.code === "unavailable") throw new CommandError(err.message, "unavailable"); fail(`bad geometry: ${err.message}`); } if (!(sol.volume > 1)) fail("the solid has no volume: check the outline/profile");
   const id = m.newId("M"); e.id = id; e.name = String(c.name || `${e.ifc_class.replace(/^Ifc/, "")} ${id}`); m.data.elements[id] = e;
   return { id, volume_m3: +(sol.volume / 1e9).toFixed(3), height_m: +((sol.zmax - sol.zmin) / 1000).toFixed(3) };
 };
-def("mass", "Add a free-form solid by extruding an outline: {outline:[[x,y],...], height, level?, base?, top_scale?, top_shift?:[dx,dy], twist_deg?, segments?, lean_deg?, lean_dir_deg?, pivot?:[x,y,z], ifc_class?, material?, color?:#rrggbb, name?}", (m, c) => {
+def("mass", "Add a free-form solid by extruding an outline: {outline:[[x,y],...], height, level?, base?, top_scale?, top_shift?:[dx,dy], twist_deg?, segments?, lean_deg?, lean_dir_deg?, pivot?:[x,y,z], ifc_class?, type_name?, material?, color?:#rrggbb, name?}", (m, c) => {
   const e = { kind: "mass", shape: "extrude", outline: poly(c.outline, "outline"), height: num(c.height, "height", { min: 10, max: 1e6 }) };
   if (Math.abs(polygonArea(e.outline)) < 100) fail("outline area is too small");
   if (c.top_scale != null) e.top_scale = num(c.top_scale, "top_scale", { min: 0.01, max: 10 });
@@ -252,7 +253,7 @@ def("revolve", "Add a solid of revolution (dome, minaret, column, drum): {center
 const GEOM_KEYS = ["shape", "outline", "height", "top_scale", "top_shift", "twist_deg", "segments", "lean_deg", "lean_dir_deg", "pivot", "center", "profile", "path", "closed", "min", "max", "at", "dir_deg", "width", "depth", "arch", "op", "a", "tools", "parts", "base", "sections", "segs", "w", "d", "normal", "offset"];
 const geomOf = (e) => Object.fromEntries(GEOM_KEYS.filter((k) => e[k] !== undefined).map((k) => [k, clone(e[k])]));
 const checkSpec = (sp) => { let sol; try { sol = specSolid(sp); } catch (e) { if (e.code === "unavailable") throw new CommandError(e.message, "unavailable"); fail(`bad geometry: ${e.message}`); } if (!(sol.volume > 1)) fail("the solid has no volume"); return sol; };
-def("sweep", "Sweep a profile along a path: {profile:[[u,v],...] mm (CCW, in the plane across the path), path:[[x,y,z],...] mm, closed?, level?, base?, ifc_class?, material?, color?, name?}. Cornices, mouldings, handrails, kerbs, pipes, ducts", (m, c) => {
+def("sweep", "Sweep a profile along a path: {profile:[[u,v],...] mm (CCW, in the plane across the path), path:[[x,y,z],...] mm, closed?, level?, base?, ifc_class?, type_name?, material?, color?, name?}. Cornices, mouldings, handrails, kerbs, pipes, ducts", (m, c) => {
   if (!Array.isArray(c.path) || c.path.length < 2) fail("path needs at least 2 [x, y, z] points"); const prof = poly(c.profile, "profile");
   const e = { kind: "mass", shape: "sweep", profile: prof, path: c.path.map((p, i) => { if (!Array.isArray(p) || p.length < 2) fail(`path[${i}] must be [x, y, z]`); return [num(p[0], "x"), num(p[1], "y"), num(p[2] ?? 0, "z")]; }), ...(c.closed ? { closed: true } : {}) };
   return massCommon(m, c, e);

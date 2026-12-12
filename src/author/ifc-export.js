@@ -76,7 +76,7 @@ export function exportIFC(model, { projectName, geo, site } = {}) {
   const typeRef = (kind, name, ifcType, extra = "") => {
     const k = `${kind}/${name}`; if (typeRefs[k]) return typeRefs[k];
     const r = add(`${ifcType}(${g(`type/${k}`)},$,${str(name)},$,$,$,$,$,$${extra})`); typeRefs[k] = r; typeOf[r] = [];
-    const t = model.type(kind, name);
+    const t = kind.startsWith("mass/") ? {} : model.type(kind, name);
     if (kind === "wall" && (t.layers?.length || t.material)) { const layers = (t.layers?.length ? t.layers : [{ material: t.material, thickness: t.thickness }]).map((ly) => add(`IFCMATERIALLAYER(${material(ly.material)},${f(m(ly.thickness))},$,${str(ly.material)},$,$,$)`)); associate(`ls/${name}`, add(`IFCMATERIALLAYERSET((${layers.join(",")}),${str(name)},$)`), [r]); }
     else if (t.material) associate(`m/${t.material}`, material(t.material), [r]);
     return r;
@@ -137,6 +137,9 @@ export function exportIFC(model, { projectName, geo, site } = {}) {
     if (e.family) { const fam = model.data.families?.[e.family] || {}; pset(el, "BIMja_Family", [["Family", `IFCLABEL(${str(e.family)})`], ...Object.entries(fam.parameters || {}).map(([k, v]) => [k, typeof v === "number" ? `IFCREAL(${f(v)})` : `IFCLABEL(${str(String(v))})`])]);
       for (const [pn, props] of Object.entries(fam.psets || {})) pset(el, pn, Object.entries(props).map(([k, v]) => [k, typeof v === "boolean" ? bool(v) : typeof v === "number" ? `IFCREAL(${f(v)})` : `IFCLABEL(${str(String(v))})`])); }
     if (e.mark) pset(el, "Pset_BuildingElementProxyCommon", [["Reference", `IFCIDENTIFIER(${str(e.mark)})`]]);
+    // a family or a named type gives the solid an IfcTypeObject (COBie Type), e.g. IfcPipeSegmentType "Steel pipe DN200"
+    const tn = e.family || e.type_name; if (tn) typeOf[typeRef(`mass/${cls}`, tn, `${cls.toUpperCase()}TYPE`, cls === "IfcFurniture" ? ",.NOTDEFINED.,.NOTDEFINED." : ",.NOTDEFINED.")].push(el);
+    if (cls === "IfcWall" && e.params && ("IsExternal" in e.params || "LoadBearing" in e.params)) pset(el, "Pset_WallCommon", [...(tn ? [["Reference", `IFCIDENTIFIER(${str(tn)})`]] : []), ["IsExternal", bool(!!e.params.IsExternal)], ["LoadBearing", bool(!!e.params.LoadBearing)]]);
     if (e.uniclass) (classRefs[e.uniclass.code] ||= { title: e.uniclass.title, objs: [] }).objs.push(el);
     const qn = cls === "IfcBuildingElementProxy" ? "Qto_BuildingElementProxyQuantities" : `Qto_${cls.slice(3)}BaseQuantities`;
     qto(el, qn, [["Height", "LENGTH", m(sol.zmax - sol.zmin)], ["NetSurfaceArea", "AREA", sol.area / 1e6], ["NetVolume", "VOLUME", sol.volume / 1e9]]);

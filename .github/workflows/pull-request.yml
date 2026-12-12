@@ -34,6 +34,11 @@ jobs:
         run: dotnet run --project tests/UnityAdapter/UnityAdapter.csproj -c Release
       - name: Revit bridge harness (the add-in's real WebSocket server, for tests/revit.mjs)
         run: dotnet build revit/BIMja.Bridge.Harness -c Release --nologo
+      - name: Real DWG test drawings (LibreDWG public test data, GPL, fetched for tests only, never bundled)
+        run: |
+          mkdir -p /tmp/dwg && for f in example_r14.dwg example_2018.dwg example_2000.dwg example_2000.dxf; do
+            curl -fsSL --retry 3 -o /tmp/dwg/$f https://raw.githubusercontent.com/LibreDWG/libredwg/7121ef387234052749075c79eff025678791dfeb/test/test-data/$f; done
+          echo "BIMJA_DWG_DIR=/tmp/dwg" >> "$GITHUB_ENV"
       - run: npm test
       - name: Agent evaluation report (scores per brief)
         run: npm run eval:agents
