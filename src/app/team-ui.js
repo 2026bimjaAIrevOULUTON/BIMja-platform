@@ -4,16 +4,15 @@
 import { STAGES, ROLES, PROJECT_TYPES, ownerOf } from "../agents/team.js";
 import { disciplineOf } from "../coord/model-clash.js";
 import { landmarkProject, landmarkStages } from "./landmarks.js";
-import { DATACENTRE, DC_STAGES, dcProject, dcStages } from "./datacentre.js";
 // data centre pilots: id -> project, stages, asset register
-const DCS = { [DATACENTRE.id]: async () => ({ project: dcProject, stages: dcStages, assets: DC_STAGES.assets }),
-  // the US pilot loads on demand so the first page load stays inside the bundle budget
+// both pilots load on demand so the first page load stays inside the bundle budget
+const DCS = { dc_shadnagar: async () => { const m = await import("./datacentre.js"); return { project: m.dcProject, stages: m.dcStages, assets: m.DC_STAGES.assets }; },
   dc_abilene: async () => { const m = await import("./datacentre-us.js"); return { project: m.dcUsProject, stages: m.dcUsStages, assets: m.DC_US_STAGES.assets }; } };
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const LANDMARK_TYPE = { taj: "heritage", pisa: "heritage", fallingwater: "heritage", vitra: "building", burj: "building", [DATACENTRE.id]: "data_centre", dc_abilene: "data_centre" };
+const LANDMARK_TYPE = { taj: "heritage", pisa: "heritage", fallingwater: "heritage", vitra: "building", burj: "building", dc_shadnagar: "data_centre", dc_abilene: "data_centre" };
 
 export function installTeamUI({ bus, run, toast, sim }) {
   const busy = new Map(); // actor -> last activity time
