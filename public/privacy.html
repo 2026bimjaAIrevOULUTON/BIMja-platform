@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIMja — privacy</title>
+<meta name="theme-color" content="#050507">
+<style>
+  body{margin:0;background:#0b0d10;color:#e6e8eb;font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+  main{max-width:680px;margin:0 auto;padding:40px 20px 60px}
+  h1{font-size:24px;margin:0 0 8px}h2{font-size:17px;margin:28px 0 6px}
+  a{color:#ff9a4d}ul{padding-left:20px}li{margin:4px 0}
+  .box{border:1px solid #2a2f36;border-radius:8px;padding:14px 16px;margin-top:10px;background:#111419}
+  button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid #3a4048;background:#1a1e24;color:#e6e8eb;cursor:pointer}
+  button:hover{border-color:#ff7a1a}.muted{color:#9aa1aa;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy</h1>
+  <p>BIMja runs in your browser. Your models, drawings and project files are processed on your device and are never uploaded by the app.</p>
+
+  <h2>Anonymous usage stats</h2>
+  <p>To understand how many people use BIMja and which features help them, the live app records anonymous usage stats with PostHog, an analytics service. We record:</p>
+  <ul>
+    <li>that a page was opened, and when it was closed</li>
+    <li>the names of the features and commands you use, such as "clash detection" or "export IFC"</li>
+    <li>the type of file you open, such as IFC or DWG (the extension only, never the file name)</li>
+    <li>a random ID kept in your browser, so a return visit counts as the same visitor</li>
+    <li>general details your browser sends with any web request: browser, device type, screen size, approximate country, and the site that linked you here</li>
+  </ul>
+  <p>We do not record your models, file names, element data, what you type, your name or your email address. There is no sign-in, no advertising and no session recording.</p>
+  <p>Stats are off when your browser sends Do Not Track or Global Privacy Control, and when BIMja is embedded in another site.</p>
+
+  <h2>Turn usage stats off</h2>
+  <div class="box">
+    <p id="state" style="margin-top:0">Checking…</p>
+    <button id="toggle" type="button">Turn off</button>
+    <p class="muted">This choice is saved in this browser only, and applies from the next time BIMja opens.</p>
+  </div>
+
+  <h2>Questions</h2>
+  <p>Open an issue on the <a href="https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues">BIMja GitHub page</a>.</p>
+  <p><a href="./">Back to BIMja</a></p>
+</main>
+<script>
+  const KEY = "bimja.usage"; const s = document.getElementById("state"), b = document.getElementById("toggle");
+  const off = () => { try { return localStorage.getItem(KEY) === "off"; } catch { return false; } };
+  const show = () => { const o = off(); s.textContent = o ? "Usage stats are off in this browser." : "Usage stats are on in this browser."; b.textContent = o ? "Turn on" : "Turn off"; };
+  b.onclick = () => { try { if (off()) localStorage.removeItem(KEY); else localStorage.setItem(KEY, "off"); } catch {} show(); };
+  show();
+</script>
+</body>
+</html>

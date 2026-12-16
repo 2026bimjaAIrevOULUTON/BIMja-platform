@@ -393,6 +393,7 @@ installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
 installServerUI({ bus, toast });
+addEventListener("load", () => import("./app/usage.js").then((m) => m.installUsage(bus)).catch(() => {})); // anonymous usage stats, lazy; see public/privacy.html
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
 for (const r of REGISTRY) window.bimja[r.name] = (args = {}, opts = {}) => window.bimja.run(r.name, args, opts);

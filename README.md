@@ -105,6 +105,9 @@ bimja.describe();                              // counts, storeys, issues, bound
 
 Drawings and models made with BIMja must be checked by a qualified professional before they are used for design, construction or permit submission.
 
+## Privacy
+Your models never leave your browser. The live app records anonymous usage stats (page views, the names of features used, the type of file opened) so we can count users; no file names, model data, names or emails. Details and an off switch: [privacy page](https://2026bimjaairevouluton.github.io/BIMja-platform/privacy.html).
+
 ## Questions, bugs and ideas
 - **Found a bug or want a feature?** [Open an issue](https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues/new/choose).
 - **Security problem?** Follow [SECURITY.md](SECURITY.md); please don't post it publicly.
@@ -128,6 +131,8 @@ npm run build    # static site in dist/
 npm run budget   # first-load size gate (600 KB gzipped)
 ```
 Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages. If the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, it also deploys to Cloudflare Pages (project `bimja-platform`). Handover notes for developers: [docs/HANDOVER.md](docs/HANDOVER.md).
+
+Usage stats: set the repo variable `POSTHOG_KEY` (PostHog project API key) and, for an EU project, `POSTHOG_HOST` (`https://eu.i.posthog.com`). Without the key the build sends nothing. Code: `src/app/usage.js`; visitor-facing text: `public/privacy.html`.
 
 ## Construction-logistics pilot roadmap
 
