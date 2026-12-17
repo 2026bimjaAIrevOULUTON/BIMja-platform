@@ -39,7 +39,18 @@ const state = { api: null, model: null, fileName: "", check: null, qto: null, se
 // Register before WebGL startup so a failed renderer still counts as a visit.
 const bus = installCore(new Bus());
 addEventListener("load", () => import("./app/usage.js").then((m) => m.installUsage(bus)).catch(() => {})); // anonymous usage stats, lazy; see public/privacy.html
-const viewer = new Viewer($("#canvas"));
+// A thrown entry module also breaks lazy chunks that import its shared exports.
+let viewer;
+try {
+  viewer = new Viewer($("#canvas"));
+} catch (error) {
+  console.error("BIMja could not start the 3D viewer", error);
+  const welcome = $("#welcome");
+  welcome.setAttribute("role", "alert");
+  welcome.textContent = "The 3D viewer could not start. Check WebGL 2 and hardware acceleration, then reload BIMja.";
+}
+
+if (viewer) {
 
 // ---------- loading ----------
 async function api() { return (state.api ||= await createApi(BASE + "wasm/")); }
@@ -406,3 +417,4 @@ Object.assign(window.bimja, {
 
 const q = new URLSearchParams(location.search).get("model");
 if (q) loadUrl(q).catch((err) => ($("#meta").textContent = err.message));
+} // viewer initialized
