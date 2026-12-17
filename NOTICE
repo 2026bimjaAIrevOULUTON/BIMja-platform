@@ -1,5 +1,7 @@
-BIMja. Copyright (c) 2026 BIMja. All rights reserved. Proprietary software: see LICENSE.
-Versions published before the licence change remain available under the MIT License to those who received them.
+BIMja. Copyright (c) 2026 Angad Tiwari (BIMja). All rights reserved.
+Source-available, not open source: see LICENSE (plain-English summary: public/terms.html).
+Versions published before 27 November 2026 remain available under the MIT License to those who received them.
+The licence text of every npm package built into the web app is generated at build time into licenses/third-party.txt.
 
 Third-party software shipped in the web bundle:
 - web-ifc (That Open Company), Mozilla Public License 2.0, https://github.com/ThatOpen/engine_web-ifc
@@ -10,6 +12,9 @@ Third-party software shipped in the web bundle:
   Full licences: licenses/three-gpu-pathtracer-LICENSE.txt and licenses/three-mesh-bvh-LICENSE.txt
 - manifold-3d 3.5.5 (geometry kernel for booleans, lazy-loaded WebAssembly), Apache License 2.0, https://github.com/elalish/manifold
   Copyright the Manifold authors. Used unmodified. Full licence: licenses/manifold-3d-LICENSE.txt
+- proj4 2.19.10 with mgrs and wkt-parser (coordinate systems), MIT License, https://github.com/proj4js/proj4js
+- laz-perf 0.0.7 (LAZ point clouds, loaded on demand), Apache License 2.0, https://github.com/hobuinc/laz-perf
+- robust-predicates 3.0.3 (used by delaunator), The Unlicense, https://github.com/mourner/robust-predicates
 - delaunator 5.1.0 (terrain triangulation), ISC License, Copyright (c) Mapbox. https://github.com/mapbox/delaunator
   Full licence: licenses/delaunator-LICENSE.txt
 - posthog-js 1.464.1 (anonymous usage stats, lazy-loaded only when enabled), Apache License 2.0 and MIT License,
@@ -39,3 +44,8 @@ PDF import: pdfjs-dist (Apache-2.0, Mozilla Foundation); QR codes: qrcode-genera
 
 Issue #14 optional rendering: oidn-webgpu 0.6.2 (MIT, pissang); @pmndrs/upscaler 0.3.0 (MIT, Dennis Smolek, AMD EASU/RCAS). Their upstream licence notices are preserved in their packages. OIDN model weights are user-imported, not bundled or downloaded automatically.
 PDF: subset Roboto Regular/Bold (Apache-2.0, Google), licence in licenses/Roboto-LICENSE.txt; source and reproducible subset script in scripts/fonts/.
+
+Separately licensed, not part of the BIMja licence:
+- tools/render/ (Blender Cycles render worker): GPL-3.0-or-later, see tools/render/COPYING. Runs as a separate program beside BIMja.
+- DWG reader: LibreDWG compiled to WebAssembly (@mlightcad/libredwg-web 0.9.11), GPL-3.0, https://github.com/mlightcad/libredwg-web
+  Not included in this repository's app build; the browser fetches it from the npm CDN only when a DWG is opened.

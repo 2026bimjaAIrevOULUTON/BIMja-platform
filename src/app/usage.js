@@ -52,7 +52,7 @@ export async function installUsage(bus) {
   const track = featureTracker(capture); const ex = bus.execute.bind(bus);
   bus.execute = (input) => { const r = ex(input); track(input, r); return r; };
   document.addEventListener("change", (e) => { const t = e.target; if (t?.type === "file" && t.files?.[0]) capture("file_opened", { input: t.id || "file", kind: fileKind(t.files[0].name) }); }, true);
-  const local = document.querySelector("#status .local");
-  if (local) local.innerHTML = 'Your models stay in your browser. Anonymous usage stats on · <a href="privacy.html" target="_blank" rel="noopener">Privacy</a>';
+  const local = document.querySelector("#status .local"); // the footer links Terms and Privacy permanently
+  if (local) local.innerHTML = 'Your models stay in your browser. Anonymous usage stats on';
   return true;
 }
