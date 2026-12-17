@@ -26,7 +26,7 @@
     "url": "git+https://github.com/2026bimjaAIrevOULUTON/BIMja-platform.git"
   },
   "license": "SEE LICENSE IN LICENSE",
-  "author": "BIMja",
+  "author": "Angad Tiwari (BIMja)",
   "type": "module",
   "bin": {
     "bimja-mcp": "mcp/bimja-mcp.mjs"

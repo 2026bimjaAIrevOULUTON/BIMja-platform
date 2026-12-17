@@ -1,64 +1,93 @@
-BIMja Proprietary Licence
-Copyright (c) 2026 BIMja. All rights reserved.
+BIMja Source-Available Licence
+Version 2.0, effective 17 December 2026
 
-This software, including its source code, object code, documentation, commands,
-skills, models and user interface (the "Software"), is the proprietary property
-of BIMja. It is not open-source software.
+Copyright (c) 2026 Angad Tiwari (BIMja). All rights reserved.
 
-1. Permitted use
-   You may use the Software, as made available to you by BIMja, for any lawful
-   purpose, including commercial project work. Outputs you create with the
-   Software (models, drawings, schedules, reports and exports) belong to you.
+BIMja is the name under which Angad Tiwari (the "Licensor") publishes the
+software in this repository: its source code, object code, documentation,
+commands, agent skills, add-ins, design and user interface (the "Software").
+The Software is not open-source software. "You" means the person using the
+Software and, where that person works for an organisation, that organisation.
 
-2. Restrictions
-   Unless BIMja has agreed otherwise in writing, you may not:
-   a) copy, modify, translate or create derivative works of the Software or its
-      source code;
-   b) distribute, publish, sublicense, sell, rent, lease or host the Software,
-      or make it available to third parties as a service;
-   c) remove, alter or obscure the BIMja name, branding, copyright or licence
-      notices, or present the Software or any part of it as your own work;
-   d) use the Software, its source code, design or documentation to build,
-      train or offer a product or service that competes with BIMja;
-   e) decompile, disassemble or reverse engineer the Software, except to the
-      extent applicable law expressly permits this despite this restriction.
+1. Free use
+   Free of charge, you may:
+   a) use the BIMja web app at its official address
+      (https://2026bimjaairevouluton.github.io/BIMja-platform/) or any other
+      address the Licensor publishes;
+   b) install and run, without changes, the BIMja MCP server, agent skills,
+      add-ins and other tools exactly as the Licensor publishes them in this
+      repository or its official releases, including making the copies and
+      builds that are needed only to run them for your own work;
+   c) do either of these for any lawful purpose, including paid project work.
+   Everything you make with the Software (models, drawings, schedules,
+   reports, exports and other outputs) belongs to you.
 
-3. Access to source code
-   Access to this repository or its source code does not grant any right to use
-   the source code beyond what this licence states. Source code access is
-   granted only by BIMja, in writing, to named people or organisations.
+2. What you may not do
+   Unless the Licensor has agreed otherwise in writing, you may not:
+   a) copy the Software or its source code, in whole or in part, except as
+      Section 1(b) allows;
+   b) modify, adapt, translate or create derivative works of the Software or
+      its source code;
+   c) decompile, disassemble or reverse engineer the Software, or otherwise
+      try to work out its source code, design or methods, except to the extent
+      applicable law expressly permits this despite this restriction;
+   d) distribute, publish, sublicense, sell, rent, lease or lend the Software,
+      host it for others, or make it available to anyone else as a service;
+   e) rebrand or white-label the Software, present the Software or any part of
+      it as your own work or anyone else's, or remove, alter or obscure the
+      BIMja name, branding, copyright or licence notices;
+   f) use the Software, its source code, design or documentation to build,
+      train or offer a product or service that competes with BIMja.
 
-4. Separate licences
-   BIMja may license the Software, or branded versions of it, to organisations
-   under separate written agreements. Where such an agreement exists, it takes
-   precedence over this licence for that organisation.
+3. Viewing the source code
+   The source code is visible on GitHub so that people can see how the
+   Software works. Being able to see or download it gives you no right to use
+   it beyond Section 1. Where GitHub's own terms let users view or fork a
+   public repository on GitHub, that permission covers only what GitHub's
+   terms allow on GitHub itself and grants nothing more under this licence.
 
-5. Third-party components
-   Third-party components listed in NOTICE remain under their own licences.
-   Nothing in this licence restricts rights you have under those licences.
+4. Third-party components and data
+   Third-party software, fonts, data and sample models listed in NOTICE stay
+   under their own licences and terms, and nothing in this licence restricts
+   the rights you have under them. This includes the render worker in
+   tools/render/, which is licensed separately under GPL-3.0-or-later (see
+   tools/render/COPYING), runs as a separate program and is not part of the
+   Software covered by this licence.
 
-6. Earlier releases
-   Versions of the Software published before this licence took effect were
-   released under the MIT License. Copies of those earlier versions that you
-   already lawfully received remain under the MIT License. This licence applies
-   to all later versions.
+5. Earlier versions
+   Versions of the Software published before 27 November 2026 were released
+   under the MIT License, and copies of those versions that you already
+   lawfully received remain under the MIT License. Versions published from
+   27 November 2026 until this licence took effect remain under the BIMja
+   Proprietary Licence they were published with. This licence applies to every
+   later version.
+
+6. Separate agreements
+   The Licensor may license the Software, or branded versions of it, to people
+   or organisations under separate written agreements. Where such an agreement
+   exists, it takes precedence over this licence for the people it covers.
 
 7. No warranty and limitation of liability
    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL BIMJA
-   BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
-   CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. Outputs must be checked
-   by a qualified professional before they are used for design, construction or
-   permit submission.
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   LICENSOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+   ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+   WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. Outputs must
+   be checked by a qualified professional before they are used for design,
+   construction or permit submission.
 
 8. Termination
    This licence ends automatically if you breach it. On termination you must
    stop using the Software and delete any copies of it in your control.
 
-For licensing enquiries, contact BIMja.
+9. Changes to this licence
+   The Licensor may publish new versions of this licence. Each version of the
+   Software is governed by the licence included with it.
 
-Separately licensed component: the render worker in tools/render/ drives Blender and is licensed under
-GPL-3.0-or-later (see tools/render/COPYING). It runs as a separate program and is not part of the Software
-covered above.
+For permission to do anything this licence does not allow, or for licensing
+enquiries, contact BIMja through
+https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues.
+
+A plain-English summary is on the app's terms page (public/terms.html). If the
+summary and this licence differ, this licence applies.

@@ -17,7 +17,7 @@
     <Version>0.1.0</Version>
     <Company>BIMja</Company>
     <Product>BIMja Bridge for Revit</Product>
-    <Copyright>Copyright (c) 2026 BIMja</Copyright>
+    <Copyright>Copyright (c) 2026 Angad Tiwari (BIMja). All rights reserved.</Copyright>
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <OutputPath>bin\$(Configuration)\$(RevitVersion)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>

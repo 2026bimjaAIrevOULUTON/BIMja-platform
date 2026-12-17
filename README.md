@@ -114,11 +114,11 @@ Your models never leave your browser. The live app records anonymous usage stats
 - **Want to contribute?** Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Licence
-> **Licence change planned.** BIMja is planned to move to the MIT licence at its public launch. Until that change is published here, the terms in [LICENSE](LICENSE) apply. Code released under MIT stays MIT for that version; later versions may change licence again.
+BIMja is **source-available, not open source**. It is free to use, including for paid project work, and everything you create with it is yours. You can use the live app and run the MCP server, agent skills and add-ins as published. You may not copy, modify, reverse engineer, redistribute, host for others, rebrand or build a competing product from BIMja or its code without written permission. The code is public so you can see how it works; seeing it gives no right to reuse it. Full terms: [LICENSE](LICENSE); plain-English summary: [terms page](https://2026bimjaairevouluton.github.io/BIMja-platform/terms.html). Copyright (c) 2026 Angad Tiwari (BIMja).
 
-BIMja is free to use, including for paid project work, and everything you create with it is yours. The source code is public so you can see how it works, but it is **not open source**: you may not copy, modify, redistribute, host or build a competing product from it without written permission. See [LICENSE](LICENSE). Versions published before the licence change remain under MIT for those who received them.
+Versions published before 27 November 2026 were released under MIT and stay MIT for those who received them.
 
-Third-party components keep their own licences ([NOTICE](NOTICE)): [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (MPL-2.0) for IFC parsing, [three.js](https://threejs.org) (MIT) for rendering, and others listed there.
+Third-party components keep their own licences ([NOTICE](NOTICE); the app also serves the text of every bundled package at `licenses/third-party.txt`): [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (MPL-2.0) for IFC parsing, [three.js](https://threejs.org) (MIT) for rendering, and others listed there.
 
 BIMja is a clean-room project on open standards. It contains no Autodesk code or file formats.
 

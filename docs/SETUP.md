@@ -129,7 +129,7 @@ Ask the agent to call `commands`, then `describe`. It should list about 226 comm
 
 ## 3. Replicate into a private enterprise organisation
 
-Use this when an organisation has a separate written licence from BIMja (see LICENSE §4) to run its own branded copy.
+Use this when an organisation has a separate written licence from BIMja (see LICENSE §6) to run its own branded copy.
 
 ### 3.1 Create the empty private repository
 In the enterprise organisation, create a new **private** repository (for example `org-name/bimja-<org>`). Do not initialise it with a README, licence or .gitignore.
@@ -164,7 +164,7 @@ git merge upstream/main     # when an update is released to the organisation
 | MCP default app URL | `mcp/bimja-mcp.mjs` (`BIMJA_APP` env var or `--app`) |
 | Agent operating guide | `skills/bimja/` and `AGENTS.md` |
 
-Keep `LICENSE`, `NOTICE` and the third-party licence texts in `public/licenses`. The organisation's own agreement governs its copy (LICENSE §4).
+Keep `LICENSE`, `NOTICE` and the third-party licence texts in `public/licenses`. The organisation's own agreement governs its copy (LICENSE §6).
 
 ### 3.4 Hosting inside the organisation
 The app is a static site (`npm run build` → `dist/`). Host it on any internal static host: GitHub Pages for private repositories (available on GitHub Enterprise), Azure Static Web Apps, IIS or an internal web server. The workflow in `.github/workflows/deploy.yml` builds and tests on every push to `main`. Adjust its deploy step to the organisation's host and remove the Cloudflare step if it isn't used.
