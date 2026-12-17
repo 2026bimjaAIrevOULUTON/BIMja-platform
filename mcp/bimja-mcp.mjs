@@ -95,7 +95,7 @@ rl.on("line", async (line) => {
     if (method === "initialize") {
       clientName = String(params?.clientInfo?.name || "agent").replace(/[^\w.-]/g, "").slice(0, 32) || "agent";
       reply(id, { protocolVersion: params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "bimja", version: "0.3.0" },
-        instructions: `BIMja: open BIM in the browser. Call "commands" to learn the surface and "describe" for the model. Your writes are proposals a person applies unless you pass apply:true. Units: mm.${HEADLESS ? " Headless mode." : ` If no tab is connected, ask the user to open ${connectUrl}`}` });
+        instructions: `BIMja: agentic BIM delivery in the browser, from brief to handover. Call "commands" to learn the surface and "describe" for the model. Your writes are proposals a person applies unless you pass apply:true. Units: mm.${HEADLESS ? " Headless mode." : ` If no tab is connected, ask the user to open ${connectUrl}`}` });
     } else if (method === "notifications/initialized" || method?.startsWith("notifications/")) { /* no reply */ }
     else if (method === "ping") reply(id, {});
     else if (method === "tools/list") reply(id, { tools: tools() });

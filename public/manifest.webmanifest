@@ -1,7 +1,7 @@
 {
   "name": "BIMja",
   "short_name": "BIMja",
-  "description": "BIM, project controls and site workflows in the browser, working offline on site",
+  "description": "Agentic BIM delivery from brief to handover, in the browser and offline on site",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

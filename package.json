@@ -1,7 +1,7 @@
 {
   "name": "bimja-platform",
   "version": "1.2.0",
-  "description": "",
+  "description": "BIMja: agentic BIM delivery from brief to handover, in the browser",
   "keywords": [
     "bim",
     "ifc",
