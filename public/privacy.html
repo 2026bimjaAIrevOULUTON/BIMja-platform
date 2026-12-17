@@ -21,22 +21,22 @@
   <p>BIMja runs in your browser. Your models, drawings and project files are processed on your device and are never uploaded by the app.</p>
 
   <h2>Anonymous usage stats</h2>
-  <p>To understand how many people use BIMja and which features help them, the live app records anonymous usage stats with PostHog, an analytics service. We record:</p>
+  <p>When enabled, BIMja uses PostHog to understand how many people visit and which features they use. Usage stats include the following details.</p>
   <ul>
     <li>that a page was opened, and when it was closed</li>
-    <li>the names of the features and commands you use, such as "clash detection" or "export IFC"</li>
-    <li>the type of file you open, such as IFC or DWG (the extension only, never the file name)</li>
+    <li>which commands a person or an agent uses, counted once per command and actor type per page visit</li>
+    <li>the format of models opened, including samples, and files selected for other imports, such as IFC or DWG</li>
     <li>a random ID kept in your browser, so a return visit counts as the same visitor</li>
-    <li>general details your browser sends with any web request: browser, device type, screen size, approximate country, and the site that linked you here</li>
+    <li>browser, operating system, device type, screen size, approximate country and the site that linked you here</li>
   </ul>
   <p>We do not record your models, file names, element data, what you type, your name or your email address. There is no sign-in, no advertising and no session recording.</p>
-  <p>Stats are off when your browser sends Do Not Track or Global Privacy Control, and when BIMja is embedded in another site.</p>
+  <p>Stats are off when your browser sends Do Not Track or Global Privacy Control, when browser storage is unavailable, and when BIMja is embedded in another site.</p>
 
   <h2>Turn usage stats off</h2>
   <div class="box">
     <p id="state" style="margin-top:0">Checking…</p>
     <button id="toggle" type="button">Turn off</button>
-    <p class="muted">This choice is saved in this browser only, and applies from the next time BIMja opens.</p>
+    <p class="muted">This preference applies to this browser only. Reload any open BIMja tabs to refresh their status.</p>
   </div>
 
   <h2>Questions</h2>
@@ -45,9 +45,20 @@
 </main>
 <script>
   const KEY = "bimja.usage"; const s = document.getElementById("state"), b = document.getElementById("toggle");
-  const off = () => { try { return localStorage.getItem(KEY) === "off"; } catch { return false; } };
-  const show = () => { const o = off(); s.textContent = o ? "Usage stats are off in this browser." : "Usage stats are on in this browser."; b.textContent = o ? "Turn on" : "Turn off"; };
-  b.onclick = () => { try { if (off()) localStorage.removeItem(KEY); else localStorage.setItem(KEY, "off"); } catch {} show(); };
+  const off = () => localStorage.getItem(KEY) === "off";
+  const show = () => {
+    try {
+      const blocked = navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true;
+      const optedOut = off();
+      s.textContent = blocked ? "Your browser privacy settings block usage stats." : optedOut ? "Usage stats are off in this browser." : "This browser allows usage stats on builds with analytics enabled.";
+      b.textContent = optedOut ? "Allow usage stats" : "Turn off";
+      b.disabled = blocked;
+    } catch { s.textContent = "Browser storage is unavailable. Usage stats are off."; b.disabled = true; }
+  };
+  b.onclick = () => {
+    try { if (off()) localStorage.removeItem(KEY); else localStorage.setItem(KEY, "off"); show(); }
+    catch { s.textContent = "Could not save this preference. Check your browser storage settings."; }
+  };
   show();
 </script>
 </body>
