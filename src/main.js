@@ -36,6 +36,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const BASE = new URL(".", location.href).href;
 
 const state = { api: null, model: null, fileName: "", check: null, qto: null, selected: null, ruleFilter: null };
+// Register before WebGL startup so a failed renderer still counts as a visit.
+const bus = installCore(new Bus());
+addEventListener("load", () => import("./app/usage.js").then((m) => m.installUsage(bus)).catch(() => {})); // anonymous usage stats, lazy; see public/privacy.html
 const viewer = new Viewer($("#canvas"));
 
 // ---------- loading ----------
@@ -262,7 +265,6 @@ addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", async (e) => { e.preventDefault(); dragDepth = 0; $("#drop").hidden = true; const f = e.dataTransfer.files[0]; if (f) await loadBytes(await f.arrayBuffer(), f.name); });
 
 // ---------- command bus: the one path for people, agents and replays ----------
-const bus = installCore(new Bus());
 window.__bimjaBus = bus; window.__bimjaViewer = viewer;
 const ifcSummary = () => state.model && (() => { const b = viewer.modelBox; const r = (v) => +v.toFixed(3);
   return { ...summary(), issues: { high: state.check.high, medium: state.check.medium, low: state.check.low },
@@ -393,7 +395,6 @@ installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
 installServerUI({ bus, toast });
-addEventListener("load", () => import("./app/usage.js").then((m) => m.installUsage(bus)).catch(() => {})); // anonymous usage stats, lazy; see public/privacy.html
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
 for (const r of REGISTRY) window.bimja[r.name] = (args = {}, opts = {}) => window.bimja.run(r.name, args, opts);
