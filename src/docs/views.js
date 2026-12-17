@@ -128,9 +128,14 @@ export function planView(model, levelId, { cut = 1200, cut_z = null, rooms = tru
       if (o.kind === "window") { // sill lines at both faces and the glass line
         for (const k of [half, -half]) P.lines.push({ p: [add(A, mul(n, k)), add(B, mul(n, k))], layer: "window", w: 0.25 });
         P.lines.push({ p: [A, B], layer: "window", w: 0.18 });
-      } else { // door leaf (open 90°) and swing
-        const leaf = add(A, mul(n, sp.width)); P.lines.push({ p: [A, leaf], layer: "door", w: 0.35 });
-        let prev = B; for (let k = 1; k <= 12; k++) { const t = (k / 12) * (Math.PI / 2); const q = add(A, add(mul(dir, sp.width * Math.cos(t)), mul(n, sp.width * Math.sin(t)))); P.lines.push({ p: [prev, q], layer: "door", w: 0.18 }); prev = q; } // swing
+      } else if (/SLID/i.test(model.type("door", o.type).operation || "")) { // sliding: two overlapping panels inside the wall, no swing
+        const mid = mul(add(A, B), 0.5), ov = sp.width * 0.06, off = half * 0.35;
+        P.lines.push({ p: [add(A, mul(n, off)), add(add(mid, mul(dir, ov)), mul(n, off))], layer: "door", w: 0.35 });
+        P.lines.push({ p: [add(add(mid, mul(dir, -ov)), mul(n, -off)), add(B, mul(n, -off))], layer: "door", w: 0.35 });
+      } else { // door leaf (open 90°) and swing; hinge at the opening's start or end, opening to the wall's left or right
+        const H0 = o.hinge === "end" ? B : A, F0 = o.hinge === "end" ? A : B, dd = o.hinge === "end" ? mul(dir, -1) : dir, nn = o.side === "right" ? mul(n, -1) : n;
+        const leaf = add(H0, mul(nn, sp.width)); P.lines.push({ p: [H0, leaf], layer: "door", w: 0.35 });
+        let prev = F0; for (let k = 1; k <= 12; k++) { const t = (k / 12) * (Math.PI / 2); const q = add(H0, add(mul(dd, sp.width * Math.cos(t)), mul(nn, sp.width * Math.sin(t)))); P.lines.push({ p: [prev, q], layer: "door", w: 0.18 }); prev = q; } // swing
       }
       const mid = mul(add(A, B), 0.5); const inward = (ctr[0] - mid[0]) * n[0] + (ctr[1] - mid[1]) * n[1] > 0 ? n : mul(n, -1);
       P.texts.push({ at: add(mid, mul(inward, half + 420)), text: o.mark || "", h: 2.2, layer: "tag", align: "middle" });
