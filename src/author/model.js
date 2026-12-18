@@ -175,12 +175,15 @@ for (const kind of ["door", "window"]) {
     const host = m.el(c.wall || nearestWall(m, c.at, c.level)?.id); if (host.kind !== "wall") fail(`${host.id} is not a wall`);
     const type = c.type || Object.keys(m.data.types[kind])[0]; m.type(kind, type);
     const offset = c.at ? projectToSegment(pt(c.at, "at"), host.a, host.b).t * m.wallLength(host) : num(c.offset, "offset");
-    const o = { kind, host: host.id, offset, type, ...(kind === "window" && c.sill != null ? { sill: num(c.sill, "sill", { min: 0 }) } : {}) };
+    const o = { kind, host: host.id, offset, type, ...(kind === "window" && c.sill != null ? { sill: num(c.sill, "sill", { min: 0 }) } : {}), ...(kind === "door" ? doorHand(c) : {}) };
     m.checkOpeningFits(host, o);
     const id = m.newId(kind === "door" ? "D" : "N"); const mark = c.mark || m.nextMark(kind);
     m.data.elements[id] = { id, ...o, level: host.level, mark, name: `${type} ${mark}` }; return { id, mark };
   });
 }
+// door handing for plans: hinge at the wall's start or end, leaf opening to the left or right of the wall direction
+function doorHand(c) { const o = {}; if (c.hinge != null) { if (!["start", "end"].includes(c.hinge)) fail("hinge must be start or end"); o.hinge = c.hinge; }
+  if (c.side != null) { if (!["left", "right"].includes(c.side)) fail("side must be left or right"); o.side = c.side; } return o; }
 function nearestWall(m, at, level) {
   if (!at) fail("give wall (an id) or at:[x,y]"); const p = pt(at, "at"); let best = null;
   for (const w of m.elements.filter((e) => e.kind === "wall" && (!level || e.level === m.level(level).id))) {
@@ -397,9 +400,10 @@ def("move", "Move elements: {ids:[...], by:[dx,dy]} (doors and windows slide alo
   }
   return { moved: ids };
 });
-def("set", "Change fields: {id, type?, name?, height?, offset?, sill?, mark?, level?}; rooms also floor_finish, skirting, wall_finish, dado, ceiling_finish, ceiling_height (mm), ceiling_grid ('600x600'), remarks", (m, c) => {
+def("set", "Change fields: {id, type?, name?, height?, offset?, sill?, mark?, level?}; doors also hinge (start|end), side (left|right); rooms also floor_finish, skirting, wall_finish, dado, ceiling_finish, ceiling_height (mm), ceiling_grid ('600x600'), remarks", (m, c) => {
   const e = m.el(c.id); const FIN = ["floor_finish", "skirting", "wall_finish", "dado", "ceiling_finish", "ceiling_height", "ceiling_grid", "remarks"]; // room finishes (finishes schedule, RCP)
-  const allowed = ["type", "name", "height", "offset", "sill", "mark", "number", "level", "material", "color", ...(e.kind === "room" ? FIN : [])];
+  const allowed = ["type", "name", "height", "offset", "sill", "mark", "number", "level", "material", "color", ...(e.kind === "room" ? FIN : []), ...(e.kind === "door" ? ["hinge", "side"] : [])];
+  if (e.kind === "door") doorHand(c);
   if (c.ceiling_height != null) num(c.ceiling_height, "ceiling_height", { min: 1000, max: 30000 }); for (const k of FIN) if (c[k] != null && k !== "ceiling_height") c[k] = String(c[k]).replace(/[\u0000-\u001f]/g, " ").slice(0, 80);
   for (const k of Object.keys(c)) if (!["cmd", "id"].includes(k) && !allowed.includes(k)) fail(`cannot set ${k}`);
   if (c.type) m.type(e.kind === "room" ? fail("rooms have no type") : e.kind, c.type);
