@@ -65,7 +65,7 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 | `level` | Add a level | `name`: string; `elevation`: mm<br>e.g. `{"name":"Level 3","elevation":6000}` | write |
 | `wall` | Add a wall between two points | `start`: [x,y] mm; `end`: [x,y] mm; `level`: id?; `type`: string?; `height`: mm?<br>e.g. `{"start":[0,0],"end":[6000,0]}` | write |
 | `walls` | Add a chain of walls (closed for a room outline) | `points`: [[x,y],...]; `closed`: boolean?; `type`: string?<br>e.g. `{"points":[[0,0],[8000,0],[8000,6000],[0,6000]],"closed":true}` | write |
-| `door` | Add a door hosted in a wall | `wall`: id; `offset`: mm; `at`: [x,y]?; `type`: string?<br>e.g. `{"at":[2000,0]}` | write |
+| `door` | Add a door hosted in a wall | `wall`: id; `offset`: mm; `at`: [x,y]?; `type`: string?; `hinge`: start\|end?; `side`: left\|right?<br>e.g. `{"at":[2000,0]}` | write |
 | `window` | Add a window hosted in a wall | `wall`: id; `offset`: mm; `at`: [x,y]?; `type`: string?; `sill`: mm?<br>e.g. `{"at":[5000,0]}` | write |
 | `floor` | Add a floor from a boundary or the walls' outline | `boundary`: [[x,y],...]?; `from_walls`: boolean?; `level`: id?<br>e.g. `{"from_walls":true}` | write |
 | `room` | Add a room at a point inside walls | `name`: string; `at`: [x,y]; `number`: string?<br>e.g. `{"name":"Office","at":[2000,2000]}` | write |
