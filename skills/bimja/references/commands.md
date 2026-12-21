@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-227 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+237 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -87,11 +87,17 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 | `family` | Define a reusable family (assets like Revit families): IFC class, Uniclass code, parameters, property sets and geometry parts | `name`: string; `ifc_class`: string?; `uniclass`: {code, title}?; `parameters`: object?; `psets`: object?; `parts`: [geometry spec]<br>e.g. `{"name":"Bollard 900","ifc_class":"IfcBuildingElementProxy","uniclass":{"code":"Pr_30_59_08","title":"Bollards"},"parts":[{"shape":"revolve","center":[0,0],"profile":[[0,0],[110,0],[110,900],[0,960]]}]}` | write |
 | `place` | Place a family instance at a point with a rotation | `family`: string; `at`: [x,y,z?] mm; `rotation_deg`: deg?; `level`: id?; `name`: string?; `mark`: string?<br>e.g. `{"family":"Bollard 900","at":[2000,-1500]}` | write |
 | `roof` | Add a flat roof over the walls | `level`: id?; `overhang`: mm?<br>e.g. `{"level":"L2","overhang":300}` | write |
+| `pitched_roof` | Add a gable or mono-pitch roof over the walls or a boundary, with the gable ends filled in; true sloping slabs, so areas and volumes are real | `shape`: gable\|mono?; `pitch_deg`: deg?; `overhang`: mm?; `thickness`: mm?; `ridge`: long\|short?; `gables`: boolean?; `level`: id?; `boundary`: [[x,y],...]?; `material`: string?<br>e.g. `{"shape":"gable","pitch_deg":30,"overhang":400}` | write |
+| `column` | Add a structural column (IfcColumn): rectangular or round, to the level above by default | `at`: [x,y] mm; `width`: mm?; `depth`: mm?; `diameter`: mm?; `height`: mm?; `level`: id?; `rotation_deg`: deg?; `material`: string?; `mark`: string?<br>e.g. `{"at":[0,0],"width":300,"depth":450}` | write |
+| `beam` | Add a structural beam (IfcBeam) between two points; its top is at the level above by default | `start`: [x,y] mm; `end`: [x,y] mm; `width`: mm?; `depth`: mm?; `top`: mm above the level?; `level`: id?; `material`: string?; `mark`: string?<br>e.g. `{"start":[0,0],"end":[6000,0],"width":230,"depth":450}` | write |
+| `stair` | Add a straight stair flight (IfcStair) to the level above; returns the riser and going to check against the code | `start`: [x,y] mm; `dir_deg`: deg?; `width`: mm?; `rise`: mm?; `risers`: number?; `going`: mm?; `level`: id?; `material`: string?<br>e.g. `{"start":[1000,1000],"dir_deg":0,"width":1000}` | write |
+| `copy` | Copy elements by a vector, once or many times, or onto another level (a wall takes its doors and windows); returns the new ids | `ids`: string[]; `by`: [dx,dy] mm; `count`: number?; `dz`: mm?; `to_level`: id?<br>e.g. `{"ids":["W1"],"by":[0,4000]}` | write |
+| `rotate` | Rotate elements in plan about a point (default: the middle of the selection); doors and windows turn with their wall | `ids`: string[]; `angle_deg`: deg; `center`: [x,y] mm?<br>e.g. `{"ids":["W1"],"angle_deg":90}` | write |
 | `delete` | Delete elements (a wall takes its doors and windows) | `ids`: string[] | write |
 | `move` | Move elements by a vector | `ids`: string[]; `by`: [dx,dy] mm | write |
 | `set` | Change an element's fields (type, name, height, offset, sill, mark) | `id`: string | write |
 | `type` | Add or edit a type (wall, door, window, floor, roof) | `kind`: string; `name`: string | write |
-| `schedule` | Schedule of walls, doors, windows, rooms, floors or roofs | `kind`: wall\|door\|window\|room\|floor\|roof<br>e.g. `{"kind":"door"}` | read |
+| `schedule` | Schedule of walls, doors, windows, rooms, floors or roofs | `kind`: wall\|door\|window\|room\|floor\|roof\|column\|beam\|stair<br>e.g. `{"kind":"door"}` | read |
 | `export_ifc` | Export the authored model as IFC4 (or re-save the open IFC); returns the file text. discipline: A\|S\|M\|E\|P\|C\|L\|F exports one discipline's model for federation | `discipline`: string? | read |
 | `query` | Find authored elements by kind, level or type | `kind`: string?; `level`: string?; `type`: string? | read |
 
@@ -121,6 +127,10 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 | `camera` | Fit the view (to elements, or all) *(needs viewer)* | `fit`: ids? | view |
 | `render` | PNG still; WebGL default, optional experimental WebGPU/path tracing *(needs viewer)* | `width`: number?; `height`: number?; `mode`: coordination\|realtime\|webgpu\|quality?; `samples`: number?; `transparent`: boolean?; `details`: boolean? | view |
 | `sheet_overlay` | Place a sheet's views in the 3D model at their cut planes (plans red, sections blue, elevations green) with opacity; off removes it *(needs viewer)* | `sheet`: id?; `viewport`: string?; `opacity`: number?; `off`: boolean?<br>e.g. `{"sheet":"D2","opacity":0.8}` | view |
+| `scene` | Save the current view as a presentation scene (camera, section cut, x-ray, title, speaker note), or edit, re-capture, move or delete one. Scenes are kept with the project | `title`: string?; `note`: string?; `id`: scene id to edit?; `recapture`: boolean?; `camera`: {position:[x,y,z], target:[x,y,z], fov?} m, viewer axes?; `section`: 0–1?; `xray`: boolean?; `delete`: scene id?; `move`: scene id?; `to`: position?<br>e.g. `{"title":"Entrance","note":"Arrival from the street"}` | write |
+| `scenes` | The presentation's scenes in order (thumbs: true includes the thumbnails) | `thumbs`: boolean? | read |
+| `present` | Start or stop the presentation: the model full screen, the camera gliding from scene to scene with titles and notes *(needs viewer)* | `on`: boolean?; `scene`: id or position?; `autoplay_s`: seconds per scene?<br>e.g. `{"on":true}` | view |
+| `view_preset` | Standard views of the model: top, front, back, left, right or iso; edges: true draws dark outlines like a drawing *(needs viewer)* | `view`: top\|front\|back\|left\|right\|iso?; `edges`: boolean?<br>e.g. `{"view":"top"}` | view |
 | `walkthrough` | First-person walk: WASD/arrows to move, drag to look, Q/E up/down, Esc to leave; stops at walls *(needs viewer)* | `on`: boolean; `eye_height`: m?; `speed`: m/s? | view |
 
 ## cost

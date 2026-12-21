@@ -37,6 +37,7 @@ The figures below come from the sample house. They are illustrative and not engi
 |---|---|---|---|
 | Base model | `00-house.json` | `project_brief`, `script` (walls, doors, windows, floor, rooms, roof as one atomic step) | Saved project |
 | Modelling and geometry | `01-modelling.json` | `family`, `place`, `mass`, `sweep`, `query`, `export_ifc` | IFC4 with a placed parametric family, canopy and kerb |
+| Structure, stairs, pitched roof and presentation | `16-structure-and-presentation.json` | `column`, `beam`, `stair`, `pitched_roof`, `copy`, `rotate`, `schedule {kind: "column"}`, `scene`, `scenes`, `export_ifc` | IFC4 with IfcColumn, IfcBeam, IfcStair and IfcRoof; a column schedule; three presentation scenes saved in the project |
 | Coordination | `02-coordination.json` | `mass` (discipline S), `federation`, `clash_model`, `export_ifc {discipline}` | One IFC per discipline; 3 column/wall clashes with locations and volumes |
 | Construction documentation | `tests/cd.mjs` (G+2 frame building in `src/app/cd-sample.js`) | `drawing_setup`, `drawing_pack {pack: "construction" \| "submission"}`, `standards_check`, `drawing` | Cover, general notes, plans, RCPs, sections, stairs, schedules, details, foundation, framing, column schedule, BBS, SLD, risers, per-line isometrics, spools; UP 2026 submission set; zero standards errors |
 | Drawings | `03-drawings.json` | `drawing_setup`, `sheets_auto`, `register`, `@drawings`, `publish` | ISO 19650 numbered PDF and DXF sheets (plan, elevations, sections, schedules), published S2 |

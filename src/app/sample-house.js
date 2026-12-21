@@ -14,3 +14,13 @@ export const SAMPLE_HOUSE = [
   { name: "room", args: { name: "Kitchen", at: [8000, 2000] } },
   { name: "roof", args: { level: "L2", overhang: 400 } },
 ];
+// A structural frame for the sample house: a veranda on columns and beams with a slab over it, an outside stair up
+// to that slab, and a gable roof over the house. Shows the column, beam, stair, floor and pitched_roof commands together.
+export const SAMPLE_FRAME = [
+  ...[[0, -3000], [5000, -3000], [10000, -3000], [11200, -3000]].map((at) => ({ name: "column", args: { at, width: 300, depth: 300 } })),
+  { name: "beam", args: { start: [0, -3000], end: [11200, -3000], top: 2850 } },
+  ...[0, 5000, 10000].map((x) => ({ name: "beam", args: { start: [x, -3000], end: [x, 0], top: 2850 } })),
+  { name: "floor", args: { boundary: [[0, -3150], [11350, -3150], [11350, 0], [0, 0]], level: "L2" } },
+  { name: "stair", args: { start: [10850, -7860], dir_deg: 90, width: 1000 } },
+  { name: "pitched_roof", args: { shape: "gable", pitch_deg: 30, overhang: 500, walls_level: "L1", level: "L2" } },
+];

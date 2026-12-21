@@ -25,8 +25,9 @@ import { installRender } from "../render/commands.js";
 import { installQS } from "../qs/commands.js";
 import { installCode } from "../code/commands.js";
 import { installAnalytics } from "../analytics/commands.js";
+import { installPresent } from "../present/commands.js";
 
-const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "mass", "revolve", "sweep", "boolean", "opening", "array", "moulding", "loft", "eave", "jali", "inlay", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
+const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "pitched_roof", "column", "beam", "stair", "copy", "rotate", "mass", "revolve", "sweep", "boolean", "opening", "array", "moulding", "loft", "eave", "jali", "inlay", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
 
 export function installCore(bus) {
   const m = () => bus.model;
@@ -91,6 +92,7 @@ export function installCore(bus) {
   installQS(bus);
   installCode(bus);
   installAnalytics(bus);
+  installPresent(bus);
   installRender(bus);
   installLogistics(bus);
   return bus;

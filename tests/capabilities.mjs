@@ -13,7 +13,7 @@ const run = (plan, extra = []) => { const out = join(tmp, plan.replace(".json", 
   return JSON.parse(readFileSync(join(out, "results.json"), "utf8")); };
 // files each example must produce (by extension or exact name)
 const expect = { "01-modelling": [".ifc"], "02-coordination": [".ifc"], "03-drawings": [".pdf", ".dxf"], "05-project-controls": [".html", ".xlsx"], "06-quantity-surveying": [".xlsx"],
-  "07-site-workflows": [".xlsx"], "08-code-check": [".xlsx"], "09-handover": [".xlsx"], "11-analytics": [".zip"], "13-logistics": [".json"] };
+  "07-site-workflows": [".xlsx"], "08-code-check": [".xlsx"], "09-handover": [".xlsx"], "11-analytics": [".zip"], "13-logistics": [".json"], "16-structure-and-presentation": [".ifc"] };
 const base = run("00-house.json", ["--save", house]); assert.ok(base.steps.every((s) => s.ok)); assert.ok(existsSync(house));
 const plans = readdirSync(dir).filter((f) => /^\d\d-.*\.json$/.test(f) && f !== "00-house.json").sort(); let steps = 0;
 for (const p of plans) {

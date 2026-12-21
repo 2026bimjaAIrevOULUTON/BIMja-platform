@@ -1,5 +1,16 @@
 # Status
 
+## Update: 21 December 2026 (version 1.3, modelling, presentation and UI refresh)
+
+Not yet part of the dated status below; that section still describes `main` at 11 December.
+
+- **Brand:** the BIMja ninja and wordmark (cut from the reel artwork, see `public/brand/README.md`) are the favicon, app icons, header, start screen, presentation watermark, README banner and link preview image. The GitHub social preview is a manual upload of `docs/images/bimja-social-preview.jpg`.
+- **Modelling:** `column`, `beam`, `stair`, `pitched_roof` (gable or mono-pitch), `copy` and `rotate`, with plan drawing tools for columns, beams and stairs. All are solids with the right IFC class. `schedule` gains `column`, `beam` and `stair`.
+- **Presentation:** `scene`, `scenes` and `present`: a storyboard of saved views played full screen. `view_preset` gives standard views and an edges display.
+- **UI:** new start screen, tools as grouped icon tiles, folding panel sections (remembered per browser), keyboard shortcut list. This shell code loads after first paint (`src/app/shell-ui.js`) to stay inside the load budget.
+- **Checks run for this update:** `npm test` (now includes `tests/modelling.mjs`), `npm run build` and `npm run budget` (612,430 of 614,400 gzip bytes: about 2 KB of headroom, so the next first-load addition needs a lazy chunk), IfcOpenShell validation of the sample house with the frame (0 issues), and the app opened in headless Chromium. Not run here: the Revit bridge harness (.NET) and the Firefox and WebKit browser jobs, which run in CI.
+- **Known limits:** the pitched roof covers the bounding rectangle of the outline (no hips or valleys yet); the stair is a single straight flight without landings or balustrades; `copy` and `rotate` do not mirror; edges are skipped above 1.5 million triangles.
+
 ## Current status: 11 December 2026
 
 This is the starting point for any new session or agent working on BIMja. It records what is on `main`, what was verified and how, what is open, and the next capability work. Earlier dated entries follow under [History](#history).
