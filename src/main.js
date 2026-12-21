@@ -17,6 +17,7 @@ import { installScanUI } from "./app/scan-ui.js";
 import { installSheetUI, installPdfUI } from "./app/sheet-ui.js";
 import { installOfflineUI } from "./app/offline-ui.js";
 import { installServerUI } from "./app/server-ui.js";
+import { installAgentChat } from "./app/agent-chat.js";
 import { DEFAULT_RULES, runCheck, quantities, toCSV } from "./rules.js";
 import { Viewer } from "./viewer.js";
 import { REGISTRY } from "./commands/registry.js";
@@ -406,6 +407,7 @@ installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
 installServerUI({ bus, toast });
+installAgentChat({ bus, run, toast });
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
 for (const r of REGISTRY) window.bimja[r.name] = (args = {}, opts = {}) => window.bimja.run(r.name, args, opts);

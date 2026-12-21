@@ -1,0 +1,61 @@
+/* Agent chat: a docked panel on the right, in the agent colour so it is never mistaken for a person's control. */
+#agentChatBtn{position:fixed;right:16px;bottom:16px;z-index:60;min-height:38px;padding:6px 14px;border-radius:999px;box-shadow:0 6px 24px #0009;font-weight:650}
+#agentChatBtn::before{display:none}
+#agentChatBtn svg{stroke:var(--agent)}
+#agentChatBtn.on svg{stroke:var(--ok)}
+#agentChatBtn.busy{animation:acPulse 1.4s ease-in-out infinite}
+#agentChatBtn.open{display:none}
+@keyframes acPulse{50%{box-shadow:0 0 0 6px #a98bff33,0 6px 24px #0009}}
+#agentChat{position:fixed;right:12px;top:60px;bottom:12px;width:min(400px,calc(100vw - 24px));z-index:60;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--agent-line);border-radius:var(--r-lg);box-shadow:0 18px 60px #000c;overflow:hidden}
+#agentChat .grow{flex:1}
+.ac-head{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line);background:var(--agent-bg)}
+.ac-head b{display:flex;align-items:center;gap:6px;color:#e6dcff}
+.ac-head svg{stroke:var(--agent)}
+.ac-dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.ac-dot.on{background:var(--ok)}
+.ac-dot.busy{background:var(--agent);animation:acBlink 1s infinite}
+@keyframes acBlink{50%{opacity:.3}}
+.ac-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.ac-bar select{background:var(--sunk);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font:inherit;font-size:12px;max-width:130px}
+.ac-mem{padding:8px 10px;border-bottom:1px solid var(--line);max-height:160px;overflow:auto;background:var(--sunk)}
+.ac-memrow{display:flex;align-items:flex-start;gap:6px;padding:3px 0;font-size:12.5px}
+.ac-memrow span{flex:1}
+.ac-list{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ac-msg{max-width:94%;border-radius:12px;padding:8px 11px;overflow-wrap:anywhere}
+.ac-msg.user{align-self:flex-end;background:var(--raised);border:1px solid var(--line-2)}
+.ac-msg.agent{align-self:flex-start;background:transparent;padding:0;width:100%;max-width:100%;display:flex;flex-direction:column;gap:6px}
+.ac-text{line-height:1.5}
+.ac-text pre{background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:8px;overflow:auto;font:11.5px var(--mono)}
+.ac-text code{background:var(--sunk);border-radius:4px;padding:0 4px}
+.ac-li{padding-left:14px;position:relative}
+.ac-li::before{content:"•";position:absolute;left:3px;color:var(--agent)}
+.ac-tool{border:1px solid var(--agent-line);background:var(--agent-bg);border-radius:8px;font-size:12px}
+.ac-tool summary{display:flex;gap:8px;align-items:center;padding:5px 9px;cursor:pointer;list-style:none}
+.ac-tool summary::-webkit-details-marker{display:none}
+.ac-tn{font-family:var(--mono);color:#d9ccff}
+.ac-ts{margin-left:auto;color:var(--muted);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.ac-tool.ok .ac-ts{color:var(--ok)}
+.ac-tool.bad{border-color:#7a2a2a}.ac-tool.bad .ac-ts{color:var(--hi)}
+.ac-tool.wait .ac-ts{color:var(--med)}
+.ac-tool.run .ac-tn::after{content:" …";color:var(--agent)}
+.ac-tool code{display:block;padding:6px 9px;border-top:1px solid var(--agent-line);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+.ac-prop{display:flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid var(--med);border-radius:8px;font-size:12.5px}
+.ac-prop span{flex:1}
+.ac-note{align-self:center;font-size:12.5px;color:var(--muted);text-align:center;max-width:92%}
+.ac-note.bad{color:#ffb4a8;border:1px solid #7a2a2a;border-radius:8px;padding:6px 10px;text-align:left}
+.ac-note .row{margin-top:6px;display:flex;gap:6px}
+.ac-card{border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;background:var(--raised)}
+.ac-card p{margin:6px 0}.ac-card ol{margin:6px 0;padding-left:18px}.ac-card li{margin:4px 0}
+.ac-empty{margin:auto 0;text-align:center;color:var(--muted)}
+.ac-sugs{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.ac-sugs .btn{white-space:normal;text-align:left;justify-content:flex-start;height:auto;padding:7px 10px}
+.ac-typing{display:flex;gap:4px;padding:4px 2px}
+.ac-typing i{width:6px;height:6px;border-radius:50%;background:var(--agent);animation:acBlink 1s infinite}
+.ac-typing i:nth-child(2){animation-delay:.2s}.ac-typing i:nth-child(3){animation-delay:.4s}
+.ac-compose{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--line)}
+.ac-compose textarea{flex:1;resize:none;min-height:40px;max-height:140px;background:var(--sunk);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+.ac-compose textarea:focus{outline:none;border-color:var(--agent)}
+@media (max-width:640px){#agentChat{top:8px;right:8px;left:8px;bottom:8px;width:auto}}
+@media (prefers-reduced-motion:reduce){#agentChatBtn.busy,.ac-dot.busy,.ac-typing i{animation:none}}
+/* On a wide screen the app makes room, so the agent never covers the model it is working on. */
+@media (min-width:1100px){body.agent-chat-open{padding-right:424px}body.agent-chat-open #agentChat{width:400px}}

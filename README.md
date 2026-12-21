@@ -156,6 +156,10 @@ bimja.select(r.issues[0].globalId);
 bimja.describe();                              // counts, storeys, issues, bounding box
 ```
 
+## Agent chat
+
+Talk to an AI agent inside the app and watch it work on your model, with no API key: it runs through Claude Code or Codex on your own computer, signed in to your own plan. `npm run agent` starts it. Setup, how it stays private, and what the providers' terms allow: [docs/AGENT-CHAT.md](docs/AGENT-CHAT.md).
+
 ## Run it on your PC
 
 You need [Node.js](https://nodejs.org) 20 or newer and [Git](https://git-scm.com).

@@ -120,23 +120,41 @@ export function initSessionUI({ bus, viewer, run, toast, download, onAuthoredCha
   return { openPalette, renderLog };
 }
 
+// The link's token is kept for this tab only (sessionStorage), so a reload reconnects. Messages the bridge does not
+// know (the in-app chat's) are passed on as "bimja-agent-msg"; the chat sends through window.__bimjaAgent.send.
 function connectAgent({ bus, toast }) {
-  const m = location.hash.match(/bimja=(ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+)/); if (!m) return;
-  history.replaceState(null, "", location.pathname + location.search); // drop the token from the address bar
-  let actor = "agent:mcp"; const bar = document.createElement("div"); bar.id = "agentBar"; bar.textContent = "Connecting agent…"; document.querySelector("#view").appendChild(bar);
-  let ws;
-  try { ws = new WebSocket(m[1]); } catch (e) { bar.textContent = `Agent connection blocked: ${e.message}`; return; }
-  ws.onopen = () => (bar.textContent = "Agent connected");
-  ws.onerror = () => (bar.textContent = "Agent connection failed (is bimja-mcp running? Allow local network access if the browser asks)");
-  ws.onclose = () => (bar.textContent = "Agent disconnected");
-  ws.onmessage = async (ev) => {
-    let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-    if (msg.type === "hello") { actor = String(msg.actor || "agent:mcp").slice(0, 48); bar.textContent = `🤖 ${actor.replace("agent:", "")} connected`; toast(`${actor} connected`); return; }
-    if (msg.type === "execute") {
-      const c = msg.cmd || {}; // actor is assigned by the server; the page never trusts an actor from elsewhere
-      let result = await window.bimja.run(c.name, c.args || {}, { actor, dry_run: c.dry_run, apply: c.apply, rev: c.rev, session: c.session, id: c.id });
-      ws.send(JSON.stringify({ id: msg.id, result }));
-    }
+  const KEY = "bimja.agent.ws"; const pat = /^ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+$/;
+  const m = location.hash.match(/bimja=(ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+)/);
+  let url = m?.[1] || null;
+  if (m) { history.replaceState(null, "", location.pathname + location.search); try { sessionStorage.setItem(KEY, url); } catch { /* private mode */ } } // drop the token from the address bar
+  else { try { const s = sessionStorage.getItem(KEY); if (s && pat.test(s)) url = s; } catch { /* private mode */ } }
+  const state = (window.__bimjaAgent = { connected: false, chat: null, send: () => false });
+  const tell = (type, detail) => window.dispatchEvent(new CustomEvent(type, { detail }));
+  if (!url) return;
+  let actor = "agent:mcp", tries = 0, everOpen = false; const bar = document.createElement("div"); bar.id = "agentBar"; bar.textContent = "Connecting agent…"; document.querySelector("#view").appendChild(bar);
+  const open = () => {
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) { bar.textContent = `Agent connection blocked: ${e.message}`; return; }
+    state.send = (o) => { if (ws.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; };
+    ws.onopen = () => { tries = 0; everOpen = true; bar.textContent = "Agent connected"; };
+    ws.onerror = () => (bar.textContent = "Agent connection failed (is bimja-mcp or bimja-agent running? Allow local network access if the browser asks)");
+    ws.onclose = (ev) => {
+      state.connected = false; tell("bimja-agent-state", state); bar.textContent = "Agent disconnected";
+      if (ev.code === 4000) return; // another tab took over
+      if (everOpen && tries < 20) setTimeout(open, Math.min(1000 * 2 ** tries++, 8000)); // the companion restarted or the network blinked
+      else if (!everOpen) { try { sessionStorage.removeItem(KEY); } catch { /* private mode */ } }
+    };
+    ws.onmessage = async (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "hello") { actor = String(msg.actor || "agent:mcp").slice(0, 48); bar.textContent = `🤖 ${actor.replace("agent:", "")} connected`; bar.hidden = !!msg.chat; if (!msg.chat) toast(`${actor} connected`); state.connected = true; state.chat = msg.chat || null; tell("bimja-agent-state", state); return; }
+      if (msg.type === "execute") {
+        const c = msg.cmd || {}; // actor is assigned by the server; the page never trusts an actor from elsewhere
+        let result = await window.bimja.run(c.name, c.args || {}, { actor, dry_run: c.dry_run, apply: c.apply, rev: c.rev, session: c.session, id: c.id });
+        ws.send(JSON.stringify({ id: msg.id, result }));
+        return;
+      }
+      tell("bimja-agent-msg", msg);
+    };
   };
+  open();
 }
-
