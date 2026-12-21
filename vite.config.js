@@ -39,4 +39,5 @@ const precache = () => ({
     this.emitFile({ type: "asset", fileName: "precache.json", source: JSON.stringify({ version: Date.now().toString(36), files: [...new Set(["./", "index.html", ...publicFiles(), ...files])] }) });
   },
 });
-export default defineConfig(({ command }) => ({ base: "./", define: { __BIMJA_BUILD__: JSON.stringify(command === "build" ? BUILD : { version: pkg.version, sha: "", time: "" }) }, plugins: [thirdPartyLicences(), precache(), versionFile()], build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 2000 } }));
+export default defineConfig(({ command }) => ({ base: "./", define: { __BIMJA_BUILD__: JSON.stringify(command === "build" ? BUILD : { version: pkg.version, sha: "", time: "" }) }, // BIMJA_NO_RELOAD: set when an agent starts the app (mcp/link.mjs), so a code edit never reloads a tab with work in it
+  server: process.env.BIMJA_NO_RELOAD ? { hmr: false } : {}, plugins: [thirdPartyLicences(), precache(), versionFile()], build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 2000 } }));

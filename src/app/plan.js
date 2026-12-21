@@ -81,8 +81,8 @@ export function initPlan({ bus, run, toast, container, onSelect }) {
     st.pts = []; draw();
   }
 
-  function draw() {
-    if (!st.on) return;
+  const draw = () => { if (st.on) bus.model.indexed(paint); };
+  function paint() {
     const r = cv.getBoundingClientRect(); const dpr = Math.min(devicePixelRatio, 2);
     if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = "#26282c"; ctx.fillRect(0, 0, r.width, r.height);
@@ -156,7 +156,7 @@ export function initPlan({ bus, run, toast, container, onSelect }) {
   function setTool(t) { st.tool = t; st.pts = []; toolBtns().forEach((b) => b.classList.toggle("on", b.dataset.plantool === t)); draw(); }
   toolBtns().forEach((b) => (b.onclick = () => setTool(b.dataset.plantool)));
   new ResizeObserver(() => draw()).observe(container);
-  bus.on(() => draw());
+  bus.onSettled(draw); bus.on((ev) => { if (ev.type !== "applied") draw(); });
   return {
     show(on) { st.on = on; cv.hidden = !on; if (on) { fit(); draw(); cv.focus(); } },
     setLevel(id) { st.level = id; fit(); draw(); }, setTool, get on() { return st.on; }, draw, fit, select(id) { st.sel = id; draw(); },

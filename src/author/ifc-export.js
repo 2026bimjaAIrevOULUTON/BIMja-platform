@@ -19,7 +19,8 @@ const str = (s) => (s == null ? "$" : `'${String(s).replace(/\\/g, "\\\\").repla
 const f = (x) => { const v = Math.round(x * 1e6) / 1e6; return Number.isInteger(v) ? `${v}.` : String(v); };
 const fx = (x) => { const v = +(+x).toPrecision(15); return Number.isInteger(v) ? `${v}.` : String(v); }; // full precision for georeferencing
 
-export function exportIFC(model, { projectName, geo, site } = {}) {
+export function exportIFC(model, opts = {}) { return model.indexed(() => writeIFC(model, opts)); }
+function writeIFC(model, { projectName, geo, site }) {
   const L = []; let n = 0; const add = (s) => { L.push(`#${++n}=${s};`); return `#${n}`; };
   const pid = model.data.name || "BIMja project"; const g = (k) => str(ifcGuid(`${pid}/${k}`));
   const m = (mm) => mm / 1000;

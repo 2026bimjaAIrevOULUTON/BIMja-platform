@@ -18,9 +18,7 @@ export function installServerUI({ bus, toast }) {
 
   // load a server snapshot into this tab without sending it back
   function adopt(snap) {
-    remote = true; try { bus.execute({ name: "load_project", args: { project: snap }, actor: "human", apply: true });
-      bus.undoStack = []; bus.redoStack = []; bus.rev = snap.rev || 0; bus.log = snap.log || []; bus.history = Array.from({ length: bus.rev }, () => ({ added: [], removed: [], modified: [] }));
-      bus.emit({ type: "applied", entry: { name: "load_project", args: {} } }); } finally { remote = false; }
+    remote = true; try { bus.adopt(snap); } finally { remote = false; }
   }
   async function resync(why) { if (!pid) return; const g = await api("GET", `/api/projects/${pid}`); role = g.role; adopt(g.snapshot); if (why) info(why); state(); }
   async function open(id) {

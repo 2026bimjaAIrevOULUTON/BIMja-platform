@@ -79,7 +79,7 @@ export function installTime({ bus, viewer, run, toast, resolveElement, selectIds
   $("#playTime").onclick = () => (timer ? stop() : run("animate", { step_days: +$("#timeStep").value || 3, play: true }));
   $("#time4dOff").onclick = off;
 
-  bus.on((ev) => { if (ev.type === "applied") { if (current) setTimeout(apply); else renderGantt(); } });
+  bus.onSettled(() => { if (current) setTimeout(apply); else renderGantt(); });
   renderGantt();
   return { apply, off, get date() { return current; } };
 }

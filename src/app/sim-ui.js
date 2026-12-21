@@ -81,7 +81,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild }) {
     $("#layerHead").hidden = !names.length; $("#layerList").innerHTML = names.map((n) => `<label class="chk lay"><input type="checkbox" data-layer="${esc(n)}" ${hidden.has(n) ? "" : "checked"}> <b>${esc(n)}</b> <span class="num">${counts[n]}</span></label>`).join(""); }
   $("#layerList").onchange = (e) => { const n = e.target.dataset.layer; if (!n) return; run("layer_visibility", { layers: { [n]: e.target.checked } }); };
   bus.register("layer_visibility", (a) => { for (const [n, v] of Object.entries(a.layers || {})) { if (v) hidden.delete(n); else hidden.add(n); } applyLayers(); renderLayers(); return { hidden: [...hidden] }; }, { kind: "view" });
-  bus.on((ev) => { if (ev.type === "applied") { clearTimeout(window.__layT); window.__layT = setTimeout(() => { renderLayers(); applyLayers(); }, 60); } });
+  bus.onSettled(() => { clearTimeout(window.__layT); window.__layT = setTimeout(() => { renderLayers(); applyLayers(); }, 60); });
 
   // ---------- live data (weather, wind, air, quakes) ----------
   const live = { weather: null, air: null, quakes: null, at: {} }; const timers = {}; let windArrow = null;
@@ -146,7 +146,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild }) {
     $("#simLegend").innerHTML = `<span style="background:linear-gradient(90deg,${[0, 0.25, 0.5, 0.75, 1].map((t) => "#" + heat(t).getHexString()).join(",")})"></span> 0 – ${hi.toFixed(1)} kWh/m² per day`; $("#simLegend").hidden = false; $("#simExposureOff").hidden = false;
   }
   $("#simExposureOff").onclick = () => { exposure = false; $("#simLegend").hidden = true; $("#simExposureOff").hidden = true; rebuild(); };
-  bus.on((ev) => { if (ev.type === "applied") { renderLoc(); if (ev.entry?.name === "geolocate" && $("#ctxImagery").checked) mapContext(); else if (sunOn && !["sun", "solar_study"].includes(ev.entry?.name)) setTimeout(applySun, 50); } });
+  bus.onSettled((evs) => { renderLoc(); if (evs.some((ev) => ev.entry?.name === "geolocate") && $("#ctxImagery").checked) mapContext(); else if (sunOn && evs.some((ev) => !["sun", "solar_study"].includes(ev.entry?.name))) setTimeout(applySun, 50); });
   $("#simDate").value ||= "2026-06-21"; $("#simTimeLabel").textContent = timeStr(); renderLoc();
   return { mapContext, applySun, renderLoc, setSun: (on) => { sunOn = on; $("#simSun").classList.toggle("on", on); return applySun(); } };
 }

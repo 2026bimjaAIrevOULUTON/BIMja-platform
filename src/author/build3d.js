@@ -24,8 +24,11 @@ function slab(boundary, z0, z1, material, userData) {
   const mesh = new THREE.Mesh(g, material); mesh.position.y = z0 * M; mesh.userData = userData; return mesh;
 }
 
+// Solids are independent of their neighbours, so a solid that did not change keeps its geometry between rebuilds.
+const solids = new WeakMap(); // element object -> { z, g }; an edited element is a new object
 /** Build a THREE.Group for the authored model. Each mesh carries userData {authoredId, kind}. */
-export function buildAuthored(model) {
+export function buildAuthored(model) { return model.indexed(() => buildGroup(model)); }
+function buildGroup(model) {
   const group = new THREE.Group(); group.name = "authored";
   const elev = (lv) => model.level(lv).elevation;
   for (const w of model.elements.filter((e) => e.kind === "wall")) {
@@ -66,8 +69,10 @@ export function buildAuthored(model) {
   }
   const MASS_COLORS = { Glass: 0x9fc6dc, Marble: 0xf1ede4, Stone: 0xb8ab94, Concrete: 0xc4c2bc, Steel: 0x9aa0a8, Brick: 0xb0715a, Timber: 0xa77a4f };
   for (const e of model.elements.filter((x) => x.kind === "mass")) {
+    const z = elev(e.level), kept = solids.get(e); let g = kept?.z === z ? kept.g : null;
+    if (!g) {
     let sol; try { sol = solidOf(e); } catch (err) { console.warn(`${e.id}: ${err.message}`); continue; } // kernel still loading: skip this solid, the next refresh draws it
-    const z = elev(e.level); const pos = [];
+    const pos = [];
     for (const f of sol.faces) {
       // fan-triangulate planar faces (caps may be concave: use three's triangulator for those)
       if (f.length > 4) { const pts = f.map((i) => sol.verts[i]); const nz = Math.sign(pts.reduce((acc, p, i) => { const q = pts[(i + 1) % pts.length]; return acc + (p[0] * q[1] - q[0] * p[1]); }, 0)) || 1;
@@ -75,7 +80,8 @@ export function buildAuthored(model) {
         for (const t of tris) { const o = nz > 0 ? t : [t[0], t[2], t[1]]; for (const k of o) { const v = pts[k]; pos.push(v[0] * M, (v[2] + z) * M, -v[1] * M); } } continue; }
       for (let i = 1; i < f.length - 1; i++) for (const k of [f[0], f[i], f[i + 1]]) { const v = sol.verts[k]; pos.push(v[0] * M, (v[2] + z) * M, -v[1] * M); }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); solids.set(e, { z, g });
+    }
     const color = e.color ? parseInt(e.color.slice(1), 16) : MASS_COLORS[e.material] ?? 0xd9dde3;
     const glassy = e.material === "Glass";
     const mesh = new THREE.Mesh(g, mat(`mass/${color}/${glassy}`, color, glassy ? { transparent: true, opacity: 0.8, roughness: 0.25, metalness: 0.1 } : { flatShading: e.shape !== "revolve" }));

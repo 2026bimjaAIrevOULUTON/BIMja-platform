@@ -15,7 +15,7 @@ For digital-twin survey, construction issue evidence, simulation and discipline 
 
 | Situation | Use | Writes |
 |---|---|---|
-| User has BIMja open and wants to watch / approve | MCP **attached**: `node mcp/bimja-mcp.mjs --open` | Proposals the person applies |
+| User has BIMja open and wants to watch / approve | MCP **attached**: `node mcp/bimja-mcp.mjs` | Proposals the person applies |
 | Agent in an IDE/CLI (Codex, Cursor, Claude Code) without a browser, or CI / GitHub Copilot cloud agent | MCP **headless**: `node mcp/bimja-mcp.mjs --headless --apply` | Applied (without `--apply`, or `apply:true` per call, writes stay proposals nobody can approve) |
 | No MCP client, batch job, tests, or you just need files | **Runner**: `node skills/bimja/scripts/bimja.mjs plan.json --out dir` | Applied; files written |
 | In the browser console | `await bimja.run("describe")` | Proposals unless `{apply:true}` |

@@ -58,28 +58,30 @@ export function initSessionUI({ bus, viewer, run, toast, download, onAuthoredCha
 
   // ---------- schedules ----------
   const renderSchedule = async () => {
-    const r = await run("schedule", { kind: $("#scheduleKind").value }, { quiet: true }); const rows = r.data || [];
-    $("#schedule").innerHTML = rows.length ? `<table><tr>${Object.keys(rows[0]).map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${rows.map((row) => `<tr>${Object.values(row).map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>` : `<p class="note">Nothing yet.</p>`;
+    const r = await run("schedule", { kind: $("#scheduleKind").value }, { quiet: true }); const all = r.data || [], rows = all.slice(0, 500);
+    $("#schedule").innerHTML = rows.length ? `${all.length > rows.length ? `<p class="note">First ${rows.length} of ${all.length}. The CSV has them all.</p>` : ""}<table><tr>${Object.keys(rows[0]).map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${rows.map((row) => `<tr>${Object.values(row).map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>` : `<p class="note">Nothing yet.</p>`;
   };
   $("#scheduleKind").onchange = renderSchedule;
 
   // ---------- log & proposals ----------
+  const argText = new WeakMap(); const argsOf = (e) => { let t = argText.get(e); if (t == null) argText.set(e, (t = JSON.stringify(e.args).slice(0, 200))); return t; }; // a big import is read once, not on every redraw
   const renderLog = () => {
     const props = [...bus.proposals.values()];
     $("#propCount").hidden = !props.length; $("#propCount").textContent = props.length;
-    $("#proposals").innerHTML = props.map((p) => `<div class="prop"><div class="prop-head"><span class="who">${esc(p.cmd.actor)}</span> wants to run <b>${esc(p.cmd.name)}</b></div>
+    $("#proposals").innerHTML = (props.length > 1 ? `<div class="row"><button class="btn primary" data-applyall>Apply all ${props.length}</button></div>` : "") + props.map((p) => `<div class="prop"><div class="prop-head"><span class="who">${esc(p.cmd.actor)}</span> wants to run <b>${esc(p.cmd.name)}</b></div>
       <code class="args">${esc(JSON.stringify(p.cmd.args).slice(0, 220))}</code>
       <div class="note">${p.diff.added.length + p.diff.modified.length + p.diff.removed.length ? `Adds ${p.diff.added.length} · changes ${p.diff.modified.length} · removes ${p.diff.removed.length} elements` : "No element changes (schedule, cost or settings data)"}. Nothing changes until you apply.</div>
       <div class="row"><button class="btn primary" data-apply="${p.id}">Apply</button><button class="btn" data-reject="${p.id}">Reject</button></div></div>`).join("");
     const who = $("#logAgent")?.value || ""; const team = bus.extra.team?.members || [];
     if ($("#logAgent") && $("#logAgent").dataset.n !== String(team.length)) { $("#logAgent").dataset.n = team.length; $("#logAgent").innerHTML = `<option value="">Everyone</option><option value="human">People</option>${team.map((m) => `<option value="${esc(m.actor)}">${esc(m.title)}</option>`).join("")}`; $("#logAgent").value = who; }
     const label = (a) => { const m = member(a); return m ? `<span class="who-chip" style="--who:${esc(m.colour)}">${esc(m.title)}</span>` : esc(a); };
-    $("#log").innerHTML = bus.log.filter((e) => !who || e.actor === who).slice(-200).reverse().map((e) => `<div class="logrow ${e.actor.startsWith("agent") ? "agent" : "human"}"><b>${esc(e.name)}</b> · ${label(e.actor)}${e.approvedBy ? ` (applied by ${esc(e.approvedBy)})` : ""} <small>rev ${e.rev} · ${e.changed.length} changed</small><br><small>${esc(JSON.stringify(e.args).slice(0, 200))}</small></div>`).join("") || `<p class="note">No changes yet.</p>`;
+    $("#log").innerHTML = bus.log.filter((e) => !who || e.actor === who).slice(-200).reverse().map((e) => `<div class="logrow ${e.actor.startsWith("agent") ? "agent" : "human"}"><b>${esc(e.name)}</b> · ${label(e.actor)}${e.approvedBy ? ` (applied by ${esc(e.approvedBy)})` : ""} <small>rev ${e.rev} · ${e.changed.length} changed</small><br><small>${esc(argsOf(e))}</small></div>`).join("") || `<p class="note">No changes yet.</p>`;
     $("#rev").textContent = `rev ${bus.rev}`;
     $("#pauseAgents").textContent = bus.paused ? "Agents: paused" : "Agents: on"; $("#pauseAgents").classList.toggle("on", bus.paused);
   };
   $("#proposals").addEventListener("click", (e) => {
     const a = e.target.closest("[data-apply]"), r = e.target.closest("[data-reject]");
+    if (e.target.closest("[data-applyall]")) (async () => { let left = 0, why = ""; for (const id of [...bus.proposals.keys()]) { const x = await run("apply_proposal", { id }); if (!x.ok) { left++; why = x.refusals[0].message; } } toast(left ? `${left} could not be applied. ${why}` : "All changes applied"); })();
     if (a) run("apply_proposal", { id: a.dataset.apply }); if (r) run("reject_proposal", { id: r.dataset.reject });
   });
   $("#logAgent").onchange = () => renderLog();
@@ -96,15 +98,17 @@ export function initSessionUI({ bus, viewer, run, toast, download, onAuthoredCha
   }
 
   bus.on((ev) => {
-    if (ev.type === "applied") { onAuthoredChange(); renderSchedule(); if (ev.entry.actor.startsWith("agent")) setTimeout(() => ghost(ev.entry.actor, ev.entry.changed), 50); }
     if (ev.type === "proposal") { toast(`${ev.cmd.actor} proposed ${ev.cmd.name}. Review it in Activity.`); }
     if (ev.type === "refused" && ev.cmd?.actor === "human") toast(ev.result.refusals[0].message);
-    renderLog();
+    if (ev.type !== "applied") renderLog();
   });
+  $("#wlClose").onclick = () => ($("#welcome").hidden = true);
+  bus.onSettled((evs) => { $("#welcome").hidden = true; onAuthoredChange(); renderSchedule(); renderLog(); const e = evs.findLast((x) => x.entry.actor?.startsWith("agent"))?.entry; if (e) setTimeout(() => ghost(e.actor, e.changed), 50); });
   renderLog(); renderSchedule();
 
   // ---------- keyboard: every pointer action has a key ----------
   addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.querySelector("dialog[open]")) $("#welcome").hidden = true;
     const typing = /input|textarea|select/i.test(e.target.tagName) || e.target.isContentEditable;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
@@ -115,46 +119,10 @@ export function initSessionUI({ bus, viewer, run, toast, download, onAuthoredCha
     else if ((e.key === "Delete" || e.key === "Backspace") && window.__bimjaSelectedAuthored) run("delete", { ids: [window.__bimjaSelectedAuthored] });
   });
 
-  // ---------- attached agent bridge (ws://127.0.0.1, token in the URL fragment) ----------
-  connectAgent({ bus, toast });
+  // ---------- agent link (agent-link.js) and the copy kept across a reload (recover.js), both after the first paint ----------
+  const m = location.hash.match(/bimja=(ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+)(~pair)?/);
+  if (m) history.replaceState(null, "", location.pathname + location.search); // the key leaves the address bar at once
+  import("./recover.js").then((r) => r.installRecover({ bus, toast })).catch((e) => console.warn("recovery copy unavailable:", e.message))
+    .then(() => import("./agent-link.js")).then((a) => a.installAgentLink({ bus, toast, run: (n, args, o) => window.bimja.run(n, args, o), link: m && { url: m[1], pair: !!m[2] } })).catch((e) => console.warn("agent link unavailable:", e.message));
   return { openPalette, renderLog };
-}
-
-// The link's token is kept for this tab only (sessionStorage), so a reload reconnects. Messages the bridge does not
-// know (the in-app chat's) are passed on as "bimja-agent-msg"; the chat sends through window.__bimjaAgent.send.
-function connectAgent({ bus, toast }) {
-  const KEY = "bimja.agent.ws"; const pat = /^ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+$/;
-  const m = location.hash.match(/bimja=(ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+)/);
-  let url = m?.[1] || null;
-  if (m) { history.replaceState(null, "", location.pathname + location.search); try { sessionStorage.setItem(KEY, url); } catch { /* private mode */ } } // drop the token from the address bar
-  else { try { const s = sessionStorage.getItem(KEY); if (s && pat.test(s)) url = s; } catch { /* private mode */ } }
-  const state = (window.__bimjaAgent = { connected: false, chat: null, send: () => false });
-  const tell = (type, detail) => window.dispatchEvent(new CustomEvent(type, { detail }));
-  if (!url) return;
-  let actor = "agent:mcp", tries = 0, everOpen = false; const bar = document.createElement("div"); bar.id = "agentBar"; bar.textContent = "Connecting agent…"; document.querySelector("#view").appendChild(bar);
-  const open = () => {
-    let ws;
-    try { ws = new WebSocket(url); } catch (e) { bar.textContent = `Agent connection blocked: ${e.message}`; return; }
-    state.send = (o) => { if (ws.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; };
-    ws.onopen = () => { tries = 0; everOpen = true; bar.textContent = "Agent connected"; };
-    ws.onerror = () => (bar.textContent = "Agent connection failed (is bimja-mcp or bimja-agent running? Allow local network access if the browser asks)");
-    ws.onclose = (ev) => {
-      state.connected = false; tell("bimja-agent-state", state); bar.textContent = "Agent disconnected";
-      if (ev.code === 4000) return; // another tab took over
-      if (everOpen && tries < 20) setTimeout(open, Math.min(1000 * 2 ** tries++, 8000)); // the companion restarted or the network blinked
-      else if (!everOpen) { try { sessionStorage.removeItem(KEY); } catch { /* private mode */ } }
-    };
-    ws.onmessage = async (ev) => {
-      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-      if (msg.type === "hello") { actor = String(msg.actor || "agent:mcp").slice(0, 48); bar.textContent = `🤖 ${actor.replace("agent:", "")} connected`; bar.hidden = !!msg.chat; if (!msg.chat) toast(`${actor} connected`); state.connected = true; state.chat = msg.chat || null; tell("bimja-agent-state", state); return; }
-      if (msg.type === "execute") {
-        const c = msg.cmd || {}; // actor is assigned by the server; the page never trusts an actor from elsewhere
-        let result = await window.bimja.run(c.name, c.args || {}, { actor, dry_run: c.dry_run, apply: c.apply, rev: c.rev, session: c.session, id: c.id });
-        ws.send(JSON.stringify({ id: msg.id, result }));
-        return;
-      }
-      tell("bimja-agent-msg", msg);
-    };
-  };
-  open();
 }
