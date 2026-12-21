@@ -1,5 +1,6 @@
 // BIMja team server: accounts, shared projects with roles, the same command engine as the app (server-authoritative),
-// an audit log of who ran what, live updates (server-sent events), photo storage, and read-only keys for Power BI.
+// an audit log of who ran what, live updates (server-sent events), photo storage, read-only keys for Power BI,
+// a usage log (who signed in and used the server on which day) and feature requests with the name of who asked.
 // Node 22, no framework. Start it with server/index.mjs (or Docker); tests use createServer() directly.
 import { createServer as httpServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
@@ -8,6 +9,7 @@ import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { REGISTRY } from "../src/commands/registry.js";
 import { buildTables, toCsv } from "../src/analytics/export.js";
+import { checkRequest } from "../src/app/feedback.js";
 import { openStore, checkPassword, hashPassword, ROLES } from "./store.js";
 const DUMMY = hashPassword("not-a-real-password-0000");
 
@@ -49,7 +51,10 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
   const json = async (req) => { const ct = req.headers["content-type"] || ""; if (!ct.startsWith("application/json")) E(415, "send JSON (content-type: application/json)"); const b = await readBody(req); try { return b.length ? JSON.parse(b) : {}; } catch { E(400, "body is not valid JSON"); } };
   const cookie = (req, name) => (req.headers.cookie || "").split(";").map((s) => s.trim().split("=")).find(([k]) => k === name)?.[1];
   const bearer = (req) => { const h = req.headers.authorization || ""; return h.startsWith("Bearer ") ? h.slice(7).trim() : null; };
-  const who = (req) => S.sessionUser(cookie(req, "bimja_session") || (bearer(req)?.startsWith("bjk_") ? null : bearer(req)));
+  const seen = new Map(); // usage log: write at most once a minute per person
+  const who = (req) => { const u = S.sessionUser(cookie(req, "bimja_session") || (bearer(req)?.startsWith("bjk_") ? null : bearer(req)));
+    if (u) { const t = Date.now(); if (t - (seen.get(u.id) || 0) > 60e3) { seen.set(u.id, t); try { S.touch(u.id); } catch (e) { log(`usage log: ${e.message}`); } } }
+    return u; };
   const need = (req) => who(req) || E(401, "sign in first");
   const member = (u, pid, min = "viewer") => { if (!S.project(pid)) E(404, "no such project"); const role = S.role(pid, u.id); if (!role) E(404, "no such project"); if (rank(role) < rank(min)) E(403, `needs the ${min} role (you are ${role})`); return role; };
   // live listeners: each remembers its user and session; a listener whose session ended or who left the project is
@@ -70,7 +75,8 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
     if (attempts.size > 10000) for (const [k, v] of attempts) if (!v.some((x) => t - x < 15 * 60e3)) attempts.delete(k);
     const u = S.userByEmail(b.email); const good = checkPassword(b.password, u?.pass || DUMMY); // same work whether or not the account exists
     if (!u || u.disabled || !good) { recent.push(t); attempts.set(key, recent); E(401, "email or password is wrong"); }
-    attempts.delete(key); const token = S.newSession(u.id);
+    attempts.delete(key); const token = S.newSession(u.id); const cli = req.headers["x-bimja-client"] === "cli";
+    S.recordLogin(u.id, cli ? "cli" : "web"); S.touch(u.id); seen.set(u.id, t);
     res.setHeader("set-cookie", `bimja_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${14 * 86400}${secureCookies ? "; Secure" : ""}`);
     return { user: S.user(u.id), ...(req.headers["x-bimja-client"] === "cli" ? { token } : {}) };
   });
@@ -79,6 +85,18 @@ export async function createServer({ db = ":memory:", dist = null, secureCookies
   on("POST", "/api/me/password", async (req) => { const u = need(req); const b = await json(req); if (!checkPassword(b.current, S.userByEmail(u.email).pass)) E(403, "current password is wrong"); S.setPassword(u.id, b.next); await pruneAll(); return { ok: true, note: "signed out everywhere: sign in again" }; });
   on("GET", "/api/users", (req) => { const u = need(req); if (!u.admin) E(403, "admins only"); return { users: S.users() }; });
   on("POST", "/api/users", async (req) => { const u = who(req); const b = await json(req); if (!(u?.admin || allowSignup)) E(403, "admins create accounts"); return { user: S.createUser({ ...b, admin: u?.admin ? !!b.admin : false }) }; });
+
+  // usage log and feature requests. Admins see everyone; other people see only their own requests.
+  const FEEDBACK_STATUS = ["new", "planned", "done", "declined"];
+  on("GET", "/api/admin/usage", (req, res, p, url) => { const u = need(req); if (!u.admin) E(403, "admins only"); return S.usage({ days: +url.searchParams.get("days") || 30 }); });
+  on("GET", "/api/feedback", (req) => { const u = need(req); return { requests: S.feedback(u.admin ? {} : { userId: u.id }), all: !!u.admin }; });
+  on("POST", "/api/feedback", async (req) => { const u = need(req); const c = checkRequest(await json(req)); if (!c.ok) E(400, c.error);
+    if (S.feedbackSince(u.id, new Date(Date.now() - 3600e3).toISOString()) >= 20) E(429, "too many requests in one hour: try again later");
+    return { request: S.addFeedback(u.id, c.request) }; });
+  on("PATCH", "/api/feedback/:id", async (req, res, p) => { const u = need(req); if (!u.admin) E(403, "admins only"); if (!S.feedbackById(p.id)) E(404, "no such request"); const b = await json(req); const set = {};
+    if (b.status !== undefined) set.status = FEEDBACK_STATUS.includes(b.status) ? b.status : E(400, `status is one of ${FEEDBACK_STATUS.join(", ")}`);
+    if (b.issue_url !== undefined) set.issue_url = b.issue_url === "" || /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/.test(String(b.issue_url)) ? String(b.issue_url) : E(400, "issue_url is a GitHub issue address");
+    return { request: S.setFeedback(p.id, set) }; });
 
   on("GET", "/api/projects", (req) => ({ projects: S.projectsFor(need(req).id) }));
   on("POST", "/api/projects", async (req) => { const u = need(req); const b = await json(req); const name = String(b.name || "").trim() || E(400, "give the project a name");
