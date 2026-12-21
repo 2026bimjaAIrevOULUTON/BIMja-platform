@@ -261,6 +261,8 @@ npm run budget   # first-load size gate (600 KB gzipped)
 ```
 Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages. If the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, it also deploys to Cloudflare Pages (project `bimja-platform`). Handover notes for developers: [docs/HANDOVER.md](docs/HANDOVER.md).
 
+Status, updates and feature requests: the **Status** button in the app's footer shows the build you are on, tells an open tab when a newer build is live (it reads `version.txt`, written at build time, every five minutes), lists the latest commits, deploy, release and open pull requests from the public GitHub API, and takes feature requests (a filled-in GitHub issue; on a team server also saved with the person's name, with a usage log for admins: [docs/SERVER.md](docs/SERVER.md)). Code: `src/app/status-ui.js`, `src/app/repo-status.js`, `src/app/feedback.js`.
+
 Usage stats: set the repo variable `POSTHOG_KEY` (PostHog project API key) and, for an EU project, `POSTHOG_HOST` (`https://eu.i.posthog.com`). Without the key the build sends nothing. Code: `src/app/usage.js`; visitor-facing text: `public/privacy.html`.
 
 ## Construction-logistics pilot roadmap

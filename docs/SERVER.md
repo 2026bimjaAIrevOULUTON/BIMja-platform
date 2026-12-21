@@ -8,6 +8,8 @@ The web app works on its own: projects save on the device. The team server adds 
 - **Live updates.** Others' changes appear in open browsers within a second.
 - **Agents through the server.** Their changes become proposals that a person applies.
 - **Photo storage** for site records.
+- **A usage log for admins.** Who signed in, when each person was last seen, on how many days they were active, and how many changes they made. Open **Status** in the app's footer and choose **People**, or read `GET /api/admin/usage?days=30`.
+- **Feature requests with names.** A request made in the app (**Status → Request a feature**) is saved with the signed-in person. Admins see all of them and set each to new, planned, done or declined; other people see their own.
 - **Read-only Power BI keys** for the reporting tables (the same 13-table star schema as `analytics_export`).
 
 ## Roles
@@ -47,6 +49,17 @@ Open `http://localhost:8080`. The **Shared project** section (Coordinate pane) s
 | `BIMJA_SECURE_COOKIES` | off | set to `1` behind HTTPS (required in production) |
 | `BIMJA_ADMIN_EMAIL`, `BIMJA_ADMIN_PASSWORD` | none | the first admin, created once when there are no accounts |
 | `BIMJA_ALLOW_SIGNUP` | off | let anyone create an account |
+
+## Usage log and feature requests
+
+| Endpoint | Who | Returns |
+|---|---|---|
+| `GET /api/admin/usage?days=30` | admins | `people` (email, name, `last_seen`, `active_days`, `sign_ins`, `changes`, `projects`, `requests`), `daily` (people and requests per day) and `commands` (the most used commands) |
+| `POST /api/feedback` | any signed-in person | saves `{task, stage, idea, today}`; at most 20 an hour per person |
+| `GET /api/feedback` | any signed-in person | admins: every request with who asked; others: their own |
+| `PATCH /api/feedback/<id>` | admins | sets `status` (`new`, `planned`, `done`, `declined`) and `issue_url` (the GitHub issue it became) |
+
+The log holds one row per person per day (UTC): the first and last time seen and a request count, written at sign-in and then at most once a minute. Changes are counted from the project audit log. Tell the people who have accounts that this is recorded; in some countries workplace rules require it.
 
 ## Hosting
 

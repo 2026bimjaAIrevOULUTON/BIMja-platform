@@ -1,7 +1,7 @@
 // Anonymous usage stats for the live app (PostHog, posthog-js bundled in a lazy chunk; no third-party script). Loaded lazily after the page has started, so it adds nothing to
 // the first load. Off unless the build sets VITE_POSTHOG_KEY (repo variable POSTHOG_KEY), so forks, local dev and
-// tests send nothing. What is sent: page views, the names of commands and features used, and the type of file opened
-// (extension only). Never sent: model contents, file names, element data, command arguments, names or emails.
+// tests send nothing. What is sent: page views, the names of commands and features used, the type of file opened
+// (extension only), and that a feature request was made (its delivery stage only). Never sent: model contents, file names, element data, command arguments, names or emails.
 // A visitor can turn it off on privacy.html; Do Not Track and Global Privacy Control are respected.
 import { byName } from "../commands/registry.js";
 
@@ -53,7 +53,9 @@ const metrics = new Set([
   "$browser", "$browser_version", "$os", "$os_version", "$device_type", "$screen_width", "$screen_height",
   "$viewport_width", "$viewport_height", "$prev_pageview_duration_s", "$prev_pageview_id"
 ]);
-const events = new Set(["$pageview", "$pageleave", "feature_used", "file_opened", "file_selected"]);
+const events = new Set(["$pageview", "$pageleave", "feature_used", "file_opened", "file_selected", "feature_requested"]);
+// the same list as the feature request form (src/app/feedback.js); the text of a request is never sent
+const stages = new Set(["Brief", "Site", "Design", "Coordinate", "Document", "Construct", "Handover", "Agents / MCP", "Other"]);
 export function usageEvent(ev) {
   if (!events.has(ev?.event) || !ev.properties) return null;
   const p = ev.properties, properties = {};
@@ -68,6 +70,7 @@ export function usageEvent(ev) {
   if (ev.event === "file_opened" || ev.event === "file_selected") {
     properties.kind = formats.has(p.kind) ? p.kind : "other";
   }
+  if (ev.event === "feature_requested") properties.stage = stages.has(p.stage) ? p.stage : "Other";
   for (const key of ["$current_url", "$referrer"]) {
     try {
       const u = new URL(p[key]);
@@ -106,6 +109,7 @@ export async function installUsage(bus) {
   const track = featureTracker(capture); const ex = bus.execute.bind(bus);
   bus.execute = (input) => { const r = ex(input); track(input, r); return r; };
   trackFiles(capture, window, document);
+  window.addEventListener("bimja:feature-requested", ({ detail }) => capture("feature_requested", { stage: detail?.stage })); // that a request was made, and its stage
   const local = document.querySelector("#status .local"); // the footer links Terms and Privacy permanently
   if (local) local.innerHTML = 'Your models stay in your browser. Anonymous usage stats on';
   return true;
