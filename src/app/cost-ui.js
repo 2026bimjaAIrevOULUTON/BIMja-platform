@@ -31,7 +31,7 @@ export function installCostUI({ bus, run, toast, download, downloadBlob, resolve
     const bin = Uint8Array.from(atob(r.data.base64), (c) => c.charCodeAt(0)); downloadBlob(r.data.filename, new Blob([bin], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     toast(`COBie: ${r.data.summary.Component} components, ${r.data.summary.Space} spaces, ${r.data.summary.Type} types`); };
   function summary() { const n = Object.keys(bus.extra.assets || {}).length; $("#assetSummary").textContent = n ? `${n} registered assets` : ""; }
-  bus.on((ev) => { if (ev.type === "applied" && bus.extra.cost?.rates?.length) setTimeout(render); });
+  bus.onSettled(() => { if (bus.extra.cost?.rates?.length) setTimeout(render); });
   render(); summary();
   return { render };
 }

@@ -92,8 +92,25 @@ export class Model {
   toJSON() { return clone(this.data); }
 
   // ---------- derived geometry ----------
-  wallsOn(levelId) { return this.elements.filter((e) => e.kind === "wall" && e.level === levelId); }
-  hosted(wallId) { return this.elements.filter((e) => (e.kind === "door" || e.kind === "window") && e.host === wallId); }
+  /**
+   * Runs a read-only pass over the model with lookups by level, host and wall end, so work done per wall (joins, hosted
+   * openings) does not rescan every element. The lookups live only while fn runs: nothing may edit the model inside it.
+   */
+  indexed(fn) {
+    if (this._ix) return fn();
+    const walls = new Map(), hosted = new Map(), CELL = 5000, cells = new Map(); const put = (m, k, v) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
+    for (const e of this.elements) {
+      if (e.kind === "door" || e.kind === "window") put(hosted, e.host, e);
+      if (e.kind !== "wall") continue; put(walls, e.level, e);
+      const [x0, x1] = [Math.min(e.a[0], e.b[0]) - 2, Math.max(e.a[0], e.b[0]) + 2].map((v) => Math.floor(v / CELL)), [y0, y1] = [Math.min(e.a[1], e.b[1]) - 2, Math.max(e.a[1], e.b[1]) + 2].map((v) => Math.floor(v / CELL));
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) put(cells, `${e.level}|far`, e); // a very long wall is checked everywhere
+      else for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) put(cells, `${e.level}|${x}|${y}`, e);
+    }
+    this._ix = { walls, hosted, near: (level, p) => [...(cells.get(`${level}|${Math.floor(p[0] / CELL)}|${Math.floor(p[1] / CELL)}`) || []), ...(cells.get(`${level}|far`) || [])] };
+    try { return fn(); } finally { this._ix = null; }
+  }
+  wallsOn(levelId) { if (this._ix) return this._ix.walls.get(levelId) || []; return this.elements.filter((e) => e.kind === "wall" && e.level === levelId); }
+  hosted(wallId) { if (this._ix) return this._ix.hosted.get(wallId) || []; return this.elements.filter((e) => (e.kind === "door" || e.kind === "window") && e.host === wallId); }
   wallLength(w) { return dist(w.a, w.b); }
   wallHeight(w) {
     if (w.height) return w.height;
@@ -111,7 +128,7 @@ export class Model {
     const beats = (x, y) => { const a = rank(x), b = rank(y); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
     const end = (p) => {
       let ext = 0, trim = 0;
-      for (const o of this.wallsOn(w.level)) {
+      for (const o of this._ix ? this._ix.near(w.level, p) : this.wallsOn(w.level)) {
         if (o.id === w.id) continue; const half = T(o).thickness / 2;
         if (near(p, o.a) || near(p, o.b)) { if (beats(w, o)) ext = Math.max(ext, half); else trim = Math.max(trim, half); }
         else { const q = projectToSegment(p, o.a, o.b); if (q.t > 0 && q.t < 1 && q.d < 1) trim = Math.max(trim, half); } // T-junction
@@ -520,7 +537,8 @@ def("query", "Find elements: {kind?, level?, type?}", (m, c) => ({
 }), true);
 def("schedule", "A schedule: {kind: wall|door|window|room|floor|roof|column|beam|stair}", (m, c) => ({ rows: schedule(m, c.kind || "wall") }), true);
 
-export function schedule(m, kind) {
+export function schedule(m, kind) { return m.indexed(() => scheduleRows(m, kind)); }
+function scheduleRows(m, kind) {
   const lv = (id) => m.level(id).name;
   if (kind === "wall") return m.elements.filter((e) => e.kind === "wall").map((w) => {
     const t = m.type("wall", w.type), L = m.wallLength(w), H = m.wallHeight(w);

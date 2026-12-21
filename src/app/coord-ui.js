@@ -168,7 +168,7 @@ export function installCoordination({ bus, viewer, getMain, openIfcBytes, run, t
   $("#bcfExport").onclick = async () => { const r = await run("bcf_export", {}); if (r.ok) downloadBlob("bimja-issues.bcfzip", new Blob([Uint8Array.from(atob(r.data.base64), (c) => c.charCodeAt(0))], { type: "application/zip" })); };
   $("#bcfFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; e.target.value = ""; const u = new Uint8Array(await f.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
     const r = await run("bcf_import", { base64: btoa(s) }); toast(r.ok ? `Imported ${r.data.topics} topics` : r.refusals[0].message); };
-  bus.on((ev) => { if (ev.type === "applied") renderIssues(); });
+  bus.onSettled(() => renderIssues());
   renderModels(); renderIssues();
   return { renderModels, fed, guidToViewId };
 }

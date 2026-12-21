@@ -1,5 +1,14 @@
 # Status
 
+## Update: 21 December 2026 (faster agent work, direct connection)
+
+- **Speed.** A single command from an agent took 3.8 s with 2,000 walls in the model (Chromium, 4-core container); it now takes 7 ms. The view, schedules and lists redraw once for a burst of commands; wall joins use lookups instead of rescanning the model; a command copies only what it changed; unchanged solids keep their geometry; a heavy view that is not moving is drawn now and then instead of on every frame. `tests/link.mjs` checks that results are byte-identical.
+- **Direct connection.** `mcp/link.mjs` and `src/app/agent-link.js`: an agent attaches to the open tab, or starts and opens BIMja. See docs/SETUP.md, section 2.
+- **Start screen** closes with ✕ or Esc, and by itself when anything changes the project or an agent starts working.
+- **Apply.** With several changes waiting, applying one made the others fail without a message. They now apply as long as they still do what was shown; otherwise the reason appears. Waiting changes last 2 hours (were 10 minutes). **Apply all** added.
+- **Reload.** The project comes back after a page reload (`src/app/recover.js`, kept in this browser only). An opened IFC file is not kept.
+- A site with only a CAD plan or survey is framed by Fit and by the import; an empty plan sheet no longer hides it while an agent works.
+
 ## Update: 21 December 2026 (version 1.3, modelling, presentation and UI refresh)
 
 Not yet part of the dated status below; that section still describes `main` at 11 December.

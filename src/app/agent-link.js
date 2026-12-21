@@ -1,0 +1,120 @@
+// The page's side of the agent link (the other side is mcp/link.mjs). Loaded after the first paint.
+//   - a link from the agent's side (#bimja=ws://127.0.0.1:…) connects this tab; the pairing it carries is remembered here,
+//     so from then on any open BIMja tab connects by itself as soon as an agent is running on this computer
+//   - when the agent opens BIMja while a tab already has work in it, that tab takes the connection, not the new one
+//   - one tab works with the agent at a time; the person can move it to another tab, choose whether changes wait for
+//     Apply, or disconnect
+// A page that was never paired does not contact this computer at all. The in-app chat's companion (mcp/bimja-agent.mjs)
+// uses the same link format with a one-time address; its messages are passed on as "bimja-agent-msg".
+import { byName } from "../commands/registry.js";
+
+const SESSION = "bimja.agent.ws", PAIR = "bimja.link", DIRECT = "bimja.link.direct";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = (s, k, v) => { try { if (v === undefined) return s().getItem(k); if (v === null) s().removeItem(k); else s().setItem(k, v); } catch { /* private mode */ } return null; };
+const local = () => localStorage, session = () => sessionStorage;
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const nonce = () => hex(crypto.getRandomValues(new Uint8Array(16)));
+async function sign(key, text) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(text))); }
+const label = (actor) => { const n = String(actor || "").replace(/^agent:/, ""); return /claude/i.test(n) ? "Claude" : /codex/i.test(n) ? "Codex" : /cursor/i.test(n) ? "Cursor" : n || "Agent"; };
+
+export function installAgentLink({ bus, run, toast, link }) {
+  const $ = (s) => document.querySelector(s);
+  const chat = (window.__bimjaAgent = { connected: false, chat: null, send: () => false }); // the in-app chat's companion
+  const me = (window.__bimjaLink = { connected: false, active: false, agents: [], direct: store(session, DIRECT) === "1", off: false });
+  const tell = (type, detail) => window.dispatchEvent(new CustomEvent(type, { detail }));
+  const hasWork = () => bus.rev > 0 || !!window.bimja?.summary?.();
+
+  // ---------- the bar ----------
+  const bar = document.createElement("div"); bar.id = "agentBar"; bar.hidden = true; bar.setAttribute("role", "status"); $("#view").appendChild(bar);
+  const show = (html) => { bar.innerHTML = html; bar.hidden = !html; };
+  const who = () => esc([...new Set(me.agents.map(label))].join(" and ") || "Agent");
+  function render() {
+    if (!me.connected) return show("");
+    show(me.active ? `<i class="live"></i><b>${who()} connected</b><label title="Material and presentation changes always wait for you">Changes <select data-direct><option value="">wait for Apply</option><option value="1"${me.direct ? " selected" : ""}>apply directly</option></select></label><button class="btn mini" data-off title="Disconnect this tab from the agent">Disconnect</button>`
+      : `<b>${who()} is working in another BIMja tab</b><button class="btn mini" data-use>Use this tab</button>`);
+  }
+  bar.addEventListener("change", (e) => { if (!e.target.matches("[data-direct]")) return; me.direct = !!e.target.value; store(session, DIRECT, me.direct ? "1" : null); toast(me.direct ? "The agent's changes now apply at once. Undo reverses them." : "The agent's changes now wait for you in Activity."); });
+  bar.addEventListener("click", (e) => {
+    if (e.target.closest("[data-use]")) { me.off = false; if (me.connected) sock?.send(JSON.stringify({ type: "use" })); else if (handed) { const u = handed; handed = null; claim = true; open(u); } }
+    if (e.target.closest("[data-off]")) { me.off = true; store(local, PAIR, null); sock?.close(); toast("Disconnected. The agent can open BIMja again when it needs it."); }
+    if (e.target.closest("[data-hide]")) show("");
+  });
+
+  // ---------- commands from the agent ----------
+  async function execute(ws, msg, fallback) {
+    const c = msg.cmd || {}; const spec = byName[c.name];
+    const actor = /^agent:[\w.-]{1,40}$/.test(c.actor || "") ? c.actor : fallback; // always an agent, whatever arrives
+    if (spec && spec.kind !== "read") $("#welcome").hidden = true;
+    // An empty drafting sheet would hide the site or the view the agent is working on.
+    if (spec && ["geo", "site", "view"].includes(spec.domain) && spec.kind !== "read" && $("#plan")?.hidden === false && !bus.model.elements.length) $("#viewMode").click();
+    let result; try { result = await run(c.name, c.args || {}, { actor, dry_run: c.dry_run, apply: c.apply || me.direct, rev: c.rev, session: c.session, id: c.id }); }
+    catch (e) { result = { ok: false, rev: bus.rev, changed: [], refusals: [{ code: "bad_arg", message: e.message }] }; }
+    if (ws.readyState === 1) ws.send(JSON.stringify({ id: msg.id, result }));
+  }
+
+  // ---------- connections ----------
+  let sock = null, timer = null, tries = 0, handed = null, claim = false;
+  const pairing = () => { try { const p = JSON.parse(store(local, PAIR)); return Number.isInteger(p?.port) && /^[\w-]{24,}$/.test(p.key) ? p : null; } catch { return null; } };
+  /** `url` carries its own token (a link); without it the remembered pairing is used, and both sides prove they hold it. */
+  function open(url) {
+    const p = url ? null : pairing(); if (!url && (!p || !crypto.subtle)) return;
+    let ws, actor = "agent:mcp", companion = false, opened = false; const mine = nonce();
+    try { ws = new WebSocket(url || `ws://127.0.0.1:${p.port}/link`); } catch (e) { return show(`Agent connection blocked: ${esc(e.message)}`); }
+    if (url) show("Connecting agent…"); if (!url) sock = ws;
+    if (p) ws.onopen = () => ws.send(JSON.stringify({ nonce: mine }));
+    ws.onmessage = async (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (p && !opened) {
+        if (m.type === "challenge") { if (m.proof !== await sign(p.key, `hub:${mine}`)) return ws.close(); return ws.send(JSON.stringify({ proof: await sign(p.key, `tab:${m.nonce}`) })); }
+        if (m.type !== "hello") return;
+      }
+      if (m.type === "hello") {
+        opened = true; actor = String(m.actor || actor).slice(0, 48);
+        if (m.chat) { companion = true; store(session, SESSION, url); if (!me.connected) show(""); Object.assign(chat, { connected: true, chat: m.chat, send: (o) => { if (ws.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; } }); tell("bimja-agent-state", chat); return; }
+        if (sock && sock !== ws) { sock.onclose = null; sock.close(); }
+        sock = ws; tries = 0; clearTimeout(timer); me.off = false; Object.assign(me, { connected: true, active: true, agents: [actor] });
+        if (m.pair) store(local, PAIR, JSON.stringify(m.pair)); else if (url) store(session, SESSION, url);
+        post({ type: "took" }); if (claim) { claim = false; ws.send(JSON.stringify({ type: "use" })); } render(); toast(`${label(actor)} connected`); return;
+      }
+      if (!opened) return;
+      if (m.type === "role") { Object.assign(me, { active: !!m.active, agents: (m.agents || []).map(String) }); return render(); }
+      if (m.type === "execute") return execute(ws, m, actor);
+      tell("bimja-agent-msg", m);
+    };
+    ws.onclose = (ev) => {
+      if (companion) { Object.assign(chat, { connected: false, send: () => false }); tell("bimja-agent-state", chat); if (ev.code !== 4000) retryUrl(url, 0); return; } // 4000: another tab took over
+      const was = sock === ws && me.connected; if (sock === ws) { sock = null; Object.assign(me, { connected: false, active: false }); }
+      if (ev.code === 4003) store(local, PAIR, null); // paired with another user's or an older key
+      if (url && !opened) { store(session, SESSION, null); show(`Could not reach the agent. Is it still running? If the browser asks to allow local network access, allow it. <button class="btn mini" data-hide>Close</button>`); }
+      else if (was || url) show("");
+      if (ev.code !== 4000) again();
+    };
+  }
+  const retryUrl = (url, n) => { if (n < 20) setTimeout(() => { if (!chat.connected) { open(url); } }, Math.min(1000 * 2 ** n, 8000)); };
+  // A paired tab looks for the agent every few seconds, and at once when the person comes back to it.
+  function again() { clearTimeout(timer); if (me.off || me.connected || !pairing()) return; timer = setTimeout(() => { if (!me.connected && !sock) open(); }, tries++ < 20 ? 2000 : 10000); }
+  const now = () => { if (!me.off && !me.connected && !sock && pairing() && !document.hidden) { clearTimeout(timer); open(); } };
+  addEventListener("focus", now); document.addEventListener("visibilitychange", now);
+
+  // ---------- other BIMja tabs in this browser ----------
+  const bc = typeof BroadcastChannel === "function" ? new BroadcastChannel("bimja-link") : null; const post = (m) => bc?.postMessage(m);
+  const tabId = nonce(); let answered = null, taken = null;
+  if (bc) bc.onmessage = ({ data: m }) => {
+    if (m.type === "anyone") { if (!me.off && hasWork()) post({ type: "here", id: m.id, tab: tabId }); }
+    else if (m.type === "here") answered?.(m);
+    else if (m.type === "take") { if (m.to !== tabId) return; if (me.connected) return post({ type: "took" }); if (sock) { sock.onclose = null; sock.close(); sock = null; } open(m.url); }
+    else if (m.type === "took") taken?.();
+  };
+  async function arrive(url, pair) {
+    if (!pair || !bc || hasWork()) return open(url);
+    const id = nonce(); const other = await new Promise((r) => { answered = (m) => m.id === id && r(m.tab); post({ type: "anyone", id }); setTimeout(() => r(null), 600); }); answered = null;
+    if (!other) return open(url);
+    const ok = await new Promise((r) => { taken = () => r(true); post({ type: "take", to: other, url }); setTimeout(() => r(false), 5000); }); taken = null;
+    if (!ok) return open(url);
+    handed = url; show(`<b>The agent is connected to the BIMja tab you already had open.</b> You can close this one. <button class="btn mini" data-use>Use this tab</button>`);
+  }
+
+  if (link) arrive(link.url, link.pair);
+  else { const s = store(session, SESSION); if (s && /^ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+$/.test(s)) open(s); if (pairing()) open(); }
+  return me;
+}

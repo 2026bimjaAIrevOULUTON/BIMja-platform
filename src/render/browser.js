@@ -143,7 +143,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     viewer.highlight(viewer._hl||[],viewer._ghost);
   }
   const safeSync=()=>sync().catch(e=>toast("Render settings: "+e.message));
-  bus.on(ev=>{if(ev.type==="applied"&&!busy)setTimeout(safeSync,0);});
+  bus.onSettled(()=>{if(!busy)setTimeout(safeSync,0);});
   addEventListener("bimja:loaded",safeSync);
   function setCamera(c){
     if(!c)return;

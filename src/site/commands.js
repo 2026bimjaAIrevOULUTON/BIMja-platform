@@ -58,6 +58,7 @@ export function installSite(bus) {
       a.points = pts; a.info = info; if (site.origin) a.origin = site.origin; delete a.data; delete a.base64; // the log keeps the parsed levels (and origin), not the file
     }
     if (!Array.isArray(pts) || pts.length < 3) fail("need at least 3 points");
+    delete site.__cache; // new levels: never read surfaces made from the old ones
     site.points = a.merge ? [...site.points, ...pts] : pts; site.sources = [...(a.merge ? site.sources : []), { name: String(a.name || info?.format || "survey").slice(0, 80), ...info }];
     if (a.origin) site.origin = a.origin;
     const v = siteSurfaces(site); const b = v.tin.box;
