@@ -1,6 +1,17 @@
 import { defineConfig } from "vite";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { execSync } from "node:child_process";
+// What this build was made from. The app shows it (Status in the footer) and compares it with version.txt on the
+// server to tell an open tab that a newer build is live. In CI the commit comes from GITHUB_SHA.
+const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+const gitSha = () => { try { return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
+const BUILD = { version: pkg.version, sha: /^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA || "") ? process.env.GITHUB_SHA : gitSha(), time: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
+// Writes dist/version.txt. Listed last, so it is not in precache.json: the live check must always reach the network.
+const versionFile = () => ({
+  name: "bimja-version", apply: "build",
+  generateBundle() { this.emitFile({ type: "asset", fileName: "version.txt", source: `version ${BUILD.version}\nsha ${BUILD.sha}\ntime ${BUILD.time}\n` }); },
+});
 const publicFiles = (dir = "public", prefix = "") => readdirSync(dir, {withFileTypes:true}).flatMap(e => e.isDirectory() ? publicFiles(join(dir,e.name),prefix+e.name+"/") : [prefix+e.name]);
 // Writes dist/licenses/third-party.txt: the licence text of every npm package that ends up in the built app, so
 // MIT/Apache/ISC/MPL notices travel with the app (minified bundles drop them). BIMja's own terms: LICENSE, terms.html.
@@ -28,4 +39,4 @@ const precache = () => ({
     this.emitFile({ type: "asset", fileName: "precache.json", source: JSON.stringify({ version: Date.now().toString(36), files: [...new Set(["./", "index.html", ...publicFiles(), ...files])] }) });
   },
 });
-export default defineConfig({ base: "./", plugins: [thirdPartyLicences(), precache()], build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 2000 } });
+export default defineConfig(({ command }) => ({ base: "./", define: { __BIMJA_BUILD__: JSON.stringify(command === "build" ? BUILD : { version: pkg.version, sha: "", time: "" }) }, plugins: [thirdPartyLicences(), precache(), versionFile()], build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 2000 } }));

@@ -38,7 +38,11 @@ const BASE = new URL(".", location.href).href;
 const state = { api: null, model: null, fileName: "", check: null, qto: null, selected: null, ruleFilter: null };
 // Register before WebGL startup so a failed renderer still counts as a visit.
 const bus = installCore(new Bus());
-addEventListener("load", () => import("./app/usage.js").then((m) => m.installUsage(bus)).catch(() => {})); // anonymous usage stats, lazy; see public/privacy.html
+// The page can finish loading before this module runs (its imports await the geometry kernel), so "load" may already have fired.
+const afterLoad = (fn) => { if (document.readyState === "complete") fn(); else addEventListener("load", fn); };
+afterLoad(() => import("./app/usage.js").then((m) => m.installUsage(bus)).catch(() => {})); // anonymous usage stats, lazy; see public/privacy.html
+const startStatus = () => import("./app/status-ui.js").then((m) => { window.bimjaStatus = m.installStatusUI(); }).catch((e) => console.warn("status panel unavailable:", e.message)); // live updates, repository status and feature requests, lazy
+afterLoad(startStatus);
 // A thrown entry module also breaks lazy chunks that import its shared exports.
 let viewer;
 try {

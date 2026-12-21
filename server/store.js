@@ -1,7 +1,8 @@
 // Persistence for the BIMja team server: SQLite (node:sqlite, built into Node 22), one file. Tables:
 //   users, sessions (hashed tokens), projects (latest snapshot + rev), members (role per project),
 //   commands (append-only audit log: who ran what, when, at which rev), api_keys (hashed, read-only, per project),
-//   blobs (photo bytes by hash, per project).
+//   blobs (photo bytes by hash, per project), activity (who used the server on which day, and how often),
+//   logins (each sign-in), feedback (feature requests, with who asked).
 // Every query that returns project data is scoped by project id, and the HTTP layer checks membership first.
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
@@ -27,7 +28,10 @@ export function openStore(file = ":memory:") {
     CREATE TABLE IF NOT EXISTS members (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL, PRIMARY KEY (project_id, user_id));
     CREATE TABLE IF NOT EXISTS commands (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, seq INTEGER NOT NULL, rev INTEGER, user_id TEXT, actor TEXT, name TEXT, args TEXT, at TEXT, PRIMARY KEY (project_id, seq));
     CREATE TABLE IF NOT EXISTS api_keys (key TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id TEXT, label TEXT, created TEXT);
-    CREATE TABLE IF NOT EXISTS blobs (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, hash TEXT NOT NULL, mime TEXT, bytes BLOB, PRIMARY KEY (project_id, hash));`);
+    CREATE TABLE IF NOT EXISTS blobs (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, hash TEXT NOT NULL, mime TEXT, bytes BLOB, PRIMARY KEY (project_id, hash));
+    CREATE TABLE IF NOT EXISTS activity (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, first_at TEXT, last_at TEXT, hits INTEGER DEFAULT 0, PRIMARY KEY (user_id, day));
+    CREATE TABLE IF NOT EXISTS logins (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at TEXT NOT NULL, client TEXT);
+    CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE SET NULL, task TEXT NOT NULL, stage TEXT, idea TEXT, today TEXT, status TEXT DEFAULT 'new', issue_url TEXT, created TEXT, updated TEXT);`);
   const q = (sql) => db.prepare(sql);
   const S = {
     db,
@@ -69,6 +73,29 @@ export function openStore(file = ":memory:") {
     dropKey: (projectId, idPrefix) => q("DELETE FROM api_keys WHERE project_id=? AND substr(key,1,8)=?").run(projectId, idPrefix),
     putBlob: (projectId, hash, mime, bytes) => q("INSERT OR IGNORE INTO blobs VALUES (?,?,?,?)").run(projectId, hash, mime, bytes),
     getBlob: (projectId, hash) => q("SELECT mime,bytes FROM blobs WHERE project_id=? AND hash=?").get(projectId, hash),
+    // usage log: one row per person per day (UTC), with the first and last time seen and the number of requests
+    touch(userId, at = now()) { q("INSERT INTO activity VALUES (?,?,?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET last_at=excluded.last_at, hits=hits+1").run(userId, at.slice(0, 10), at, at); },
+    recordLogin(userId, client = "web") { q("INSERT INTO logins VALUES (?,?,?)").run(userId, now(), String(client).slice(0, 20)); },
+    usage({ days = 30 } = {}) {
+      days = Math.max(1, Math.min(366, Math.round(+days) || 30)); const since = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
+      const people = q(`SELECT u.id,u.email,u.name,u.admin,u.disabled,u.created,
+          (SELECT MAX(last_at) FROM activity a WHERE a.user_id=u.id) last_seen,
+          (SELECT COUNT(*) FROM activity a WHERE a.user_id=u.id AND a.day>=?) active_days,
+          (SELECT COUNT(*) FROM logins l WHERE l.user_id=u.id AND l.at>=?) sign_ins,
+          (SELECT COUNT(*) FROM commands c WHERE c.user_id=u.id AND c.at>=?) changes,
+          (SELECT COUNT(*) FROM members m WHERE m.user_id=u.id) projects,
+          (SELECT COUNT(*) FROM feedback f WHERE f.user_id=u.id) requests
+        FROM users u ORDER BY last_seen DESC NULLS LAST, u.email`).all(since, since, since).map((u) => ({ ...u, admin: !!u.admin, disabled: !!u.disabled }));
+      const daily = q("SELECT day, COUNT(*) people, SUM(hits) requests FROM activity WHERE day>=? GROUP BY day ORDER BY day").all(since);
+      const commands = q("SELECT name, COUNT(*) n, COUNT(DISTINCT user_id) people FROM commands WHERE at>=? GROUP BY name ORDER BY n DESC LIMIT 25").all(since);
+      return { days, since, people, daily, commands };
+    },
+    // feature requests
+    addFeedback(userId, { task, stage, idea, today = "" }) { const id = newId("f"); q("INSERT INTO feedback (id,user_id,task,stage,idea,today,status,created,updated) VALUES (?,?,?,?,?,?,'new',?,?)").run(id, userId, task, stage, idea, today, now(), now()); return S.feedbackById(id); },
+    feedbackById: (id) => q("SELECT f.*, u.email, u.name FROM feedback f LEFT JOIN users u ON u.id=f.user_id WHERE f.id=?").get(id) || null,
+    feedback: ({ userId = null } = {}) => (userId ? q("SELECT f.*, u.email, u.name FROM feedback f LEFT JOIN users u ON u.id=f.user_id WHERE f.user_id=? ORDER BY f.created DESC LIMIT 500").all(userId) : q("SELECT f.*, u.email, u.name FROM feedback f LEFT JOIN users u ON u.id=f.user_id ORDER BY f.created DESC LIMIT 500").all()),
+    feedbackSince: (userId, since) => q("SELECT COUNT(*) n FROM feedback WHERE user_id=? AND created>=?").get(userId, since).n,
+    setFeedback(id, { status, issue_url }) { if (status !== undefined) q("UPDATE feedback SET status=?, updated=? WHERE id=?").run(status, now(), id); if (issue_url !== undefined) q("UPDATE feedback SET issue_url=?, updated=? WHERE id=?").run(issue_url, now(), id); return S.feedbackById(id); },
     close: () => db.close(),
   };
   return S;
