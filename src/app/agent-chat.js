@@ -96,6 +96,7 @@ export function installAgentChat({ bus, run, toast, fab = document.createElement
 
   function applyStatus(s) {
     if (!s) return; st.status = s;
+    if (typeof s.busy === "boolean" && s.busy !== st.busy) { st.busy = s.busy; if (s.busy) live(); else endLive(); } // a turn that outlived a reload stays stoppable
     $("#acProvider").innerHTML = s.providers.map((p) => `<option value="${p.id}" ${p.id === s.provider ? "selected" : ""}>${esc(p.label)}${p.installed ? "" : " (not installed)"}</option>`).join("");
     $("#acMode").value = s.mode; $("#acMemN").textContent = s.memory?.length || 0;
     $("#acMemBox").innerHTML = (s.memory?.length ? s.memory.map((n) => `<div class="ac-memrow"><span>${esc(n.text)}</span><button class="btn mini" data-forget="${esc(n.text)}" title="Forget this note">✕</button></div>`).join("") : `<p class="note">Nothing remembered yet. Tell the agent a preference ("always use 3.2 m storeys") and it keeps it for this project on this computer.</p>`);

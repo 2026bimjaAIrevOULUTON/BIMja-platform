@@ -17,9 +17,12 @@ assert.equal(completed.length, 1); assert.equal(completed[0].type, "tool_result"
 assert.equal(cp({ type: "item.completed", item: { id: "i2", type: "agent_message", text: "hi" } })[0].text, "hi");
 assert.equal(cp({ type: "turn.failed", error: { message: "401 Unauthorized: run `codex login`" } })[0].login, true);
 const ca = turnArgs("codex", { mcpUrl: "http://127.0.0.1:1/mcp", sessionId: "th1" });
-assert.deepEqual(ca.slice(0, 3), ["exec", "resume", "th1"]); assert.equal(ca.at(-1), "-"); assert.ok(ca.includes("read-only"));
+assert.deepEqual(ca.slice(-3), ["resume", "th1", "-"]); assert.equal(ca[0], "exec"); assert.ok(ca.includes("read-only"));
+for (const off of ["--ignore-user-config", "features.shell_tool=false", "features.apps=false", 'web_search="disabled"']) assert.ok(ca.includes(off), `codex runs with only the BIMja tools: ${off}`);
 assert.ok(!ca.join(" ").includes("Bearer"), "the token is passed by environment variable name, not on the command line");
-assert.ok(turnInput("codex", { system: "SYS", text: "go" }).startsWith("SYS")); assert.equal(turnInput("codex", { system: "SYS", text: "go", sessionId: "x" }), "go");
+assert.ok(turnInput("codex", { system: "SYS", text: "go" }).startsWith("SYS")); const resumed = turnInput("codex", { system: "SYS", text: "go", sessionId: "x", mode: "apply", memory: [{ text: "Storeys are 3.2 m" }] });
+assert.ok(!resumed.includes("SYS") && /direct mode/.test(resumed) && /Storeys are 3\.2 m/.test(resumed) && resumed.endsWith("go"), "a resumed Codex turn carries the current mode and notes");
+assert.equal(turnInput("claude", { system: "SYS", text: "go" }), "go");
 const cl = turnArgs("claude", { mcpConfigPath: "/x/mcp.json", systemFile: "/x/s.txt" });
 assert.ok(cl.includes("--strict-mcp-config") && cl[cl.indexOf("--tools") + 1] === "" && cl[cl.indexOf("--allowedTools") + 1] === "mcp__bimja", "only the BIMja tools: no shell, no files");
 assert.ok(findCommands({}).domains.author.includes("walls")); assert.ok(findCommands({ search: "clash" }).count > 0);

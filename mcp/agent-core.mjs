@@ -49,22 +49,35 @@ export function turnArgs(provider, { mcpConfigPath, mcpUrl, tokenEnv = "BIMJA_AG
     return a;
   }
   if (provider === "codex") {
-    const a = ["exec"]; if (sessionId) a.push("resume", sessionId);
-    a.push("--json", "--skip-git-repo-check", "--sandbox", "read-only",
+    // Only the BIMja tools: the person's own config (their MCP servers, plugins, apps) is not loaded, the built-in
+    // shell, image viewer, apps, web search and sub-agents are switched off, and the read-only sandbox stays as the
+    // backstop should a build of Codex ignore one of the switches. Options go before "resume" so both forms take them.
+    const a = ["exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only",
+      "-c", "features.shell_tool=false", "-c", "features.view_image=false", "-c", "features.apps=false",
+      "-c", 'web_search="disabled"', "-c", "agents.enabled=false",
       "-c", `mcp_servers.bimja.url=${JSON.stringify(mcpUrl)}`,
       "-c", `mcp_servers.bimja.bearer_token_env_var=${JSON.stringify(tokenEnv)}`,
       "-c", `mcp_servers.bimja.default_tools_approval_mode="approve"`,
-      "-c", "mcp_servers.bimja.tool_timeout_sec=120");
+      "-c", "mcp_servers.bimja.tool_timeout_sec=120"];
     if (model) a.push("--model", model);
+    if (sessionId) a.push("resume", sessionId);
     a.push("-"); // read the prompt from stdin
     return a;
   }
   throw new Error(`unknown provider ${provider}`);
 }
 
-/** Codex has no system prompt flag: the first turn of a conversation carries the instructions ahead of the request. */
-export const turnInput = (provider, { system, text, sessionId }) =>
-  provider === "codex" && !sessionId ? `${system}\n\n---\n\nThe person's request:\n${text}` : text;
+/**
+ * Codex has no system prompt flag: the first turn of a conversation carries the instructions ahead of the request, and
+ * each later turn carries the settings that can change between turns (review or direct mode, the remembered notes).
+ */
+export function turnInput(provider, { system, text, sessionId, mode = "ask", memory = [] }) {
+  if (provider !== "codex") return text;
+  if (!sessionId) return `${system}\n\n---\n\nThe person's request:\n${text}`;
+  const notes = memory.length ? memory.map((n, i) => `${i + 1}. ${n.text}`).join(" ") : "(none)";
+  const how = mode === "apply" ? "direct mode: your changes apply at once (material and presentation changes still wait for the person)" : "review mode: each change is a proposal the person applies or rejects; do not build on a change that has not been applied";
+  return `[Settings for this turn, which replace earlier ones. ${how}. Notes remembered for this project: ${notes}]\n\n${text}`;
+}
 
 const short = (v, n = 400) => { const s = typeof v === "string" ? v : JSON.stringify(v ?? null); return s.length > n ? `${s.slice(0, n)}…` : s; };
 const LOGIN = /not logged in|authentication error|isn't signed in|please run \/login|invalid api key|authentication_error|oauth token|401 unauthorized|run `?codex login|not signed in/i;

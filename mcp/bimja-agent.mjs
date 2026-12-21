@@ -107,7 +107,7 @@ function startTurn(text) {
     finish({ type: "done", ok: false, login: looksLikeLogin(err), error: err || `${PROVIDERS[provider].label} ended without an answer (exit ${code}).` });
   });
   child.stdin.on("error", () => {});
-  child.stdin.end(turnInput(provider, { system, text, sessionId }));
+  child.stdin.end(turnInput(provider, { system, text, sessionId, mode, memory: memory().list() }));
 }
 function stopTurn() { if (!turn) return; turn.stopped = true; try { turn.child.kill(WIN ? undefined : "SIGINT"); } catch { /* gone */ } const t = turn; setTimeout(() => { try { if (!t.done) t.child.kill("SIGKILL"); } catch { /* gone */ } }, 3000); }
 
