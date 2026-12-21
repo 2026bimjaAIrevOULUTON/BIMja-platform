@@ -300,7 +300,8 @@ bus.register("export_ifc", () => {
 }, { kind: "read" });
 bus.register("export_gltf", async () => {
   const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
-  const glb = await new GLTFExporter().parseAsync(viewer.scene, { binary: true, onlyVisible: true });
+  const edges = viewer.edgesOn; if (edges) viewer.setEdges(false); // outline helpers are a display aid, not model geometry
+  const glb = await new GLTFExporter().parseAsync(viewer.scene, { binary: true, onlyVisible: true }); if (edges) viewer.setEdges(true);
   let s = ""; const b = new Uint8Array(glb); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return { mime: "model/gltf-binary", bytes: b.length, base64: btoa(s) };
 }, { kind: "read" });
@@ -410,6 +411,7 @@ installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
 installServerUI({ bus, toast });
+import("./app/shell-ui.js").then((m) => m.installShellUI({ bus, viewer, run, toast, download, plan })).catch((e) => console.error("BIMja shell UI failed to load", e)); // icons, folding sections, views, storyboard: off the first-load budget
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
 for (const r of REGISTRY) window.bimja[r.name] = (args = {}, opts = {}) => window.bimja.run(r.name, args, opts);

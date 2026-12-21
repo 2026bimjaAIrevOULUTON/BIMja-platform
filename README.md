@@ -1,3 +1,5 @@
+<p align="center"><a href="https://2026bimjaairevouluton.github.io/BIMja-platform/"><img src="docs/images/bimja-banner.jpg" alt="BIMja. It's not AI BIM. It's agentic BIM." width="100%"></a></p>
+
 # BIMja
 
 ### Agentic BIM delivery, from brief to handover, in your browser.
@@ -19,6 +21,14 @@ Each delivery phase has a lead agent: Planner, Surveyor, Architect, Coordinator,
 - **Deliverables a project team recognises.** Construction sets with ISO 19650, US NCS or IS/NBC numbering, BCF issues, COBie, P6 and MS Project schedules, NRM2 bills of quantities, PDF, DXF and Excel.
 - **Works with what you have.** Open any IFC, import P6 or MS Project schedules, DWG or DXF site plans, survey points and point clouds, and send approved changes to Revit through the BIMja Bridge add-in.
 - **Private by default.** Models are processed in your browser and are not uploaded.
+
+## New in 1.3
+
+- **Model more of the building.** Structural columns and beams, straight stairs, and gable or mono-pitch roofs with the gable ends filled in. Draw columns, beams and stairs directly in the plan, or call `column`, `beam`, `stair` and `pitched_roof`. They export as `IfcColumn`, `IfcBeam`, `IfcStair` and `IfcRoof`, and appear in drawings, clash checks and quantities like every other element.
+- **Edit faster.** `copy` (once, in a row, or to another level; a wall takes its doors and windows) and `rotate`.
+- **Document the structure.** Column, beam and stair schedules beside the wall, door, window and room schedules, each with a CSV download.
+- **Present the model.** The **Present** button opens a storyboard: save views as scenes with a title and speaker note (the section cut and x-ray are kept), reorder them, then play them full screen with the camera gliding from scene to scene. Scenes are saved with the project, and agents can write them with `scene`.
+- **A clearer workspace.** The BIMja logo and a new start screen, tools grouped as icon tiles, panel sections that fold away, standard views (3D, Top, Front, Side), an Edges view that reads like a drawing, and a keyboard shortcut list (press `?`).
 
 ## Try it in one minute
 

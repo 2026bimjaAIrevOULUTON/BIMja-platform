@@ -384,6 +384,92 @@ def("place", "Place a family instance: {family, at:[x,y,z?] mm, rotation_deg?, l
   return { ...r, family: fam.name };
 });
 export function centroid(p) { let x = 0, y = 0; p.forEach((q) => { x += q[0]; y += q[1]; }); return [x / p.length, y / p.length]; }
+// ---------- structure, stairs, pitched roofs: ordinary solids with the right IFC class, so drawings, clash, quantities and IFC export all see them ----------
+const rot2 = (p, deg, c = [0, 0]) => { const a = (deg * Math.PI) / 180, s = Math.sin(a), k = Math.cos(a), x = p[0] - c[0], y = p[1] - c[1]; return [Math.round((c[0] + x * k - y * s) * 1000) / 1000, Math.round((c[1] + x * s + y * k) * 1000) / 1000]; };
+const storeyHeight = (m, levelId) => { const up = m.levelAbove(levelId); return up ? up.elevation - m.level(levelId).elevation : 3000; };
+const nextClassMark = (m, cls, prefix) => { let n = 0; for (const e of m.elements) if (e.ifc_class === cls && e.mark?.startsWith(prefix)) n = Math.max(n, parseInt(e.mark.slice(prefix.length)) || 0); return `${prefix}${String(n + 1).padStart(2, "0")}`; };
+def("column", "Add a structural column: {at:[x,y], width?: 300, depth?: width, diameter? (round column), height?: to the level above, level?, base?, rotation_deg?, material?: Concrete, mark?, name?}", (m, c) => {
+  const at = pt(c.at, "at"); const level = m.level(c.level || m.defaultLevel()).id; const H = num(c.height ?? storeyHeight(m, level), "height", { min: 100, max: 1e5 });
+  let outline, size;
+  if (c.diameter != null) { const r = num(c.diameter, "diameter", { min: 50, max: 5000 }) / 2; outline = Array.from({ length: 24 }, (_, i) => [Math.round((at[0] + r * Math.cos((Math.PI * i) / 12)) * 10) / 10, Math.round((at[1] + r * Math.sin((Math.PI * i) / 12)) * 10) / 10]); size = `Ø${r * 2}`; }
+  else { const w = num(c.width ?? 300, "width", { min: 50, max: 5000 }), d = num(c.depth ?? w, "depth", { min: 50, max: 5000 }), rot = num(c.rotation_deg ?? 0, "rotation_deg");
+    outline = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map((p) => rot2([at[0] + p[0], at[1] + p[1]], rot, at)); size = `${w}x${d}`; }
+  const material = c.material ?? "Concrete"; const mark = String(c.mark || nextClassMark(m, "IfcColumn", "C"));
+  const r = massCommon(m, { discipline: "S", ...c, level, ifc_class: "IfcColumn", material, type_name: c.type_name || `${material} column ${size}`, name: c.name || `Column ${mark}` }, { kind: "mass", shape: "extrude", outline, height: H, mark });
+  return { ...r, mark, size };
+});
+def("beam", "Add a structural beam between two points: {start:[x,y], end:[x,y], width?: 230, depth?: 450, top?: mm above the level to the top of the beam (default: the level above), level?, material?: Concrete, mark?, name?}", (m, c) => {
+  const a = pt(c.start, "start"), b = pt(c.end, "end"); if (dist(a, b) < 100) fail("a beam must be at least 100 mm long");
+  const level = m.level(c.level || m.defaultLevel()).id; const w = num(c.width ?? 230, "width", { min: 30, max: 3000 }), d = num(c.depth ?? 450, "depth", { min: 30, max: 5000 });
+  const top = num(c.top ?? storeyHeight(m, level), "top"); const material = c.material ?? "Concrete"; const mark = String(c.mark || nextClassMark(m, "IfcBeam", "B"));
+  const r = massCommon(m, { discipline: "S", ...c, level, ifc_class: "IfcBeam", material, type_name: c.type_name || `${material} beam ${w}x${d}`, name: c.name || `Beam ${mark}` },
+    { kind: "mass", shape: "sweep", profile: [[-w / 2, -d], [w / 2, -d], [w / 2, 0], [-w / 2, 0]], path: [[a[0], a[1], top], [b[0], b[1], top]], mark });
+  return { ...r, mark, length_m: +(dist(a, b) / 1000).toFixed(3) };
+});
+def("stair", "Add a straight stair flight: {start:[x,y] (centre of the first riser), dir_deg?: 0 (direction of travel, anticlockwise from +x), width?: 1000, rise?: to the level above, risers?: from a 170 mm riser, going?: 270, level?, material?: Concrete, name?}. Returns the riser and going so they can be checked against the code", (m, c) => {
+  const s = pt(c.start, "start"); const level = m.level(c.level || m.defaultLevel()).id; const rise = num(c.rise ?? storeyHeight(m, level), "rise", { min: 150, max: 12000 });
+  const n = Math.round(num(c.risers ?? Math.max(2, Math.round(rise / 170)), "risers", { min: 2, max: 60 })); const r = rise / n;
+  const g = num(c.going ?? 270, "going", { min: 150, max: 600 }), w = num(c.width ?? 1000, "width", { min: 500, max: 6000 }), dir = num(c.dir_deg ?? 0, "dir_deg");
+  const parts = []; for (let i = 0; i < n; i++) { const z0 = Math.max(0, i * r - 150); // each step is a block down to a 150 mm waist
+    parts.push({ shape: "extrude", outline: [[i * g, -w / 2], [(i + 1) * g, -w / 2], [(i + 1) * g, w / 2], [i * g, w / 2]].map((p) => rot2([s[0] + p[0], s[1] + p[1]], dir, s)), base: Math.round(z0 * 100) / 100, height: Math.round(((i + 1) * r - z0) * 100) / 100 }); }
+  const material = c.material ?? "Concrete";
+  const res = massCommon(m, { ...c, level, ifc_class: "IfcStair", material, type_name: c.type_name || `${material} stair ${w} wide`, name: c.name || "Stair", params: { riser: +r.toFixed(1), going: g, width: w, ...(c.params || {}) } }, { kind: "mass", shape: "group", parts });
+  return { ...res, risers: n, riser_mm: +r.toFixed(1), going_mm: g, run_m: +((n * g) / 1000).toFixed(3) };
+});
+def("pitched_roof", "Add a pitched roof over the walls or a boundary: {shape?: gable|mono, pitch_deg?: 30, overhang?: 400, thickness?: 150, ridge?: long|short (which way the ridge runs), gables?: true (fill the gable ends with wall), gable_thickness?: 230, level? (default: the top level), boundary? | walls_level?, material?: Tile, name?}. The roof covers the bounding rectangle of the outline", (m, c) => {
+  const level = m.level(c.level || m.data.levels[m.data.levels.length - 1].id).id; const shape = c.shape || "gable"; if (!["gable", "mono"].includes(shape)) fail("shape must be gable or mono");
+  const below = m.data.levels.filter((l) => l.elevation < m.level(level).elevation).pop();
+  const boundary = c.boundary ? poly(c.boundary, "boundary") : m.outerOutline(c.walls_level || below?.id || level) || fail("no closed wall outline to roof over: give boundary");
+  const p = num(c.pitch_deg ?? 30, "pitch_deg", { min: 2, max: 70 }), o = num(c.overhang ?? 400, "overhang", { min: 0, max: 3000 }), t = num(c.thickness ?? 150, "thickness", { min: 20, max: 1000 });
+  let ax = [1, 0], best = 0; for (let i = 0; i < boundary.length; i++) { const q = sub(boundary[(i + 1) % boundary.length], boundary[i]); const l = Math.hypot(q[0], q[1]); if (l > best) { best = l; ax = [q[0] / l, q[1] / l]; } } // the longest edge sets the axes
+  const ext = (d) => { const v = boundary.map((q) => q[0] * d[0] + q[1] * d[1]); return [Math.min(...v), Math.max(...v)]; };
+  let dA = ax, dB = [-ax[1], ax[0]]; let [a0, a1] = ext(dA), [b0, b1] = ext(dB);
+  if ((c.ridge || "long") === "short" ? a1 - a0 > b1 - b0 : a1 - a0 < b1 - b0) { [dA, dB] = [dB, [-dA[0], -dA[1]]]; [a0, a1] = ext(dA); [b0, b1] = ext(dB); } // dA runs along the ridge
+  if (c.ridge != null && !["long", "short"].includes(c.ridge)) fail("ridge must be long or short");
+  const L = a1 - a0, W = b1 - b0, cb = (b0 + b1) / 2; const tan = Math.tan((p * Math.PI) / 180), tv = t / Math.cos((p * Math.PI) / 180), half = W / 2, sp = half + o;
+  const world = (sa, sb, z) => [Math.round((dA[0] * sa + dB[0] * sb) * 100) / 100, Math.round((dA[1] * sa + dB[1] * sb) * 100) / 100, z];
+  // sweep frame: u is to the right of travel (= -dB when travelling along dA), v is up
+  const under = shape === "gable" ? (u) => (half - Math.abs(u)) * tan : (u) => (half - u) * tan; const rise = shape === "gable" ? half * tan : W * tan;
+  const profile = shape === "gable" ? [[-sp, under(sp)], [0, under(0)], [sp, under(sp)], [sp, under(sp) + tv], [0, under(0) + tv], [-sp, under(sp) + tv]] : [[-sp, under(-sp)], [sp, under(sp)], [sp, under(sp) + tv], [-sp, under(-sp) + tv]];
+  const material = c.material ?? "Tile";
+  const roof = massCommon(m, { ...c, level, base: c.base ?? 0, ifc_class: "IfcRoof", material, type_name: c.type_name || `${shape === "gable" ? "Gable" : "Mono-pitch"} roof ${p}°`, name: c.name || `${shape === "gable" ? "Gable" : "Mono-pitch"} roof` },
+    { kind: "mass", shape: "sweep", profile, path: [world(a0 - o, cb, 0), world(a1 + o, cb, 0)] });
+  const gables = [];
+  if (c.gables !== false) { const gt = num(c.gable_thickness ?? 230, "gable_thickness", { min: 50, max: 1000 }); const tri = shape === "gable" ? [[-half, 0], [half, 0], [0, rise]] : [[-half, 0], [half, 0], [-half, rise]];
+    for (const [s0, s1] of [[a0 - gt / 2, a0 + gt / 2], [a1 - gt / 2, a1 + gt / 2]]) gables.push(massCommon(m, { level, base: c.base ?? 0, ifc_class: "IfcWall", material: "Brick", discipline: "A", type_name: `Gable wall ${gt}`, name: "Gable wall" }, { kind: "mass", shape: "sweep", profile: tri, path: [world(s0, cb, 0), world(s1, cb, 0)] }).id); }
+  return { id: roof.id, shape, pitch_deg: p, rise_m: +(rise / 1000).toFixed(3), plan_m: [+(L / 1000).toFixed(3), +(W / 1000).toFixed(3)], volume_m3: roof.volume_m3, gables };
+});
+// ---------- copy and rotate ----------
+const PREFIX = { wall: "W", floor: "F", roof: "R", room: "S", mass: "M", door: "D", window: "N" };
+def("copy", "Copy elements: {ids:[...], by:[dx,dy] mm, count?: 1 (copies, each a further step of by), dz?: mm (solids only), to_level?: id (put the copies on another level)}. A wall takes its doors and windows; returns the new ids", (m, c) => {
+  const d = pt(c.by ?? [0, 0], "by"); const n = Math.round(num(c.count ?? 1, "count", { min: 1, max: 500 })); const dz = num(c.dz ?? 0, "dz"); const toLevel = c.to_level != null ? m.level(c.to_level).id : null;
+  if (!d[0] && !d[1] && !dz && !toLevel) fail("give by:[dx,dy], dz or to_level: the copy would sit on the original");
+  const ids = c.ids || (c.id ? [c.id] : []); if (!ids.length) fail("give ids: the elements to copy"); const out = [];
+  for (const id of ids) { const e = m.el(id); if (e.host) fail(`${id} is a ${e.kind}: copy its wall, or add a ${e.kind}`);
+    for (let i = 1; i <= n; i++) { const by = [d[0] * i, d[1] * i]; const nid = m.newId(PREFIX[e.kind] || "M"); const x = clone(e); x.id = nid; if (toLevel) x.level = toLevel;
+      if (e.kind === "wall") { x.a = add(e.a, by); x.b = add(e.b, by); x.name = `${e.type} ${nid}`;
+        for (const h of m.hosted(id)) { const hid = m.newId(PREFIX[h.kind]); const mark = m.nextMark(h.kind); m.data.elements[hid] = { ...clone(h), id: hid, host: nid, level: x.level, mark, name: `${h.type} ${mark}` }; out.push(hid); } }
+      else if (e.boundary) { x.boundary = e.boundary.map((q) => add(q, by)); if (e.at) x.at = add(e.at, by);
+        if (e.kind === "room") { x.number = String(m.elements.filter((r) => r.kind === "room").length + 1); } else x.name = `${e.type} ${nid}`; }
+      else if (e.kind === "mass") { Object.assign(x, transformSpec(geomOf(e), { dx: by[0], dy: by[1], dz: dz * i })); if (e.mark) x.mark = e.ifc_class === "IfcColumn" || e.ifc_class === "IfcBeam" ? nextClassMark(m, e.ifc_class, e.mark.replace(/\d+$/, "")) : `${e.mark}.${i}`;
+        if (e.mark && e.name === `${e.ifc_class === "IfcColumn" ? "Column" : "Beam"} ${e.mark}`) x.name = `${e.ifc_class === "IfcColumn" ? "Column" : "Beam"} ${x.mark}`; }
+      else fail(`${id} (${e.kind}) cannot be copied`);
+      m.data.elements[nid] = x; out.push(nid); } }
+  return { ids: out, copies: n };
+});
+def("rotate", "Rotate elements in plan: {ids:[...], angle_deg (anticlockwise), center?:[x,y] (default: the middle of the selection)}. Doors and windows turn with their wall", (m, c) => {
+  const ang = num(c.angle_deg, "angle_deg", { min: -360, max: 360 }); const ids = c.ids || (c.id ? [c.id] : []); if (!ids.length) fail("give ids: the elements to rotate");
+  const els = ids.map((id) => m.el(id)); for (const e of els) if (e.host) fail(`${e.id} is a ${e.kind}: rotate its wall`);
+  const ptsOf = (e) => e.kind === "wall" ? [e.a, e.b] : e.boundary ? e.boundary : (() => { const s = solidOf(e); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const v of s.verts) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); } return [[x0, y0], [x1, y1]]; })();
+  let ctr; if (c.center) ctr = pt(c.center, "center"); else { const all = els.flatMap(ptsOf); const xs = all.map((q) => q[0]), ys = all.map((q) => q[1]); ctr = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }
+  for (const e of els) {
+    if (e.kind === "wall") { e.a = rot2(e.a, ang, ctr); e.b = rot2(e.b, ang, ctr); }
+    else if (e.boundary) { e.boundary = e.boundary.map((q) => rot2(q, ang, ctr)); if (e.at) e.at = rot2(e.at, ang, ctr); }
+    else if (e.kind === "mass") { Object.assign(e, transformSpec(geomOf(e), { rot_deg: ang, cx: ctr[0], cy: ctr[1] })); if (e.family) e.rot = ((((e.rot || 0) + ang) % 360) + 360) % 360; }
+    else fail(`${e.id} (${e.kind}) cannot be rotated`);
+  }
+  return { rotated: ids, center: ctr };
+});
 def("delete", "Delete elements: {ids:[...]} (a wall takes its doors and windows)", (m, c) => {
   const ids = c.ids || [c.id]; const gone = [];
   for (const id of ids) { m.el(id); for (const h of m.hosted(id)) { delete m.data.elements[h.id]; gone.push(h.id); } delete m.data.elements[id]; gone.push(id); }
@@ -432,7 +518,7 @@ def("inspect", "Summary of the model", (m) => {
 def("query", "Find elements: {kind?, level?, type?}", (m, c) => ({
   elements: m.elements.filter((e) => (!c.kind || e.kind === c.kind) && (!c.level || e.level === m.level(c.level).id) && (!c.type || e.type === c.type)),
 }), true);
-def("schedule", "A schedule: {kind: wall|door|window|room|floor}", (m, c) => ({ rows: schedule(m, c.kind || "wall") }), true);
+def("schedule", "A schedule: {kind: wall|door|window|room|floor|roof|column|beam|stair}", (m, c) => ({ rows: schedule(m, c.kind || "wall") }), true);
 
 export function schedule(m, kind) {
   const lv = (id) => m.level(id).name;
@@ -447,6 +533,11 @@ export function schedule(m, kind) {
   });
   if (kind === "room") return m.elements.filter((e) => e.kind === "room").sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })).map((r) => ({ number: r.number, name: r.name, level: lv(r.level), area_m2: +m.roomArea(r).toFixed(2), perimeter_m: +(polygonPerimeter(r.boundary) / 1000).toFixed(2) }));
   if (kind === "floor" || kind === "roof") return m.elements.filter((e) => e.kind === kind).map((f) => ({ id: f.id, type: f.type, level: lv(f.level), area_m2: +(Math.abs(polygonArea(f.boundary)) / 1e6).toFixed(2), thickness_mm: m.type(kind, f.type).thickness }));
+  const STRUCT = { column: "IfcColumn", beam: "IfcBeam", stair: "IfcStair" };
+  if (STRUCT[kind]) return m.elements.filter((e) => e.kind === "mass" && e.ifc_class === STRUCT[kind]).sort((a, b) => String(a.mark || a.id).localeCompare(String(b.mark || b.id), undefined, { numeric: true })).map((e) => {
+    const s = solidOf(e); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const v of s.verts) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }
+    return { mark: e.mark || e.id, type: e.type_name || "", level: lv(e.level), material: e.material || "", ...(kind === "column" ? { height_m: +((s.zmax - s.zmin) / 1000).toFixed(3) } : kind === "beam" ? { length_m: +((e.path ? Math.hypot(e.path[1][0] - e.path[0][0], e.path[1][1] - e.path[0][1]) : Math.hypot(x1 - x0, y1 - y0)) / 1000).toFixed(3) } : { rise_m: +((s.zmax - s.zmin) / 1000).toFixed(3) }), volume_m3: +(s.volume / 1e9).toFixed(3) };
+  });
   fail(`no schedule for ${kind}`);
 }
 
