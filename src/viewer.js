@@ -10,7 +10,7 @@ export class Viewer {
     this.renderer.localClippingEnabled = true;
     container.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color("#1f2024");
+    this.scene.background = backdrop();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -36,7 +36,7 @@ export class Viewer {
     });
     let last = performance.now();
     const loop = (now = performance.now()) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      if (!this.renderLocked) { if (this.walk) this._walkStep(dt); else this.controls.update(); this.renderer.render(this.scene, this.camera); } };
+      if (!this.renderLocked) { if (this.walk) this._walkStep(dt); else if (this._fly) this._flyStep(now); else this.controls.update(); this.renderer.render(this.scene, this.camera); } };
     loop(); this.resize();
   }
   meshes() { return [...this.root.children, ...this.auth.children, ...[...this.fed.values()].flatMap((g) => g.visible ? g.children : [])]; }
@@ -74,7 +74,7 @@ export class Viewer {
     this.auth.children.slice().forEach((c) => { c.geometry.dispose(); this.auth.remove(c); });
     for (const [id, list] of [...this.byId]) if (typeof id === "string" && !id.includes("#")) this.byId.delete(id);
     for (const c of group.children.slice()) { for (const m of [].concat(c.userData.baseMat)) if (m && !m.clippingPlanes?.length) { m.clippingPlanes = [this.section]; m.needsUpdate = true; } c.material = c.userData.baseMat; this.auth.add(c); (this.byId.get(c.userData.authoredId) || this.byId.set(c.userData.authoredId, []).get(c.userData.authoredId)).push(c); }
-    this.highlight(this._hl || [], this._ghost);
+    this.highlight(this._hl || [], this._ghost); if (this.edgesOn) this.setEdges(true);
   }
   _inSection(p) { return this.section.distanceToPoint(p) >= -1e-6; }
   /** First-person walkthrough: WASD/arrows move, drag looks, Q/E up/down, Shift runs, Esc leaves. Stops 0.3 m short of geometry. */
@@ -163,6 +163,40 @@ export class Viewer {
     this.meshes().forEach((m) => (m.material = ghost && ids.length ? this.ghost : m.userData.baseMat));
     for (const i of ids) (this.byId.get(i) || []).forEach((m) => (m.material = this.hl));
   }
+  /** Camera pose in viewer coordinates (Y up, metres): what a saved presentation scene keeps. */
+  getPose() { return { position: this.camera.position.toArray().map((v) => +v.toFixed(3)), target: this.controls.target.toArray().map((v) => +v.toFixed(3)), fov: this.camera.fov }; }
+  setPose(p) { this._fly = null; this.camera.position.fromArray(p.position); this.controls.target.fromArray(p.target); if (p.fov) this.camera.fov = p.fov; this.camera.updateProjectionMatrix(); this.controls.update(); }
+  /** Glide the camera to a pose over ms milliseconds (eased); resolves when it arrives or is interrupted. */
+  flyTo(p, ms = 1200) {
+    if (this.walk) this.walkthrough(false);
+    if (!(ms > 0) || matchMedia?.("(prefers-reduced-motion: reduce)").matches) { this.setPose(p); return Promise.resolve(true); }
+    this._fly?.done(false);
+    return new Promise((done) => { this._fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), q0: this.controls.target.clone(), f0: this.camera.fov, p1: new THREE.Vector3().fromArray(p.position), q1: new THREE.Vector3().fromArray(p.target), f1: p.fov || this.camera.fov, done }; });
+  }
+  _flyStep(now) {
+    const f = this._fly; const k = Math.min(1, (now - f.t0) / f.ms), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    this.camera.position.lerpVectors(f.p0, f.p1, e); this.controls.target.lerpVectors(f.q0, f.q1, e); this.camera.fov = f.f0 + (f.f1 - f.f0) * e; this.camera.updateProjectionMatrix(); this.camera.lookAt(this.controls.target);
+    if (k >= 1) { this._fly = null; this.controls.update(); f.done(true); }
+  }
+  /** Standard views of everything visible: top, front, back, left, right or iso (the default 3D view). */
+  setView(name = "iso", ms = 500) {
+    const b = this.box(); if (b.isEmpty()) return false; const c = b.getCenter(new THREE.Vector3()); const r = b.getSize(new THREE.Vector3()).length() / 2 || 1;
+    const dir = { top: [0, 1, 0.0001], front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], iso: [1, 0.75, 1.1] }[name]; if (!dir) return false;
+    const half = Math.min(this.camera.fov, 2 * Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) * 180 / Math.PI) * Math.PI / 360;
+    const pos = c.clone().add(new THREE.Vector3(...dir).normalize().multiplyScalar(Math.max(r * 2.2, (r / Math.sin(half)) * 1.05)));
+    this.camera.near = r / 100; this.camera.far = r * 50; this.camera.updateProjectionMatrix();
+    this.flyTo({ position: pos.toArray(), target: c.toArray() }, ms); return true;
+  }
+  /** Dark outline on every edge sharper than 30°: reads like a drawing. Skipped for very heavy models. */
+  setEdges(on) {
+    this.edgesOn = !!on; this.edgeMat ||= new THREE.LineBasicMaterial({ color: 0x0c0d10, transparent: true, opacity: 0.55, clippingPlanes: [this.section] });
+    let tris = 0; const ms = this.meshes(); for (const m of ms) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+    const heavy = tris > 1.5e6;
+    for (const m of ms) { let l = m.children.find((c) => c.userData.isEdges);
+      if (on && !heavy && !l && !m.userData.isSpace) { l = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), this.edgeMat); l.userData.isEdges = true; l.raycast = () => {}; m.add(l); }
+      if (l) l.visible = !!on && !heavy; }
+    return { edges: this.edgesOn && !heavy, skipped: on && heavy ? "model too heavy for edges" : undefined };
+  }
   setVisible(pred) { this.meshes().forEach((m) => (m.visible = pred(m.userData))); }
   xray(on) {
     const seen = new Set();
@@ -187,4 +221,12 @@ export class Viewer {
     const b = this.box([id]); if (b.isEmpty()) return null; const v = b.getCenter(new THREE.Vector3()).project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect(); return { x: (v.x + 1) / 2 * r.width, y: (1 - v.y) / 2 * r.height };
   }
+}
+
+// Viewport backdrop: a soft vertical gradient (lighter at the horizon) so models read with depth instead of on flat grey.
+function backdrop() {
+  if (typeof document === "undefined") return new THREE.Color("#1f2024");
+  const c = document.createElement("canvas"); c.width = 2; c.height = 256; const g = c.getContext("2d"); const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, "#15161a"); grd.addColorStop(0.55, "#262830"); grd.addColorStop(1, "#1a1b20"); g.fillStyle = grd; g.fillRect(0, 0, 2, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }

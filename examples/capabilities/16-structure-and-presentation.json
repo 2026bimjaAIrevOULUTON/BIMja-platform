@@ -1,0 +1,232 @@
+{
+ "about": "Structure, stairs and a pitched roof on top of the house, then a presentation: veranda columns and beams, a stair, a gable-roofed garage, a copied and rotated column, the column schedule, three presentation scenes and an IFC export.",
+ "commands": [
+  {
+   "name": "column",
+   "args": {
+    "at": [
+     0,
+     -3000
+    ],
+    "width": 300,
+    "depth": 300
+   }
+  },
+  {
+   "name": "column",
+   "args": {
+    "at": [
+     5000,
+     -3000
+    ],
+    "width": 300,
+    "depth": 300
+   }
+  },
+  {
+   "name": "column",
+   "args": {
+    "at": [
+     10000,
+     -3000
+    ],
+    "width": 300,
+    "depth": 300
+   }
+  },
+  {
+   "name": "beam",
+   "args": {
+    "start": [
+     0,
+     -3000
+    ],
+    "end": [
+     10000,
+     -3000
+    ],
+    "width": 230,
+    "depth": 450,
+    "top": 2850
+   }
+  },
+  {
+   "name": "stair",
+   "args": {
+    "start": [
+     11500,
+     -7860
+    ],
+    "dir_deg": 90,
+    "width": 1000
+   }
+  },
+  {
+   "name": "walls",
+   "args": {
+    "points": [
+     [
+      14000,
+      0
+     ],
+     [
+      20000,
+      0
+     ],
+     [
+      20000,
+      5000
+     ],
+     [
+      14000,
+      5000
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "name": "pitched_roof",
+   "args": {
+    "shape": "gable",
+    "pitch_deg": 30,
+    "overhang": 400,
+    "boundary": [
+     [
+      14000,
+      0
+     ],
+     [
+      20000,
+      0
+     ],
+     [
+      20000,
+      5000
+     ],
+     [
+      14000,
+      5000
+     ]
+    ],
+    "level": "L2",
+    "name": "Garage roof"
+   }
+  },
+  {
+   "name": "script",
+   "args": {
+    "commands": [
+     {
+      "name": "column",
+      "args": {
+       "at": [
+        14000,
+        -3000
+       ],
+       "diameter": 350
+      },
+      "as": "post"
+     },
+     {
+      "name": "copy",
+      "args": {
+       "ids": [
+        "$post"
+       ],
+       "by": [
+        3000,
+        0
+       ],
+       "count": 2
+      }
+     },
+     {
+      "name": "rotate",
+      "args": {
+       "ids": [
+        "$post"
+       ],
+       "angle_deg": 45
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "schedule",
+   "args": {
+    "kind": "column"
+   }
+  },
+  {
+   "name": "scene",
+   "args": {
+    "title": "Arrival",
+    "note": "The veranda frame and stair from the street.",
+    "camera": {
+     "position": [
+      22,
+      9,
+      26
+     ],
+     "target": [
+      6,
+      1.5,
+      -2
+     ],
+     "fov": 45
+    }
+   }
+  },
+  {
+   "name": "scene",
+   "args": {
+    "title": "Structure",
+    "note": "Columns and beams seen through the envelope.",
+    "camera": {
+     "position": [
+      -12,
+      7,
+      18
+     ],
+     "target": [
+      5,
+      1.5,
+      0
+     ],
+     "fov": 45
+    },
+    "xray": true
+   }
+  },
+  {
+   "name": "scene",
+   "args": {
+    "title": "Plan cut",
+    "camera": {
+     "position": [
+      8,
+      40,
+      -2
+     ],
+     "target": [
+      8,
+      0,
+      -2.01
+     ],
+     "fov": 45
+    },
+    "section": 0.4
+   }
+  },
+  {
+   "name": "scenes",
+   "args": {}
+  },
+  {
+   "name": "export_ifc",
+   "args": {}
+  }
+ ]
+}

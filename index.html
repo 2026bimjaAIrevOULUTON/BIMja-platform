@@ -5,16 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BIMja: agentic BIM delivery in your browser</title>
 <meta name="description" content="Take one building model from brief to handover in your browser: site, design, coordination, drawings, 4D programme, 5D cost and asset handover, with AI agents working beside your team. Free to use; your models stay on your device.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%230b0d10%22/%3E%3Cpath d=%22M6 24V10l10-5 10 5v14z%22 fill=%22none%22 stroke=%22%23ff7a1a%22 stroke-width=%223%22/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
+<meta property="og:title" content="BIMja: agentic BIM delivery in your browser">
+<meta property="og:description" content="It's not AI BIM. It's agentic BIM. One building model from brief to handover, with AI agents working beside your team.">
+<meta property="og:image" content="https://2026bimjaairevouluton.github.io/BIMja-platform/brand/bimja-social-preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="./src/style.css">
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#050507">
-<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 <header id="top">
-  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11z"/><path d="M9 20v-6h6v6"/></svg>BIMja <small>v1.2</small></div>
+  <a class="brand" href="./" title="BIMja: it's not AI BIM, it's agentic BIM" aria-label="BIMja home"><img class="brand-mark" src="./brand/bimja-mark-96.png" alt="" width="26" height="29"><img class="brand-word" src="./brand/bimja-wordmark.png" alt="BIMja" width="60" height="20"><small>v1.3</small></a>
   <button class="search" id="paletteBtn" title="Command palette (Ctrl/⌘+K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 110-14 7 7 0 010 14zM16 16l4 4"/></svg><span>Search commands, run anything</span><kbd>⌘K</kbd></button>
   <div class="actions">
     <button class="btn icon" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
@@ -24,6 +29,7 @@
     
 <button class="btn" id="logisticsWorkspace">4D logistics</button>
 <button class="btn" id="renderWorkspace">Live render</button>
+<button class="btn" id="presentBtn" title="Storyboard and presentation: save views as scenes, then play them full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM9 20h6M12 16v4M10 8.5v4l3.5-2z"/></svg>Present</button>
     <button class="btn" id="saveProject" title="Save project (.bimja.json)">Save</button>
     <label class="btn" id="openProject" title="Open project (.bimja.json)">Open<input type="file" id="projectFile" accept=".json" hidden></label>
     <select id="sample" title="Sample models">
@@ -102,41 +108,63 @@
       <h2 class="pane-title">Create</h2>
       <div class="row"><button class="btn primary" id="viewMode" title="Toggle plan / 3D (Tab)">Draw in plan</button>
         <select id="planLevel" title="Level"></select></div>
-      <div class="row tools" id="planTools">
-        <button class="btn on" data-plantool="select" title="V">Select</button>
-        <button class="btn" data-plantool="wall" title="W">Wall</button>
-        <button class="btn" data-plantool="door" title="D">Door</button>
-        <button class="btn" data-plantool="window" title="N">Window</button>
-        <button class="btn" data-plantool="room" title="R">Room</button>
+      <div class="toolgrid" id="planTools" aria-label="Plan drawing tools">
+        <button class="tool on" data-plantool="select" data-ico="select" title="Select (V)">Select</button>
+        <button class="tool" data-plantool="wall" data-ico="wall" title="Wall (W)">Wall</button>
+        <button class="tool" data-plantool="door" data-ico="door" title="Door (D)">Door</button>
+        <button class="tool" data-plantool="window" data-ico="window" title="Window (N)">Window</button>
+        <button class="tool" data-plantool="room" data-ico="room" title="Room (R)">Room</button>
+        <button class="tool" data-plantool="column" data-ico="column" title="Column (C)">Column</button>
+        <button class="tool" data-plantool="beam" data-ico="beam" title="Beam (B): two clicks">Beam</button>
+        <button class="tool" data-plantool="stair" data-ico="stair" title="Stair (S): foot, then direction">Stair</button>
       </div>
       <div class="row"><select id="planWallType" title="Wall type"></select><input id="planRoomName" placeholder="Room name"></div>
-      <p class="note">Plan: W walls (click points, Enter to finish, click the first point to close), D door, N window, R room, V select, F fit. Or use the command forms below; agents use the same commands. Units: mm.</p>
-      <div class="row tools">
-        <button class="btn" id="toolWall" data-cmd="walls">Walls</button>
-        <button class="btn" id="toolDoor" data-cmd="door">Door</button>
-        <button class="btn" id="toolWindow" data-cmd="window">Window</button>
-        <button class="btn" id="toolFloor" data-cmd="floor">Floor</button>
-        <button class="btn" id="toolRoom" data-cmd="room">Room</button>
-        <button class="btn" id="toolRoof" data-cmd="roof">Roof</button>
-        <button class="btn" id="toolMass" data-cmd="mass" title="Extrude an outline: taper, setback, twist, lean">Mass</button>
-        <button class="btn" id="toolRevolve" data-cmd="revolve" title="Dome, minaret, drum, round column">Revolve</button>
-        <button class="btn" id="toolSweep" data-cmd="sweep" title="Profile along a path: cornices, rails, pipes">Sweep</button>
-        <button class="btn" id="toolConnect" data-cmd="connect" title="Connect two elements in a system (power, chilled water…) for schematics">Connect</button>
-        <button class="btn" id="toolBoolean" data-cmd="boolean" title="Subtract, add or intersect solids">Boolean</button>
-        <button class="btn" id="toolOpening" data-cmd="opening" title="Arched or square opening through a solid">Arch</button>
-        <button class="btn" id="toolMoulding" data-cmd="moulding" title="Library mouldings along a path: architraves, cornices, plinths">Moulding</button>
-        <button class="btn" id="toolLoft" data-cmd="loft" title="Loft through sections: balusters, finials, lotus bases">Loft</button>
-        <button class="btn" id="toolEave" data-cmd="eave" title="Chhajja eave with carved brackets">Eave</button>
-        <button class="btn" id="toolJali" data-cmd="jali" title="Pierced stone screen">Jali</button>
-        <button class="btn" id="toolInlay" data-cmd="inlay" title="Stone inlay (pietra dura) on a wall face">Inlay</button>
-        <button class="btn" id="toolArray" data-cmd="array" title="Linear or polar copies">Array</button>
-        <button class="btn" id="toolFamily" data-cmd="family" title="Define a reusable family">Family</button>
-        <button class="btn" id="toolPlace" data-cmd="place" title="Place a family">Place</button>
-        <button class="btn" id="deleteSel" title="Delete selected (Del)">Delete</button>
+      <p class="note">Pick a tool, then click in the plan. Enter finishes a wall run, Esc cancels, F fits. Units are millimetres. The tools below open the same commands the agents use.</p>
+      <h4 class="sec">Building elements</h4>
+      <div class="toolgrid">
+        <button class="tool" id="toolWall" data-cmd="walls" data-ico="wall" title="A run of walls from points">Walls</button>
+        <button class="tool" id="toolDoor" data-cmd="door" data-ico="door" title="Door hosted in a wall">Door</button>
+        <button class="tool" id="toolWindow" data-cmd="window" data-ico="window" title="Window hosted in a wall">Window</button>
+        <button class="tool" id="toolFloor" data-cmd="floor" data-ico="floor" title="Floor slab from the walls or a boundary">Floor</button>
+        <button class="tool" id="toolRoom" data-cmd="room" data-ico="room" title="Room inside closed walls">Room</button>
+        <button class="tool" id="toolRoof" data-cmd="roof" data-ico="roof" title="Flat roof over the walls">Flat roof</button>
+        <button class="tool" id="toolPitchedRoof" data-cmd="pitched_roof" data-ico="pitched" title="Gable or mono-pitch roof with the gable ends filled in">Pitched roof</button>
+        <button class="tool" id="toolColumn" data-cmd="column" data-ico="column" title="Structural column, rectangular or round">Column</button>
+        <button class="tool" id="toolBeam" data-cmd="beam" data-ico="beam" title="Structural beam between two points">Beam</button>
+        <button class="tool" id="toolStair" data-cmd="stair" data-ico="stair" title="Straight stair flight to the level above">Stair</button>
       </div>
-      <div class="row"><button class="btn" id="demoHouse">Build a sample house</button></div>
+      <h4 class="sec">Free-form solids</h4>
+      <div class="toolgrid">
+        <button class="tool" id="toolMass" data-cmd="mass" data-ico="mass" title="Extrude an outline: taper, setback, twist, lean">Mass</button>
+        <button class="tool" id="toolRevolve" data-cmd="revolve" data-ico="revolve" title="Dome, minaret, drum, round column">Revolve</button>
+        <button class="tool" id="toolSweep" data-cmd="sweep" data-ico="sweep" title="Profile along a path: cornices, rails, pipes">Sweep</button>
+        <button class="tool" id="toolLoft" data-cmd="loft" data-ico="loft" title="Loft through sections: balusters, finials, lotus bases">Loft</button>
+        <button class="tool" id="toolBoolean" data-cmd="boolean" data-ico="boolean" title="Subtract, add or intersect solids">Boolean</button>
+        <button class="tool" id="toolOpening" data-cmd="opening" data-ico="opening" title="Arched or square opening through a solid">Arch</button>
+      </div>
+      <h4 class="sec">Ornament and detail</h4>
+      <div class="toolgrid">
+        <button class="tool" id="toolMoulding" data-cmd="moulding" data-ico="moulding" title="Library mouldings along a path: architraves, cornices, plinths">Moulding</button>
+        <button class="tool" id="toolEave" data-cmd="eave" data-ico="eave" title="Chhajja eave with carved brackets">Eave</button>
+        <button class="tool" id="toolJali" data-cmd="jali" data-ico="jali" title="Pierced stone screen">Jali</button>
+        <button class="tool" id="toolInlay" data-cmd="inlay" data-ico="inlay" title="Stone inlay (pietra dura) on a wall face">Inlay</button>
+      </div>
+      <h4 class="sec">Edit and reuse</h4>
+      <div class="toolgrid">
+        <button class="tool" id="toolCopy" data-cmd="copy" data-ico="copy" title="Copy the selected element by a vector, many times, or to another level">Copy</button>
+        <button class="tool" id="toolRotate" data-cmd="rotate" data-ico="rotate" title="Rotate the selected element in plan">Rotate</button>
+        <button class="tool" id="toolArray" data-cmd="array" data-ico="array" title="Linear or polar copies of a solid">Array</button>
+        <button class="tool" id="toolFamily" data-cmd="family" data-ico="family" title="Define a reusable family">Family</button>
+        <button class="tool" id="toolPlace" data-cmd="place" data-ico="place" title="Place a family">Place</button>
+        <button class="tool" id="toolConnect" data-cmd="connect" data-ico="connect" title="Connect two elements in a system (power, chilled water…) for schematics">Connect</button>
+        <button class="tool danger" id="deleteSel" data-ico="delete" title="Delete selected (Del)">Delete</button>
+      </div>
+      <h4 class="sec">Start from an example</h4>
+      <div class="row"><button class="btn" id="demoHouse">Build a sample house</button><button class="btn" id="demoFrame" title="Columns, beams, a stair and a pitched roof on the sample house">Add frame, stair and pitched roof</button></div>
+      <h4 class="sec">Export and check</h4>
       <div class="row"><button class="btn" id="exportIfc">Export IFC4</button><button class="btn" id="exportGlb">Export GLB</button><button class="btn" id="checkAuthored">Handover check</button></div>
-      <div class="row"><select id="scheduleKind"><option value="wall">Wall schedule</option><option value="door">Door schedule</option><option value="window">Window schedule</option><option value="room">Room schedule</option><option value="floor">Floor schedule</option><option value="roof">Roof schedule</option></select></div>
+      <h4 class="sec">Schedules</h4>
+      <div class="row"><select id="scheduleKind"><option value="wall">Wall schedule</option><option value="door">Door schedule</option><option value="window">Window schedule</option><option value="room">Room schedule</option><option value="floor">Floor schedule</option><option value="roof">Roof schedule</option><option value="column">Column schedule</option><option value="beam">Beam schedule</option><option value="stair">Stair schedule</option></select><button class="btn" id="scheduleCsv" title="Download this schedule as CSV">CSV</button></div>
       <div id="schedule"></div>
     </div>
     <div data-pane="log" class="pane">
@@ -338,13 +366,27 @@
   <section id="view">
     <div id="canvas"></div>
     <div id="mapAttribution" hidden></div>
-    <div id="tools">
-      <button class="btn" id="fit" title="Fit">Fit</button><button class="btn" id="walkBtn" title="Walk through (WASD, drag to look, Esc to leave)">Walk</button>
-      <button class="btn" id="xray" title="X-ray">X-ray</button>
+    <div id="tools" role="toolbar" aria-label="View tools">
+      <button class="btn" id="fit" title="Fit the model in view (F)">Fit</button>
+      <span class="seg" id="viewPresets" role="group" aria-label="Standard views"><button class="btn" data-view="iso" title="3D view">3D</button><button class="btn" data-view="top" title="Top view">Top</button><button class="btn" data-view="front" title="Front view">Front</button><button class="btn" data-view="right" title="Side view">Side</button></span>
+      <button class="btn" id="walkBtn" title="Walk through (WASD, drag to look, Esc to leave)">Walk</button>
+      <button class="btn" id="xray" title="See through the model">X-ray</button>
+      <button class="btn" id="edgesBtn" title="Dark outlines on every edge, like a drawing">Edges</button>
       <button class="btn" id="spaces" title="Show spaces">Spaces</button>
       <button class="btn" id="showAll" title="Show all">Show all</button>
       <label class="slider" title="Horizontal section">Section <input type="range" id="section" min="0" max="1" step="0.01" value="1"></label>
-      <button class="btn" id="shot" title="Screenshot">PNG</button>
+      <button class="btn" id="shot" title="Save the view as a PNG image">PNG</button>
+      <button class="btn icon" id="helpBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+    </div>
+    <div id="storyboard" hidden aria-label="Presentation storyboard">
+      <div class="sb-bar"><b>Storyboard</b><span class="note" id="sbHint">Frame a view, then add it as a scene.</span><span class="grow"></span>
+        <button class="btn" id="storyAdd" title="Save the current view as a scene">+ Add scene</button><button class="btn primary" id="storyPlay" title="Play full screen">▶ Present</button><button class="btn icon" id="storyClose" aria-label="Close storyboard">✕</button></div>
+      <div id="sbList" class="sb-list"></div>
+    </div>
+    <div id="stage" hidden>
+      <img class="stage-logo" src="./brand/bimja-logo.png" alt="BIMja" height="34">
+      <div class="stage-cap"><div class="stage-count" id="stageCount"></div><h2 id="stageTitleText"></h2><p id="stageNote"></p></div>
+      <div class="stage-nav"><button class="btn icon" id="stagePrev" aria-label="Previous scene">‹</button><span id="stageDots" class="stage-dots"></span><button class="btn icon" id="stageNext" aria-label="Next scene">›</button><button class="btn" id="stageExit" title="Leave the presentation (Esc)">Exit</button></div>
     </div>
     <div id="loading" hidden><div class="spinner"></div><span id="loadingText">Loading…</span></div>
     <div id="drop" hidden>Drop an .ifc file</div>
@@ -352,13 +394,20 @@
     <div id="credit" hidden></div>
     <div id="sheetPreview" hidden><div class="sp-bar"><b id="spTitle"></b><span class="grow"></span><button class="btn" id="spPdf">PDF</button><button class="btn" id="spDxf">DXF</button><button class="btn icon" id="spClose" aria-label="Close preview">✕</button></div><div id="spBody"></div></div>
     <div id="welcome">
-      <h2>Open a BIM model</h2>
-      <p>Drop an <b>.ifc</b> file here, use <b>Open IFC</b>, or try a sample. Everything runs in your browser and nothing is uploaded.</p>
-      <div class="row">
-        <button class="btn primary" data-sample="models/AC20-FZK-Haus.ifc.txt">Sample: FZK-Haus</button>
-        <button class="btn" data-sample="models/Ifc4_SampleHouse.ifc.txt">Sample: IFC4 house</button>
+      <div class="wl-head"><img src="./brand/bimja-logo.png" alt="BIMja" height="64"><p class="wl-tag">It’s not AI BIM. It’s <b>agentic</b> BIM.</p>
+        <p class="note">One building model from brief to handover, with AI agents working beside your team. Everything runs in your browser and nothing is uploaded.</p></div>
+      <div class="wl-cards">
+        <button class="wl-card" id="wlNew"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11zM12 10v6M9 13h6"/></svg><b>Start a model</b><span>Draw walls, doors, columns and stairs in plan</span></button>
+        <label class="wl-card" for="file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h6l2 2h8v12H4zM12 11v5M9.5 13.5L12 11l2.5 2.5"/></svg><b>Open an IFC</b><span>Or drop an .ifc file anywhere on this page</span></label>
+        <button class="wl-card" id="wlHouse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l9-8 9 8M6 10v9h12v-9M10 19v-5h4v5"/></svg><b>Build the sample house</b><span>A small house from commands, ready to edit</span></button>
+        <button class="wl-card" id="wlTeam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2.5 19c.5-3 2.7-5 5.500-5s5 2 5.500 5M14 14.2c.6-.1 1.3-.2 2-.2 2.800 0 5 2 5.500 5"/></svg><b>Run a delivery</b><span>The agent team takes a project from brief to handover</span></button>
       </div>
-      <p class="note">Or watch BIMja model a landmark from commands:</p>
+      <p class="note wl-sub">Open a sample model</p>
+      <div class="row">
+        <button class="btn" data-sample="models/AC20-FZK-Haus.ifc.txt">FZK-Haus (IFC)</button>
+        <button class="btn" data-sample="models/Ifc4_SampleHouse.ifc.txt">IFC4 house</button>
+      </div>
+      <p class="note wl-sub">Or watch BIMja model a landmark from commands</p>
       <div class="row">
         <button class="btn" data-landmark="pisa">Pisa</button><button class="btn" data-landmark="taj">Taj Mahal</button><button class="btn" data-landmark="fallingwater">Fallingwater</button><button class="btn" data-landmark="burj">Burj Khalifa</button><button class="btn" data-landmark="vitra">Vitra</button>
       </div>
@@ -378,6 +427,15 @@
   </div>
   <aside id="props" hidden aria-label="Inspector"></aside>
 </main>
+<dialog id="helpDlg" aria-label="Keyboard shortcuts">
+  <form method="dialog"><div class="help-head"><b>Keyboard shortcuts</b><button class="btn icon" aria-label="Close">✕</button></div>
+  <div class="help-grid">
+    <div><h4>Everywhere</h4><p><kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd> Command palette</p><p><kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Y</kbd> Undo / redo</p><p><kbd>P</kbd> Pause or resume agents</p><p><kbd>Del</kbd> Delete the selected element</p><p><kbd>?</kbd> This list</p></div>
+    <div><h4>3D view</h4><p><kbd>F</kbd> Fit the model</p><p>Drag to orbit, right-drag to pan, wheel to zoom</p><p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move in a walk-through</p><p><kbd>Q</kbd>/<kbd>E</kbd> Down / up, <kbd>Shift</kbd> run, <kbd>Esc</kbd> leave</p></div>
+    <div><h4>Plan drawing</h4><p><kbd>Tab</kbd> Plan / 3D</p><p><kbd>V</kbd> Select <kbd>W</kbd> Wall <kbd>D</kbd> Door <kbd>N</kbd> Window</p><p><kbd>R</kbd> Room <kbd>C</kbd> Column <kbd>B</kbd> Beam <kbd>S</kbd> Stair</p><p><kbd>Enter</kbd> Finish a wall run, <kbd>Esc</kbd> cancel</p></div>
+    <div><h4>Presentation</h4><p><kbd>→</kbd> / <kbd>Space</kbd> Next scene</p><p><kbd>←</kbd> Previous scene</p><p><kbd>Esc</kbd> Leave the presentation</p></div>
+  </div></form>
+</dialog>
 <dialog id="palette">
   <form method="dialog" id="paletteForm">
     <input id="paletteSearch" placeholder="Type a command… (Esc to close)" autocomplete="off">
