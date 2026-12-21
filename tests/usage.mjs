@@ -64,4 +64,7 @@ for (const [event, props] of [["$pageview", {}], ["$pageleave", {}], ...sent, ..
 assert.equal(usageEvent({ event: "$autocapture", properties: sdk }), null);
 assert.equal(usageEvent({ event: "feature_used", properties: { command: "private" } }), null);
 assert.deepEqual(usageEvent({ event: "$pageview", properties: { $referrer: "file:///private", $current_url: "invalid" } }).properties, {});
+const asked = usageEvent({ event: "feature_requested", properties: { ...sdk, stage: "Document", task: "private", idea: "private" } });
+assert.equal(asked.properties.stage, "Document"); assert.ok(!JSON.stringify(asked).includes("private"), "the text of a feature request never leaves the browser");
+assert.equal(usageEvent({ event: "feature_requested", properties: { stage: "Client X" } }).properties.stage, "Other");
 console.log("ok usage: privacy controls, command deduplication, file loads, restricted PostHog payloads");
