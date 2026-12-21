@@ -181,6 +181,7 @@ export function installStatusUI({ toast = notice } = {}) {
     else if (act === "people") people();
   });
   dlg.addEventListener("submit", (e) => { e.preventDefault(); send(false); });
+  dlg.addEventListener("input", (e) => { if (e.target.closest?.("form")) keep(); }); // keep what is typed through refreshes and reopening
   dlg.addEventListener("change", async (e) => { const id = e.target.dataset?.fb; if (!id) return; try { await api("PATCH", `/api/feedback/${id}`, { status: e.target.value }); toast("Request updated"); } catch (er) { toast(er.message); } });
 
   async function open(which = "updates") { tab = which; if (!dlg.open) dlg.showModal(); render(); await whoAmI(); if (tab === "request") render(); check(); loadRepo(); }
