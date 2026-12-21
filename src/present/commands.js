@@ -28,8 +28,8 @@ export function installPresent(bus) {
     const cam = a.camera || live?.camera;
     if (cam) { const fov = Number(cam.fov ?? 45); if (!(fov >= 10 && fov <= 100)) fail("camera.fov must be between 10 and 100 degrees"); sc.camera = { position: vec(cam.position, "camera.position"), target: vec(cam.target, "camera.target"), fov };
       if (a.thumb !== undefined || live) { const t = a.thumb ?? live?.thumb; if (t && (typeof t !== "string" || !/^data:image\/(jpeg|png|webp);base64,/.test(t) || t.length > 60000)) fail("thumb: a small data:image URL (under 60 kB)"); if (t) sc.thumb = t; else delete sc.thumb; } }
-    const section = a.section ?? (live && !editing ? live.section : undefined); if (section != null) { const v = Number(section); if (!(v >= 0 && v <= 1)) fail("section must be 0 to 1 (1 = no cut)"); sc.section = +v.toFixed(3); }
-    const xray = a.xray ?? (live && !editing ? live.xray : undefined); if (xray != null) sc.xray = !!xray;
+    const section = a.section ?? (live && (!editing || a.recapture) ? live.section : undefined); if (section != null) { const v = Number(section); if (!(v >= 0 && v <= 1)) fail("section must be 0 to 1 (1 = no cut)"); sc.section = +v.toFixed(3); }
+    const xray = a.xray ?? (live && (!editing || a.recapture) ? live.xray : undefined); if (xray != null) sc.xray = !!xray;
     if (a.title != null || !editing) sc.title = text(a.title, 80) || `Scene ${s.scenes.indexOf(sc) + 1}`;
     if (a.note != null) sc.note = text(a.note, 400);
     return { id: sc.id, order: s.scenes.indexOf(sc) + 1, title: sc.title, scenes: s.scenes.length };

@@ -413,7 +413,7 @@ def("stair", "Add a straight stair flight: {start:[x,y] (centre of the first ris
   const parts = []; for (let i = 0; i < n; i++) { const z0 = Math.max(0, i * r - 150); // each step is a block down to a 150 mm waist
     parts.push({ shape: "extrude", outline: [[i * g, -w / 2], [(i + 1) * g, -w / 2], [(i + 1) * g, w / 2], [i * g, w / 2]].map((p) => rot2([s[0] + p[0], s[1] + p[1]], dir, s)), base: Math.round(z0 * 100) / 100, height: Math.round(((i + 1) * r - z0) * 100) / 100 }); }
   const material = c.material ?? "Concrete";
-  const res = massCommon(m, { ...c, level, ifc_class: "IfcStair", material, type_name: c.type_name || `${material} stair ${w} wide`, name: c.name || "Stair" }, { kind: "mass", shape: "group", parts });
+  const res = massCommon(m, { ...c, level, ifc_class: "IfcStair", material, type_name: c.type_name || `${material} stair ${w} wide`, name: c.name || "Stair", params: { riser: +r.toFixed(1), going: g, width: w, ...(c.params || {}) } }, { kind: "mass", shape: "group", parts });
   return { ...res, risers: n, riser_mm: +r.toFixed(1), going_mm: g, run_m: +((n * g) / 1000).toFixed(3) };
 });
 def("pitched_roof", "Add a pitched roof over the walls or a boundary: {shape?: gable|mono, pitch_deg?: 30, overhang?: 400, thickness?: 150, ridge?: long|short (which way the ridge runs), gables?: true (fill the gable ends with wall), gable_thickness?: 230, level? (default: the top level), boundary? | walls_level?, material?: Tile, name?}. The roof covers the bounding rectangle of the outline", (m, c) => {

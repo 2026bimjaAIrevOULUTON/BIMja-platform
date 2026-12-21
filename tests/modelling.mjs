@@ -25,6 +25,9 @@ assert.equal(refusal(ex("beam", { start: [0, 0], end: [50, 0] })), "bad_arg");
 const s1 = ok(ex("stair", { start: [2000, 2000], dir_deg: 90, width: 1000 }), "stair"); assert.equal(s1.risers, 18); near(s1.riser_mm * s1.risers, 3000, 1, "risers reach the level above"); near(s1.height_m, 3, 1e-6, "stair height");
 const ss = solidOf(el(s1.id)); near(ss.ymax - ss.ymin, 18 * 270, 1e-3, "run along +y"); near(ss.xmax - ss.xmin, 1000, 1e-3, "width");
 assert.equal(refusal(ex("stair", { start: [0, 0], risers: 1 })), "bad_arg");
+// the stair keeps its riser, going and width on the element, so the code check judges it instead of "cannot check"
+{ const p = el(s1.id).params; assert.equal(p.riser, s1.riser_mm); assert.equal(p.going, 270); assert.equal(p.width, 1000);
+  const cc = ok(ex("code_check"), "code check").results.filter((x) => /STAIR/.test(x.rule) && x.status !== "not_applicable"); assert.ok(cc.length > 0, "the stair is checked"); assert.ok(cc.every((x) => x.status !== "cannot_check"), "stair dimensions are read"); }
 // pitched roof: two sloping slabs of the given thickness; volume = 2 x slope length x thickness x ridge length
 const g = ok(ex("pitched_roof", { shape: "gable", pitch_deg: 30, overhang: 400, thickness: 150 }), "gable"); near(g.volume_m3, (2 * (4400 / Math.cos(Math.PI / 6)) * 150 * 10800) / 1e9, 0.01, "gable volume");
 near(g.rise_m, 4 * Math.tan(Math.PI / 6), 1e-3, "ridge rise"); assert.deepEqual(g.plan_m, [10, 8]); assert.equal(g.gables.length, 2); assert.equal(el(g.id).ifc_class, "IfcRoof"); assert.equal(el(g.gables[0]).ifc_class, "IfcWall");
@@ -63,5 +66,10 @@ assert.deepEqual(list.map((x) => x.title), ["Roof", "Arrival", "Plan cut"]); ass
 ok(ex("scene", { id: "SC2", camera: cam(3), thumb: "data:image/jpeg;base64,AAAA" }), "recapture"); assert.equal(ok(ex("scenes", { thumbs: true }), "thumbs")[2].thumb, "data:image/jpeg;base64,AAAA");
 assert.equal(refusal(ex("scene", { camera: { position: [0, 0], target: [0, 0, 0] } })), "bad_arg"); assert.equal(refusal(ex("scene", { camera: cam(1), section: 2 })), "bad_arg"); assert.equal(refusal(ex("scene", { delete: "SC9" })), "no_such_element");
 ok(ex("scene", { delete: "SC1" }), "delete"); assert.equal(ok(ex("scenes"), "scenes").length, 2); ex("undo"); assert.equal(ok(ex("scenes"), "scenes").length, 3, "undo restores the scene");
+// recapturing a scene takes the live section cut and x-ray with the camera; a plain title edit keeps them
+{ const keep = bus.present.capture; bus.present.capture = () => ({ camera: cam(7), section: 0.25, xray: true });
+  ok(ex("scene", { id: "SC3", title: "Renamed" }), "title edit"); let sc = ok(ex("scenes"), "scenes").find((x) => x.id === "SC3"); assert.equal(sc.section, 1, "a title edit keeps the section"); assert.equal(sc.xray, false);
+  ok(ex("scene", { id: "SC3", recapture: true }), "recapture live"); sc = ok(ex("scenes"), "scenes").find((x) => x.id === "SC3"); assert.equal(sc.section, 0.25, "recapture takes the live section"); assert.equal(sc.xray, true, "recapture takes the live x-ray");
+  bus.present.capture = keep; }
 const saved = bus.saveProject(); assert.equal(saved.extra.present.scenes.length, 3, "scenes are saved with the project");
 console.log("ok modelling: column, beam, stair, pitched roof (volumes by hand), copy, rotate, schedules, IFC classes, sample frame; presentation scenes save, order, edit and undo");
