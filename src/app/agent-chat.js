@@ -20,7 +20,7 @@ export function renderText(s) {
 const LS = "bimja.agentchat.v1", MAX_KEEP = 120;
 const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg>`;
 
-export function installAgentChat({ bus, run, toast }) {
+export function installAgentChat({ bus, run, toast, fab = document.createElement("button") }) {
   const st = { open: false, items: [], busy: false, live: null, status: null, connected: false, decided: {} };
   try { st.items = (JSON.parse(localStorage.getItem(LS) || "[]") || []).slice(-MAX_KEEP); } catch { /* fresh */ }
   const keep = () => { try { localStorage.setItem(LS, JSON.stringify(st.items.filter((i) => i.kind !== "live").slice(-MAX_KEEP))); } catch { /* full or private */ } };
@@ -29,7 +29,7 @@ export function installAgentChat({ bus, run, toast }) {
   const projectName = () => bus.model?.data?.name || bus.extra?.brief?.name || "default";
 
   // ---------- DOM ----------
-  const fab = document.createElement("button"); fab.id = "agentChatBtn"; fab.className = "btn agents"; fab.title = "Chat with the agent (Ctrl/⌘+J)"; fab.innerHTML = `${icon}<span>Agent</span>`;
+  fab.id = "agentChatBtn"; fab.className = "btn agents"; fab.title = "Chat with the agent (Ctrl/⌘+J)"; fab.innerHTML = `${icon}<span>Agent</span>`;
   const panel = document.createElement("aside"); panel.id = "agentChat"; panel.hidden = true; panel.setAttribute("aria-label", "Agent chat");
   panel.innerHTML = `
     <header class="ac-head">

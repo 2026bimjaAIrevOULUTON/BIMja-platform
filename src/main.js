@@ -17,7 +17,6 @@ import { installScanUI } from "./app/scan-ui.js";
 import { installSheetUI, installPdfUI } from "./app/sheet-ui.js";
 import { installOfflineUI } from "./app/offline-ui.js";
 import { installServerUI } from "./app/server-ui.js";
-import { installAgentChat } from "./app/agent-chat.js";
 import { DEFAULT_RULES, runCheck, quantities, toCSV } from "./rules.js";
 import { Viewer } from "./viewer.js";
 import { REGISTRY } from "./commands/registry.js";
@@ -407,7 +406,15 @@ installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
 installServerUI({ bus, toast });
-installAgentChat({ bus, run, toast });
+{ // Agent chat loads on first use (click, Ctrl/⌘+J, or the companion connecting), so it costs nothing on first load
+  const fab = document.createElement("button"); fab.id = "agentChatBtn"; fab.className = "btn agents"; fab.title = "Chat with the agent (Ctrl/⌘+J)"; fab.textContent = "Agent";
+  fab.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:60"; document.body.appendChild(fab);
+  let chat = null; const load = (open) => (chat ||= import("./app/agent-chat.js").then((m) => m.installAgentChat({ bus, run, toast, fab }))).then((c) => { if (open) c.toggle(true); }).catch((e) => { chat = null; toast(e.message); });
+  const key = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") { e.preventDefault(); load(true); } };
+  const first = () => { removeEventListener("keydown", key); fab.removeEventListener("click", click); window.removeEventListener("bimja-agent-state", onState); };
+  const click = () => { first(); load(true); }, onState = () => { if (window.__bimjaAgent?.chat) { first(); load(true); } };
+  fab.addEventListener("click", click); addEventListener("keydown", key); window.addEventListener("bimja-agent-state", onState); onState();
+}
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
 for (const r of REGISTRY) window.bimja[r.name] = (args = {}, opts = {}) => window.bimja.run(r.name, args, opts);
