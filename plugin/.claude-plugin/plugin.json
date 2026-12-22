@@ -1,0 +1,12 @@
+{
+  "name": "bimja",
+  "version": "1.0.0",
+  "description": "Work on a building model in BIMja from the chat: model, check, schedule, price and document, in the app open in your browser.",
+  "author": { "name": "Angad Tiwari (BIMja)" },
+  "homepage": "https://github.com/2026bimjaAIrevOULUTON/BIMja-platform",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": ["bim", "ifc", "construction", "mcp"],
+  "mcpServers": {
+    "bimja": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/launch.mjs"] }
+  }
+}

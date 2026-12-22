@@ -1,0 +1,13 @@
+{
+  "name": "bimja",
+  "owner": { "name": "Angad Tiwari (BIMja)" },
+  "metadata": { "description": "BIMja: run the agentic BIM app from your Claude Code chat" },
+  "plugins": [
+    {
+      "name": "bimja",
+      "source": "./plugin",
+      "description": "Work on a building model in BIMja from the chat: model, check, schedule, price and document, in the app open in your browser.",
+      "category": "productivity"
+    }
+  ]
+}

@@ -71,6 +71,20 @@ The server only accepts connections from the hosted app, `localhost:5173`, `127.
 
 Use **absolute paths** in the configs below. Replace `C:\Users\<you>\Documents\BIMja-platform` with your clone path, and use forward slashes or doubled backslashes inside JSON.
 
+### Claude Code plugin (use BIMja from any folder)
+BIMja is also a Claude Code plugin, so the tools and the operating skill are there in every Claude Code chat, not only when Claude Code is started inside the repository. In Claude Code:
+
+```
+/plugin marketplace add 2026bimjaAIrevOULUTON/BIMja-platform
+/plugin install bimja@bimja
+```
+
+Restart Claude Code, then say "connect BIMja, my copy is at G:\BIMja-platform" (your own path). The plugin is small: it finds your copy of the repository (which needs `npm ci` run once), remembers where it is in `~/.bimja/home.json`, and starts that copy's MCP server. It looks in `BIMJA_HOME`, the remembered path, the folder Claude Code runs in, and `BIMja-platform` under your home or Documents folder. It only reads your copy. From the first command on, BIMja opens in the browser and the chat works in it.
+
+The chat needs no API key. It is your normal Claude Code use, on your Claude plan. Claude Code is the chat here; the claude.ai website cannot reach a program on your PC.
+
+If you start Claude Code inside the repository and also have the plugin, turn one of the two `bimja` servers off under `/mcp`.
+
 ### Claude Code
 The repository already contains `.mcp.json`. Start Claude Code in the repository folder and approve the `bimja` server when asked. It uses your local app when it is there. The config is:
 
