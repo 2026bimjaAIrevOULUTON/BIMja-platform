@@ -24,23 +24,30 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   // ---------- drawing ----------
   /** What a drawing's height and look take from the site: its origin, floor level and survey (every level counts: a replaced survey can have as many points). */
   const ground = () => { const s = bus.extra.site; let sum = 0; for (const p of s?.points || []) sum = (sum * 31 + p[0] + p[1] * 7 + p[2] * 13) % 1e9; return [s?.origin, s?.ffl, s?.points?.length, sum]; };
-  let drawn = "";
+  let drawn = "", again = 0;
   function draw() {
     const geo = bus.extra.geo?.anchor, terrain = !!bus.extra.site?.points?.length;
-    const key = JSON.stringify([links().map((l) => [l.id, l.loaded, l.file.hash, !!K.sceneOf(bus, l), l.layers, l.offset, l.rotation, l.scale, l.coords]), geo, ground()]);
+    const key = JSON.stringify([links().map((l) => [l.id, l.loaded, l.file.hash, !!K.sceneOf(bus, l), l.layers, l.offset, l.rotation, l.scale, l.coords, l.levels, l.base]), geo, ground()]);
     if (key === drawn) return; drawn = key;
     for (const g of root.children.slice()) { g.children.forEach((c) => { c.geometry.dispose(); c.material.dispose(); }); root.remove(g); }
     for (const l of links()) { const s = l.loaded && K.sceneOf(bus, l); if (!s) continue; const P = K.placer(bus, l), o = P([...l.file.middle, 0]), g = new THREE.Group(); g.name = l.name; g.position.set(o[0], 0, -o[1]); // positions near zero keep millimetres on the graphics card
-      const [x0, y0, x1, y1] = l.file.view, frame = new THREE.Box3().setFromPoints([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((c) => { const p = P([...c, 0]); return new THREE.Vector3(p[0] - o[0], 0, -(p[1] - o[1])); }));
+      const boxOf = ([x0, y0, x1, y1]) => new THREE.Box3().setFromPoints([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((c) => { const p = P([...c, 0]); return new THREE.Vector3(p[0] - o[0], 0, -(p[1] - o[1])); }));
+      const frame = boxOf(l.file.view), core = boxOf(K.frameOf(s.layers, l.file.view).core); // Zoom shows the drawing; a view of the whole site counts only where its linework is dense, so that one wide survey does not push the site out of sight
       for (const y of s.layers) { if (!(l.layers[y.name] ?? y.on)) continue; const n = y.cols.length, pos = new Float32Array(n * 6), col = new Float32Array(n * 6), c = new THREE.Color();
         for (let i = 0; i < n; i++) { c.setHex(y.cols[i]); for (let e = 0; e < 2; e++) { const j = i * 6 + e * 3, p = P([y.segs[j], y.segs[j + 1], y.segs[j + 2]]); pos[j] = p[0] - o[0]; pos[j + 1] = p[2] + 0.06; pos[j + 2] = -(p[1] - o[1]); col[j] = c.r; col[j + 1] = c.g; col[j + 2] = c.b; } }
         const geom = new THREE.BufferGeometry(); geom.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geom.setAttribute("color", new THREE.BufferAttribute(col, 3));
-        geom.boundingBox = frame.clone(); // what Fit frames; the lines themselves are all drawn
-        const m = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !terrain })); m.renderOrder = 3; m.userData = { siteLine: true, link: l.id, layer: y.name }; g.add(m); }
+        geom.boundingBox = core.clone(); // what a view of the site counts; the lines themselves are all drawn
+        const m = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !terrain })); m.renderOrder = 3; m.userData = { siteLine: true, link: l.id, layer: y.name, frame, core }; g.add(m); }
       root.add(g); }
+    // how far the drawings reach from the project's location: the ground picture is drawn that wide
+    let reach = 0; if (bus.extra.geo?.location) root.traverse((m) => { const f = m.userData.frame; if (f) for (const x of [f.min.x, f.max.x]) for (const z of [f.min.z, f.max.z]) reach = Math.max(reach, Math.hypot(x + m.parent.position.x, z + m.parent.position.z)); });
+    if (Math.abs(reach - (bus.dwgReach || 0)) > 0.1 * Math.max(reach, bus.dwgReach || 0)) { bus.dwgReach = reach; clearTimeout(again); again = setTimeout(() => bus.groundAgain?.(), 400); }
     if (!root.children.length) group.remove(root); // an empty site must not look like something to frame
     else { group.add(root); const w = document.querySelector("#welcome"); if (w) w.hidden = true; } viewer.touch?.();
   }
+
+  /** Show a whole drawing (or all of them). */
+  const zoom = (o) => { const each = (k) => o.traverse((m) => { if (m.userData.frame) m.geometry.boundingBox = m.userData[k].clone(); }); each("frame"); viewer.fitObject(o); each("core"); viewer.touch?.(); };
 
   // ---------- reading ----------
   /** Reads the file and brings the link up to date. The project changes only when the drawing did. */
@@ -59,7 +66,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     else file = await new Promise((res) => { const i = el("input", { type: "file", accept: ".dwg" }); i.onchange = () => res(i.files[0]); i.oncancel = () => res(null); i.click(); });
     if (!file) return; const first = !links().length, d = await take(file, id); if (!d) return; const x = at(id || d.id); x.state = ""; x.handle = handle;
     if (handle) try { (await table("readwrite")).put({ handle, at: Date.now() }, id || d.id); } catch { /* private window: the link lasts until this tab closes */ }
-    toast(d.same ? `${d.name} is connected again` : `${d.name}: ${d.lines} lines linked${d.warnings.length ? `. Note: ${d.warnings[0]}` : ""}`); if (!id && first) setTimeout(() => viewer.fitObject(root), 50); render();
+    toast(d.same ? `${d.name} is connected again` : `${d.name}: ${d.lines} lines linked${d.warnings.length ? `. Note: ${d.warnings[0]}` : ""}`); if (!id && first) setTimeout(() => zoom(root), 50); render();
   }
   const say = (id, e) => { const x = at(id); x.state = e.name === "NotFoundError" ? "missing" : e.name === "NotAllowedError" ? "ask" : `error: ${e.message}`; render(); };
   /** One link at a time: read the file again through its handle. `ask` may show the browser's permission question (needs a click). */
@@ -97,8 +104,11 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
       card.append(el("div", { className: "row" },
         x.state === "ask" ? b("Allow", "Let BIMja read this file again", () => reload(d.id, { ask: true })) : x.state === "missing" || (!x.handle && d.state !== "unloaded") ? b("Find file…", "Choose the DWG again", () => pick(d.id)) : b("Reload", "Read the file again now", () => reload(d.id, { ask: true })),
         d.state === "unloaded" ? b("Load", "Show the drawing again", async () => { await run("dwg_link_set", { id: d.id, loaded: true }); await reload(d.id, { ask: true }); }) : b("Unload", "Hide the drawing and stop reading the file; the link stays", () => run("dwg_link_set", { id: d.id, loaded: false })),
-        b("Detach", "Remove the link. The DWG is not touched", () => run("dwg_unlink", { id: d.id })), ...(shown ? [b("Zoom", "Show the whole drawing", () => { const g = root.children.find((c) => c.children[0]?.userData.link === d.id); if (g) viewer.fitObject(g); })] : [])));
+        b("Detach", "Remove the link. The DWG is not touched", () => run("dwg_unlink", { id: d.id })), ...(shown ? [b("Zoom", "Show the whole drawing", () => { const g = root.children.find((c) => c.children[0]?.userData.link === d.id); if (g) zoom(g); })] : [])));
       if (LIVE) card.append(el("label", { className: "note" }, el("input", { type: "checkbox", checked: l.auto, onchange: (e) => set({ id: d.id, auto: e.target.checked })() }), " Reload when the file is saved"));
+      if (d.levels) { const v = d.levels, pick = el("select", { title: "Heights of this drawing in the model", onchange: (e) => set({ id: d.id, levels: e.target.value })() }, ...[["auto", "Heights: automatic"], ["flat", "Flat on the ground"], ["drawn", "Drawn levels"]].map(([value, textContent]) => el("option", { value, textContent }))); pick.value = v.chosen === "by BIMja" ? "auto" : v.mode;
+        const row = el("div", { className: "row" }, pick); if (v.mode === "drawn") row.append(el("input", { type: "number", step: "0.01", value: v.base_m, title: "The drawn level, in metres, that stands at the model's zero (ground and floor level)", style: "width:6.5em", onchange: (e) => set({ id: d.id, base: e.target.value === "" ? null : +e.target.value })() }));
+        card.append(row, el("div", { className: "note", textContent: v.mode === "flat" ? `Heights: flat on the ground (${v.chosen === "by BIMja" ? v.why : "your choice"}).` : `Heights: drawn levels, ${v.base_m.toFixed(2)} m stands at the ground (${v.base_from}).` })); card.dataset.level = v.mode; }
       for (const w of d.warnings) card.append(el("div", { className: "note", textContent: `Note: ${w}.` }));
       if (d.layers) { const box = el("details", { open: open.has(d.id) }, el("summary", { textContent: `Layers (${d.layers.filter((y) => y.on).length} of ${d.layers.length} on)` })); box.dataset.id = d.id;
         for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}`)); card.append(box); }

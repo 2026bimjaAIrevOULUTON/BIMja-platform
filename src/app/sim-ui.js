@@ -76,12 +76,15 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
     const sat = source === "satellite", T = tilesAround(g, radius_m, null, { satelliteKey: sat ? satKey : null }); say(sat ? "Reading Esri’s satellite pictures…" : "Reading the street map…"); credit(T.attribution);
     const n = await layTiles(T.tiles, y0, mine); if (!live()) return;
     if (!n) { credit(null); if (sat) return next("sentinel", "Esri’s pictures did not load. Check your ArcGIS key. Showing the latest open satellite picture."); say("The street map did not load. Check your connection."); return toast("The map did not load. Check your connection."); }
+    // linked drawings that reach beyond the chosen radius get a wider, coarser picture underneath, so that none of them hangs over a blank ground
+    const wide = Math.min(5000, bus.dwgReach || 0); if (wide > radius_m * 1.15) await layTiles(tilesAround(g, wide, null, { satelliteKey: sat ? satKey : null }).tiles, y0 - 0.05, mine, -8); if (!live()) return;
     if (!sat) return say("OpenStreetMap: a drawn street map, not a photograph. Not survey accurate.");
     const px = (z) => ((156543.03392 * Math.cos((g.location.lat * Math.PI) / 180)) / 2 ** z).toFixed(1), tell = (z) => say(`Esri World Imagery, shown at up to ${px(z)} m per pixel. Not live: Esri mixes dates, often one to several years old. Not survey accurate.`); tell(T.zoom);
     if (T.zoom === 18) { const near = await sharperTiles(g, Math.min(radius_m, 250), 19, satKey); if (live() && near.length && (await layTiles(near, y0 + 0.01, mine, 8)) && live()) tell(19); }
   }
 
   const place = () => { const g = geo(); return g?.location ? JSON.stringify([g.anchor, g.location.lat, g.location.lon, g.location.orient_deg]) : ""; }; let standsOn = ""; // where the ground in view was drawn for
+  bus.groundAgain = () => { if (geo()?.location && wanted()) mapContext(); }; // the linked drawings reach further than before
   async function mapContext({ imagery = wanted(), buildings = $("#ctxBuildings").checked, radius_m = +$("#ctxRadius").value || 500 } = {}) {
     const mine = ++round, credits = [], credit = (t) => { if (mine !== round) return; if (t === null) credits.length = 0; else if (t && !credits.includes(t)) credits.push(t); $("#mapAttribution").innerHTML = credits.map((c) => esc(c).replace(/^Powered by Esri/, 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>')).join(" · "); $("#mapAttribution").hidden = !credits.length; };
     standsOn = place(); reading?.abort(); reading = null; clearGround(); bldGroup.clear(); $("#mapAttribution").hidden = true; say(""); const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };

@@ -3,7 +3,7 @@
 // metres for levels (FFL, pad level). The site local frame is the model frame: x, y in metres = model mm / 1000.
 import { parseSurvey, thin } from "./survey.js";
 import { dxfEntities, sitePlan, UNIT_M } from "./siteplan.js";
-import { readDWG } from "./dwg.js";
+import { readDWG, loadDWG } from "./dwg.js";
 import { buildTIN, heightGrid, contours, grade, autoInterval, gridTriangles } from "./terrain.js";
 import { mapToLocal } from "../geo/geo.js";
 import { offsetPolygon, polygonArea } from "../author/geom.js";
@@ -47,6 +47,9 @@ let links = null; export const loadLinks = () => import("./dwg-links.js").then((
 
 export function installSite(bus) {
   for (const n of ["dwg_link", "dwg_link_set", "dwg_unlink", "dwg_links"]) bus.register(n, (a) => (links || fail("linked drawings are loading: run the command again in a moment", "unavailable"))[n](bus, a), { kind: n === "dwg_links" ? "read" : "write" });
+  // What a command waits for before it runs (the app and the MCP server await these): the DWG reader, about 10 MB, loads on first use.
+  const wait = (bus.prepare ||= {}), reader = () => loadDWG().catch(() => {}); // a reader that cannot load is reported by the command itself
+  wait.dwg_link = (a) => Promise.all([loadLinks(), a?.file ? null : reader()]); wait.dwg_link_set = wait.dwg_unlink = wait.dwg_links = () => loadLinks(); wait.site_plan_import = (a) => (!a?.plan && String(a?.format).toLowerCase() === "dwg" ? reader() : null);
   const S = () => (bus.extra.site ||= { origin: null, points: [], sources: [] });
 
   bus.register("survey_import", (a) => {
