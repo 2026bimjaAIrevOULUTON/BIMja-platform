@@ -24,6 +24,8 @@ Third-party software shipped in the web bundle:
 Map and context data (fetched at runtime or bundled, never relicensed):
 - OpenStreetMap data and tiles: © OpenStreetMap contributors, ODbL 1.0. Bundled extract: public/context (see its README).
 - Satellite pictures (optional, with your own ArcGIS key): Powered by Esri; sources Esri, Maxar, Earthstar Geographics, and the GIS User Community.
+- Newest satellite pictures: contains modified Copernicus Sentinel data (Sentinel-2 L2A), from the Sentinel-2 Cloud-Optimized GeoTIFFs in the AWS Open Data programme, found through Earth Search by Element 84.
+- Daily wide view: imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). U.S. public domain.
 - Open-Meteo weather and air quality (CAMS): CC BY 4.0, open-meteo.com.
 - USGS earthquake feed: U.S. public domain.
 - Ideas for the live-data layers come from gods-eye-view (MIT, © 2026 Bilawal Sidhu). No code was copied.

@@ -267,7 +267,7 @@ async function buildLandmark(id) {
   $("#meta").innerHTML = `<b>${esc(lp.landmark.name)}</b> · authored · ${Object.keys(bus.model.data.elements).length} elements<br>${Object.entries(counts).map(([k, v]) => `${esc(k)} ${v}`).join(" · ")}<br><span class="note">Export IFC4 or GLB from Create; run Check, 4D or 5D on it like any model.</span>`;
   $("#credit").innerHTML = `<b>${esc(lp.landmark.name)}</b>${esc(lp.landmark.credit)} Built from ${lp.landmark.commands.length} BIMja commands.`; $("#credit").hidden = false;
   toast(`${lp.landmark.name}: ${lp.landmark.commands.length} model commands + located, costed, programmed and drawn`);
-  if (st.ok) { await simUI.mapContext({ imagery: true, buildings: $("#ctxBuildings").checked, radius_m: id === "burj" ? 900 : 500 }); $("#simTime").value = 9; $("#simTimeLabel").textContent = "09:00"; await simUI.setSun(true); }
+  if (st.ok) { await simUI.mapContext({ imagery: "osm", buildings: $("#ctxBuildings").checked, radius_m: id === "burj" ? 900 : 500 }); $("#simTime").value = 9; $("#simTimeLabel").textContent = "09:00"; await simUI.setSun(true); }
 }
 $("#sample").onchange = (e) => { const v = e.target.value; e.target.value = ""; if (!v) return; if (v.startsWith("landmark:")) buildLandmark(v.slice(9)); else { $("#credit").hidden = true; loadUrl(BASE + v); } };
 document.querySelectorAll("[data-landmark]").forEach((b) => (b.onclick = () => buildLandmark(b.dataset.landmark)));

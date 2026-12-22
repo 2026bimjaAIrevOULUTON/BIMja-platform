@@ -1,16 +1,21 @@
-// Online ground under a site that starts from 2D drawings: satellite only with the person's own key, the switch that
+// Online ground under a site that starts from 2D drawings: a dated satellite picture without a key, Esri with the person's own key, NASA's daily view, no blank ground when a service fails, the switch that
 // keeps the site's location private, plan lines visible over the ground but not through buildings, and the camera for a
 // site without a model. Map services are stand-ins; the site plan is invented. Needs a build (dist).
-import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; import { spawn } from "node:child_process"; import { chromium } from "playwright";
+import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; import { spawn } from "node:child_process"; import { chromium } from "playwright"; import { scene, item } from "./fixtures/sentinel.mjs";
 const PORT = 5187, APP = `http://localhost:${PORT}/`; const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", String(PORT), "--strictPort"], { stdio: "ignore" });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(APP)).ok) break; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 200)); }
 const box = (layer, x0, y0, x1, y1) => ["0", "LWPOLYLINE", "8", layer, "90", "4", "70", "1", ...[[x0, y0], [x1, y0], [x1, y1], [x0, y1]].flatMap(([x, y]) => ["10", x, "20", y])];
 const dxf = (E, N) => ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "6", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES", ...box("C-PROP-BNDY", E - 3000, N - 2000, E + 3000, N + 2000), ...box("C-PROP-BNDY", E - 40, N - 30, E + 40, N + 30), "0", "ENDSEC", "0", "EOF"].join("\n");
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const TIF = scene({ lat: 10.5, lon: 20.5 }), day = new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10), down = new Set(), cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "*" };
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" }), p = await ctx.newPage(); const asked = [], errors = []; p.on("pageerror", (e) => errors.push(e.message));
   const tile = Buffer.from(await p.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"); g.fillStyle = "#204020"; g.fillRect(0, 0, 256, 256); return c.toDataURL("image/png").split(",")[1]; }), "base64");
-  await ctx.route((u) => !["localhost", "127.0.0.1"].includes(u.hostname), (r) => { const u = r.request().url(); asked.push(u); if (/api\.open-meteo/.test(u)) return r.fulfill({ body: readFileSync("tests/fixtures/openmeteo-weather-agra.json"), contentType: "application/json", headers: { "access-control-allow-origin": "*" } }); return /openstreetmap\.org|ibasemaps-api/.test(u) ? r.fulfill({ body: tile, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }) : r.abort(); });
+  await ctx.route((u) => !["localhost", "127.0.0.1"].includes(u.hostname), (r) => { const u = r.request().url(); asked.push(u); if (/api\.open-meteo/.test(u)) return r.fulfill({ body: readFileSync("tests/fixtures/openmeteo-weather-agra.json"), contentType: "application/json", headers: { "access-control-allow-origin": "*" } }); const { hostname } = new URL(u); if (down.has(hostname)) return r.abort();
+    if (hostname.startsWith("earth-search")) return r.fulfill({ json: { features: [item("clear", day, 3)] }, headers: cors });
+    if (hostname === "sentinel.test") { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); const all = Buffer.from(/TCI/.test(u) ? TIF.picture : TIF.classes), m = /bytes=(\d+)-(\d+)/.exec(r.request().headers().range || ""); assert.ok(m, "only parts of a picture are read"); const a = +m[1], b = Math.min(+m[2], all.length - 1); return r.fulfill({ status: 206, body: all.subarray(a, b + 1), contentType: "image/tiff", headers: { ...cors, "content-range": `bytes ${a}-${b}/${all.length}` } }); }
+    const near = /\/tilemap\/19\/(\d+)\/(\d+)\/(\d+)\/(\d+)/.exec(u); if (near) { const [top, left, width, height] = near.slice(1).map(Number); return r.fulfill({ json: { location: { left, top, width, height }, data: Array(width * height).fill(1) }, headers: cors }); }
+    return /openstreetmap\.org|ibasemaps-api|gibs\.earthdata/.test(u) ? r.fulfill({ body: tile, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }) : r.abort(); });
   const open = async () => { await p.goto(APP); await p.waitForFunction(() => window.bimja && document.querySelector("#ctxKeySave")?.onclick); };
   const run = (name, args = {}, actor = "human") => p.evaluate(([n, a, actor]) => window.bimja.run(n, a, { actor, apply: true }), [name, args, actor]);
   const locate = async () => { const r = await run("geolocate", { lat: 10.5, lon: 20.5 }); assert.ok(r.ok, JSON.stringify(r.refusals)); await p.waitForTimeout(1500); };
@@ -18,10 +23,18 @@ try {
   /** Boundary-red pixels in the 3D view. */
   const red = async () => { await p.waitForTimeout(700); return p.evaluate(() => { const c = [...document.querySelectorAll("#view canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0], d = document.createElement("canvas"); d.width = c.width; d.height = c.height; const g = d.getContext("2d"); g.drawImage(c, 0, 0); const px = g.getImageData(0, 0, d.width, d.height).data; let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i] > 120 && px[i] > 2 * px[i + 1] && px[i] > 1.6 * px[i + 2]) n++; return n; }); };
 
-  await open(); await locate(); assert.ok(osm().length > 3); assert.match(await p.locator("#mapAttribution").innerText(), /OpenStreetMap contributors/);
-  const no = await run("map_context", { imagery: "satellite" }, "agent:t"); assert.equal(no.refusals[0].code, "unavailable"); assert.equal(esri().length, 0, "nothing goes to Esri without a key");
-  await p.evaluate(() => { const s = document.querySelector("#ctxSource"); s.value = "satellite"; s.onchange(); document.querySelector("#ctxKey").value = "SECRET-KEY"; document.querySelector("#ctxKeySave").onclick(); }); await p.waitForTimeout(1000);
-  assert.ok(esri().length > 3 && esri().every((u) => u.endsWith("?token=SECRET-KEY"))); assert.match(await p.locator("#mapAttribution").innerText(), /Powered by Esri/); assert.ok(!JSON.stringify(await p.evaluate(() => window.bimja.run("save", {}, { actor: "human" }))).includes("SECRET-KEY"), "the key is not in the project");
+  const info = (re) => p.waitForFunction((x) => new RegExp(x).test(document.querySelector("#ctxInfo").textContent), re.source, { timeout: 20000 }), credits = () => p.locator("#mapAttribution").innerText();
+  await open(); await locate(); await info(/Sentinel-2, taken/); assert.match(await credits(), new RegExp(`Satellite ${day}, 10 m per pixel.*Copernicus Sentinel data`)); assert.equal(esri().length + osm().length, 0, "satellite without a key, and nothing asked of Esri or OpenStreetMap");
+  if (process.env.SHOT) { await p.waitForTimeout(500); await p.screenshot({ path: process.env.SHOT.replace(".png", "-sentinel.png") }); }
+  assert.ok((await run("map_context", { imagery: "nasa" }, "agent:t")).ok); await info(/NASA, taken .* 250 m per pixel/); assert.match(await credits(), /NASA GIBS/);
+  assert.ok((await run("map_context", { imagery: "osm" }, "agent:t")).ok); await info(/OpenStreetMap/); assert.ok(osm().length > 3); assert.match(await credits(), /OpenStreetMap contributors/); assert.equal((await run("map_context", { imagery: "live" }, "agent:t")).refusals[0].code, "bad_arg");
+  down.add("earth-search.aws.element84.com"); asked.length = 0; assert.equal((await run("map_context", { imagery: "satellite" }, "agent:t")).data.sharp, false); await info(/^OpenStreetMap/); assert.match(await credits(), /^© OpenStreetMap contributors$/, "the street map stands in"); assert.equal(esri().length, 0, "nothing goes to Esri without a key"); down.clear();
+  await p.evaluate(() => { const s = document.querySelector("#ctxSource"); s.value = "satellite"; s.onchange(); document.querySelector("#ctxKey").value = "SECRET-KEY"; document.querySelector("#ctxKeySave").onclick(); }); await info(/Esri World Imagery, shown at up to 0\.3 m.*Not live/); assert.ok(esri().some((u) => /\/tile\/19\//.test(u)), "sharper around the site where Esri has it");
+  assert.ok(esri().length > 3 && esri().every((u) => /[?&]token=SECRET-KEY$/.test(u))); assert.match(await p.locator("#mapAttribution").innerText(), /Powered by Esri/); assert.ok(!JSON.stringify(await p.evaluate(() => window.bimja.run("save", {}, { actor: "human" }))).includes("SECRET-KEY"), "the key is not in the project");
+  down.add("ibasemaps-api.arcgis.com"); assert.ok((await run("map_context", { imagery: "satellite", radius_m: 9000 })).ok); /* tiles the browser does not hold yet */ await info(/Sentinel-2, taken/); assert.doesNotMatch(await credits(), /Esri/, "a refused key falls back to the open picture"); down.clear();
+
+  // the key and satellite stay on after a reload, with nothing to set again
+  asked.length = 0; await open(); await locate(); await info(/Esri World Imagery/); assert.equal(await p.locator("#ctxSource").inputValue(), "satellite"); assert.ok(!(await p.locator("#ctxKey").inputValue()), "the key is not shown");
 
   // plan lines over the ground, from close and from far
   const at = (await p.evaluate(() => window.bimja.run("save", {}, { actor: "human" }))).data.extra.geo.anchor;
@@ -48,7 +61,7 @@ try {
   assert.ok((await run("map_context", { imagery: true }, "agent:t")).ok); assert.equal(await p.evaluate(() => localStorage.getItem("bimja.ground")), "off", "an agent does not turn it back on for later visits");
   assert.ok((await run("map_context", { imagery: true })).ok); assert.equal(await p.evaluate(() => localStorage.getItem("bimja.ground")), null, "a person does");
   await p.evaluate(() => { const c = document.querySelector("#ctxImagery"); c.checked = false; c.onchange(); }); const q = await ctx.newPage(); await p.close(); asked.length = 0; await q.goto(APP); await q.waitForFunction(() => window.bimja && document.querySelector("#ctxKeySave")?.onclick);
-  assert.ok(await q.evaluate(async () => (await window.bimja.run("geolocate", { lat: 10.5, lon: 20.5 }, { actor: "human" })).ok)); await q.waitForTimeout(1500); assert.deepEqual(asked.filter((u) => /openstreetmap|arcgis|overpass/.test(u)), []); assert.deepEqual(errors, []);
+  assert.ok(await q.evaluate(async () => (await window.bimja.run("geolocate", { lat: 10.5, lon: 20.5 }, { actor: "human" })).ok)); await q.waitForTimeout(1500); assert.deepEqual(asked.filter((u) => /openstreetmap|arcgis|overpass|earth-search|sentinel|gibs/.test(u)), []); assert.deepEqual(errors, []);
   assert.equal((await q.evaluate(() => window.bimja.run("camera", { site: true }, { actor: "human" }))).refusals[0].code, "bad_arg", "no site to frame");
   console.log(`ok context: own key for satellite, credits, plan lines ${far}/${near}/${under} px, camera, map off stays off`);
 } finally { await browser.close(); server.kill(); }
