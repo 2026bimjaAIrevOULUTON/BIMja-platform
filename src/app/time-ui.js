@@ -24,7 +24,7 @@ export function installTime({ bus, viewer, run, toast, resolveElement, selectIds
   function apply() {
     if(viewer.renderLocked)return;
     const s = T(); if (!current || !s) return;
-    const st = stateAt(s, current); const seen = new Set();
+    viewer.touch?.(); const st = stateAt(s, current); const seen = new Set();
     for (const [ref, status] of st.elements) {
       const v = resolveElement(ref); if (v == null) continue; seen.add(v);
       for (const m of viewer.byId.get(v) || []) {

@@ -76,7 +76,7 @@ jobs:
           mkdir -p /tmp/dwg && for f in example_r14.dwg example_2018.dwg example_2000.dwg example_2000.dxf; do
             curl -fsSL --retry 3 -o /tmp/dwg/$f https://raw.githubusercontent.com/LibreDWG/libredwg/7121ef387234052749075c79eff025678791dfeb/test/test-data/$f; done
           echo "BIMJA_DWG_DIR=/tmp/dwg" >> "$GITHUB_ENV"
-      - run: npm run build && node tests/shell-browser.mjs && node tests/context-browser.mjs && node tests/existing-browser.mjs && node tests/dwg-browser.mjs && node tests/dwg-links-browser.mjs
+      - run: npm run build && node tests/shell-browser.mjs && node tests/idle-browser.mjs && node tests/context-browser.mjs && node tests/existing-browser.mjs && node tests/dwg-browser.mjs && node tests/dwg-links-browser.mjs
       - run: node tests/wind-browser.mjs
       - run: node tests/logistics-browser.mjs
       - run: xvfb-run -a node tests/render-browser.mjs
