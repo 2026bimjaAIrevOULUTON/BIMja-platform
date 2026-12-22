@@ -40,4 +40,5 @@ const precache = () => ({
   },
 });
 export default defineConfig(({ command }) => ({ base: "./", define: { __BIMJA_BUILD__: JSON.stringify(command === "build" ? BUILD : { version: pkg.version, sha: "", time: "" }) }, // BIMJA_NO_RELOAD: set when an agent starts the app (mcp/link.mjs), so a code edit never reloads a tab with work in it
-  server: process.env.BIMJA_NO_RELOAD ? { hmr: false } : {}, plugins: [thirdPartyLicences(), precache(), versionFile()], build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 2000 } }));
+  // The local app answers any page on this computer that asks, so it hands out the app's own files only, never other files left in the repository folder.
+  server: { fs: { allow: ["index.html", "src", "public", "node_modules"] }, ...(process.env.BIMJA_NO_RELOAD ? { hmr: false } : {}) }, plugins: [thirdPartyLicences(), precache(), versionFile()], build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 2000 } }));

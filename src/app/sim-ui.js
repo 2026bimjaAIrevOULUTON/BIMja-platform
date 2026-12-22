@@ -34,7 +34,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
 
   // ---------- map context ----------
   const KEY = "bimja.esri", stored = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* storage blocked: this visit only */ } return null; };
-  let satKey = stored(KEY) || ""; if (stored("bimja.ground") === "off") $("#ctxImagery").checked = false; // a person who turned the online map off keeps it off
+  let satKey = stored(KEY) || ""; if (stored("bimja.ground")) $("#ctxImagery").checked = false; // a person who turned the online map off keeps it off
   const SOURCES = ["satellite", "sentinel", "nasa", "osm"], chosen = stored("bimja.source"); if (SOURCES.includes(chosen)) $("#ctxSource").value = chosen;
   const wanted = () => $("#ctxImagery").checked && $("#ctxSource").value;
   const showKey = () => { $("#ctxKeyRow").hidden = $("#ctxSource").value !== "satellite"; $("#ctxKey").placeholder = satKey ? "ArcGIS key saved in this browser" : "Your ArcGIS key, for sharp pictures"; };
@@ -109,7 +109,8 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
     const imagery = a.imagery === false ? false : SOURCES.includes(a.imagery) ? a.imagery : $("#ctxSource").value;
     if (typeof a.imagery === "string" && !SOURCES.includes(a.imagery)) throw Object.assign(new Error(`imagery is true, false or one of ${SOURCES.join(", ")}`), { code: "bad_arg" });
     $("#ctxImagery").checked = !!imagery; if (imagery) $("#ctxSource").value = imagery; $("#ctxBuildings").checked = !!a.buildings; $("#ctxRadius").value = a.radius_m ?? 500; showKey(); // locating the project again keeps this choice
-    if (!imagery) stored("bimja.ground", "off"); else if (!cmd?.actor || cmd.actor === "human") stored("bimja.ground", ""); // off is kept whoever asks; only a person turns it back on for later visits
+    const person = !cmd?.actor || cmd.actor === "human", off = stored("bimja.ground"); // "off": turned off by a person, "agent": by an agent. Both last; an agent can end its own, only a person ends a person's
+    if (!imagery) { if (person || !off) stored("bimja.ground", person ? "off" : "agent"); } else if (person || off === "agent") stored("bimja.ground", "");
     mapContext(); return { requested: true, imagery, buildings: !!a.buildings, ...(imagery === "satellite" ? { sharp: !!satKey } : {}) };
   }, { kind: "view" });
   $("#ctxImagery").onchange = () => { stored("bimja.ground", $("#ctxImagery").checked ? "" : "off"); mapContext(); }; $("#ctxBuildings").onchange = () => mapContext();
