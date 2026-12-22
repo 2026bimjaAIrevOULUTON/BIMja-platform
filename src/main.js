@@ -433,6 +433,10 @@ installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
 import("./app/server-ui.js").then((m) => m.installServerUI({ bus, toast })).catch((e) => console.warn("team server section unavailable:", e.message)); // off the first load
+{ // Connect ChatGPT: only when opened with the local companion's private link (plugin/chatgpt/connect.mjs); the link leaves the address bar at once
+  const m = /[#&]chatgpt=(ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+)/.exec(location.hash);
+  if (m) { history.replaceState(null, "", location.pathname + location.search); import("./app/chatgpt-connect.js").then((x) => x.installChatgptConnect({ link: m[1], toast })).catch((e) => toast(e.message)); }
+}
 { // Agent chat loads on first use (click, Ctrl/⌘+J, or the companion connecting), so it costs nothing on first load
   const fab = document.createElement("button"); fab.id = "agentChatBtn"; fab.className = "btn agents"; fab.title = "Chat with the agent (Ctrl/⌘+J)"; fab.textContent = "Agent";
   fab.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:60"; document.body.appendChild(fab);
