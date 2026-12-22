@@ -1,5 +1,6 @@
 // Runs a wind tunnel job: in a worker in the browser (the page stays usable and sees the air move), inline in Node.
 import { setupTunnel, runTunnel, windLoads, envelope, QUALITY, compass } from "./study.js";
+import { northOf } from "../geo/north.js";
 import { cityNear, wallCp, designWind } from "./is875.js";
 import { modelTriangles } from "../docs/mesh.js";
 
@@ -30,7 +31,7 @@ export const modelScene = (bus) => modelTriangles(bus.model).map((e) => ({ id: e
 export const levelsOf = (bus, ground) => bus.model.data.levels.map((l) => l.elevation / 1000 - ground);
 
 /** Site defaults: what the project already knows. */
-export function siteWind(bus) { const L = bus.extra.geo?.location; const city = L ? cityNear(L) : null; return { orient_deg: L?.orient_deg || 0, city, vb: city?.vb ?? null }; }
+export function siteWind(bus) { const L = bus.extra.geo?.location; const city = L ? cityNear(L) : null; return { orient_deg: northOf(bus.extra.geo).deg, city, vb: city?.vb ?? null }; }
 
 /** The wind_study command. */
 export async function windStudy(bus, a = {}) {

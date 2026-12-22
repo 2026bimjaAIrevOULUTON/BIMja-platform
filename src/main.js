@@ -7,6 +7,7 @@ const landmarks = () => import("./app/landmarks.js"); // the sample buildings, o
 import { installDocsUI } from "./app/docs-ui.js";
 import { siteForIfc } from "./site/commands.js";
 import { installSiteUI } from "./app/site-ui.js";
+import { northOf } from "./app/north-ui.js";
 import { installSimUI } from "./app/sim-ui.js";
 import { installTeamUI } from "./app/team-ui.js";
 import { installRevitUI } from "./app/revit-ui.js";
@@ -315,7 +316,17 @@ bus.register("quantity", () => { need(); return state.qto; }, { kind: "read" });
 bus.register("select", (a) => { const e = typeof a.id === "string" && bus.model.data.elements[a.id] ? a.id : window.bimja.get(a.id)?.id; select(e ?? null, true); return { selected: e ?? null }; }, { kind: "view" });
 bus.register("isolate", (a) => { const ids = a.ids || []; viewer.highlight(ids, ids.length > 0); if (ids.length) viewer.fit(ids); return { isolated: ids.length }; }, { kind: "view" });
 bus.register("section", (a) => { const t = Math.max(0, Math.min(1, Number(a.height ?? 1))); $("#section").value = t; viewer.setSection(t); return { section: t }; }, { kind: "view" });
-bus.register("camera", (a) => { viewer.fit(a.fit); return { ok: true }; }, { kind: "view" });
+bus.register("camera", (a) => {
+  // site: frame the imported site plan or survey (there may be no model yet); center and radius: look at a place; top: plan view, north up
+  const bad = (m) => { throw Object.assign(new Error(m), { code: "bad_arg" }); }, t = viewer.controls.target, cam = viewer.camera, site = viewer.scene.getObjectByName("site");
+  if (a.center && !(Array.isArray(a.center) && a.center.length > 1 && a.center.slice(0, 2).every(Number.isFinite))) bad("center is [x, y] in metres"); if (a.radius != null && !(a.radius > 0)) bad("radius is a length in metres above 0");
+  if (!a.site && !a.center) { viewer.fit(a.fit); if (!a.top && !a.radius) return { ok: true }; }
+  else if (a.center) t.set(a.center[0], 0, -a.center[1]); else { if (!site?.children.length) bad("no site plan or survey is imported"); viewer.fitObject(site); }
+  const d = a.radius ? a.radius * 2.4 : cam.position.distanceTo(t) || 100;
+  const n = northOf(bus.extra.geo).deg * Math.PI / 180;
+  if (a.top) cam.position.set(t.x - Math.sin(n) * d * 0.001, t.y + d, t.z + Math.cos(n) * d * 0.001); else if (a.center || a.radius) cam.position.set(t.x + d * 0.55, t.y + d * 0.5, t.z + d * 0.6);
+  cam.near = d / 500; cam.far = d * 60; cam.lookAt(t); cam.updateProjectionMatrix(); viewer.controls.update(); viewer.touch?.(); return { ok: true };
+}, { kind: "view" });
 let logisticsUI;
 const ensureLogistics=()=>logisticsUI ||= import("./logistics/browser.js").then(m=>m.installLogisticsUI({bus,viewer,run,downloadBlob})).catch(e=>{logisticsUI=null;throw e;});
 bus.register("logistics_preview",async(a,cmd,b)=>{await ensureLogistics();return bus.handlers.get("logistics_preview").run(a,cmd,b);},{kind:"view"});

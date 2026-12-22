@@ -2,7 +2,7 @@
 // keeps its wind; a cube and a turned box carry the loads they should), what counts as solid, and the command.
 import assert from "node:assert/strict"; import { createHash } from "node:crypto"; import { readFileSync } from "node:fs";
 import { designWind, wallCp, k2, cityNear, areaFactor } from "../src/wind/is875.js"; import { Tunnel } from "../src/wind/lbm.js"; import { SOURCE_SHA256 } from "../src/wind/lbm.wasm.js";
-import { voxelise, wallAxis, turn, BUILDING } from "../src/wind/voxel.js"; import { setupTunnel, runTunnel, windLoads, windVector } from "../src/wind/study.js"; import { splitScene } from "../src/wind/run.js";
+import { voxelise, wallAxis, turn, BUILDING } from "../src/wind/voxel.js"; import { setupTunnel, runTunnel, windLoads, windVector } from "../src/wind/study.js"; import { splitScene, siteWind } from "../src/wind/run.js";
 import { Bus } from "../src/core/bus.js"; import { installCore } from "../src/core/handlers.js";
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} against ${b} ± ${tol}`);
 
@@ -42,5 +42,7 @@ const bus = installCore(new Bus()), study = async (args) => { const r = bus.exec
 await assert.rejects(study({ quality: "code" }), /no building/); assert.ok(bus.execute({ name: "mass", args: { outline: [[0, 0], [30000, 0], [30000, 20000], [0, 20000]], height: 24000 }, actor: "human" }).ok); const rev = bus.rev;
 const c = await study({ quality: "code", from_deg: 0, vb: 50 }); assert.equal(c.base.tunnel_shear_kn, null); assert.equal(c.building.height_m, 24); assert.equal(c.wind.from, "N"); near(c.base.shear_kn, 0.95 * 0.72 * 30 * (0.6 * 50 ** 2 * (10 + 14 * 1.12)) / 1000, 45, "hand check: (0.7 + 0.25) Kd Ka pz A"); assert.ok(c.people === null);
 const all = await study({ quality: "code", directions: 4 }); assert.equal(all.envelope.directions.length, 4); assert.ok(all.assumed.some((x) => /47 m\/s is assumed/.test(x))); assert.equal(bus.rev, rev, "nothing in the project changes");
+{ // north is that of the site, also when only the shared coordinates are turned: walls 30 degrees off grid
+  assert.equal(siteWind({ extra: { geo: { anchor: { rotation_deg: 30 } } } }).orient_deg, 30); assert.equal(siteWind({ extra: { geo: { location: { lat: 10, lon: 20, orient_deg: 0, convergence_deg: 0.5 }, anchor: { rotation_deg: 30 } } } }).orient_deg, 29.5); assert.equal(siteWind({ extra: {} }).orient_deg, 0); }
 for (const [a, m] of [[{ quality: "best" }, /quality/], [{ directions: 3 }, /directions/], [{ from_deg: 500 }, /from_deg/], [{ vb: 1 }, /basic wind/], [{ ids: ["nope"] }, /no element/]]) await assert.rejects(study(a), m);
 console.log(`ok wind: IS 875 worked examples, cube force coefficient ${L.base.drag_coefficient} (code 0.95), turned building, empty tunnel, solids, command`);
