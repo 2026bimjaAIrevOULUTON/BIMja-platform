@@ -11,6 +11,20 @@
 <meta property="og:description" content="It's not AI BIM. It's agentic BIM. One building model from brief to handover, with AI agents working beside your team.">
 <meta property="og:image" content="https://2026bimjaairevouluton.github.io/BIMja-platform/brand/bimja-social-preview.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<script>
+// If the page's own style or code does not arrive (a page saved before an update, or the local app was stopped), never show the bare page: reload once, then say what to do. Not once the app runs: a tab with work in it is left alone.
+addEventListener("error", function (e) {
+  var t = e.target, d = document.documentElement, k = "bimja.part", local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), down = false;
+  if (window.bimja || window.__bimjaPart || !t || !(t.type === "module" || t.rel === "stylesheet")) return;
+  window.__bimjaPart = true; d.style.visibility = "hidden";
+  if (Date.now() - (sessionStorage.getItem(k) || 0) > 30000) { sessionStorage.setItem(k, Date.now()); return location.reload(); }
+  var b = document.createElement("div"); b.id = "partial"; b.setAttribute("role", "alert");
+  b.style.cssText = "visibility:visible;position:fixed;inset:0;z-index:999;display:grid;place-content:center;gap:14px;text-align:center;padding:24px;background:#050507;color:#f3f0ea;font:16px/1.5 system-ui";
+  b.innerHTML = "<b>BIMja could not load</b><span>" + (local ? "The app on this computer is not running. Start it with <code>npm run dev</code> in the BIMja folder. This page then opens by itself." : "Check your internet connection, then try again.") + "</span><button style='justify-self:center;padding:8px 16px;font:inherit' onclick='sessionStorage.removeItem(\"bimja.part\");location.reload()'>Try again</button>";
+  d.appendChild(b);
+  if (local) setInterval(function () { fetch("./?up=" + Date.now(), { cache: "no-store" }).then(function () { if (down) { sessionStorage.removeItem(k); location.reload(); } }, function () { down = true; }); }, 2000);
+}, true);
+</script>
 <link rel="stylesheet" href="./src/style.css">
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#050507">

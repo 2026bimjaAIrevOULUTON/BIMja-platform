@@ -60,10 +60,17 @@ const bus = installCore(new Bus()); await bus.scanReady; const run = (name, args
 const wall = (y) => ({ start: [0, y], end: [5000, y] });
 // three waiting changes, applied one after another (the second and third used to be refused in silence)
 const ps = [0, 3000, 6000].map((y) => run("wall", wall(y), ag).proposal); for (const id of ps) { const r = run("apply_proposal", { id }); assert.ok(r.ok, JSON.stringify(r.refusals)); } assert.equal(bus.model.elements.length, 3);
+// also when what they add is not an element: each gets the next id, which is not a different change
+for (const [name, list] of [["level", [{ name: "Up 1", elevation: 7000 }, { name: "Up 2", elevation: 10000 }, { name: "Up 3", elevation: 13000 }]], ["column", [{ at: [0, 0] }, { at: [3000, 0] }]], ["sheet", [{ kind: "plan", level: "L1", title: "One" }, { kind: "plan", level: "L2", title: "Two" }]], ["im_risk", [{ text: "One" }, { text: "Two" }]], ["im_hs", [{ hazard: "Edge" }, { hazard: "Dust" }]]]) {
+  const b = installCore(new Bus()), ids = list.map((a) => b.execute({ name, args: a, ...ag })); for (const p of ids) { assert.ok(p.proposal, name + JSON.stringify(p.refusals)); const r = b.execute({ name: "apply_proposal", args: { id: p.proposal } }); assert.ok(r.ok, name + JSON.stringify(r.refusals)); } }
 // a change to something touched since is refused, and the refusal reaches the person
 const p1 = run("set", { id: "W1", name: "A" }, ag).proposal; run("set", { id: "W1", name: "B" }); const r1 = run("apply_proposal", { id: p1 }); assert.equal(r1.ok, false); assert.equal(r1.refusals[0].code, "stale_rev"); assert.equal(bus.model.data.elements.W1.name, "B");
 // so is one that would now do something else
 const p2 = run("delete", { ids: ["W2"] }, ag).proposal; run("door", { wall: "W2", offset: 2500 }); assert.equal(run("apply_proposal", { id: p2 }).refusals[0].code, "stale_rev");
+// and one that keeps its ids and counts but would come out elsewhere
+{ const b = installCore(new Bus()); await b.scanReady; const go = (name, a, o = {}) => b.execute({ name, args: a, ...o }); for (const [start, end] of [[[0, 0], [6000, 0]], [[6000, 0], [6000, 4000]], [[6000, 4000], [0, 4000]], [[0, 4000], [0, 0]]]) go("wall", { start, end });
+  const f = go("floor", { from_walls: true }, ag), g = go("floor", { from_walls: true }, ag); assert.ok(f.proposal && g.proposal, JSON.stringify(f.refusals)); go("level", { name: "Roof", elevation: 9000 }); assert.ok(go("apply_proposal", { id: f.proposal }).ok, "an unrelated change does not matter");
+  go("move", { ids: b.model.elements.filter((e) => e.kind === "wall").map((e) => e.id), by: [20000, 0] }); const r = go("apply_proposal", { id: g.proposal }); assert.equal(r.refusals?.[0].code, "stale_rev"); assert.equal(b.model.elements.filter((e) => e.kind !== "wall").length, 1); }
 // nothing in the project is shared with a command's arguments, and an untouched element keeps its object
 const args = wall(9000), w1 = bus.model.data.elements.W1; run("wall", args); args.start[0] = 777; assert.ok(!JSON.stringify(bus.model.data).includes("777")); assert.equal(bus.model.data.elements.W1, w1);
 const snap = bus.snapshot(); run("wall", wall(12000), { dry_run: true }); assert.equal(run("wall", { start: [0, 0] }).ok, false); assert.equal(bus.snapshot(), snap, "dry runs and refusals leave the same bytes");

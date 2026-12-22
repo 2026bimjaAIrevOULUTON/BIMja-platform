@@ -6,10 +6,13 @@ export function installOfflineUI({ bus }) {
   const mb = (n) => `${Math.round(n / 1e6)} MB`;
   const gauge = async () => { if (!navigator.storage?.estimate) return ""; const e = await navigator.storage.estimate(); const p = await navigator.storage.persisted?.(); return `Using ${mb(e.usage || 0)} of ${mb(e.quota || 0)} on this device${p ? " · kept by the browser" : " · the browser may clear it if space runs low"}`; };
   let reg = null;
-  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("./sw.js").then((r) => { reg = r; }).catch(() => {});
+  // Only the built app works offline. With "npm run dev" the page would outlive the server and open without its style and code.
+  const dev = !!import.meta.env?.DEV, can = "serviceWorker" in navigator && !dev;
+  if (dev) { navigator.serviceWorker?.getRegistrations().then((all) => all.forEach((r) => r.unregister())).catch(() => {}); globalThis.caches?.keys().then((ks) => ks.forEach((k) => k.startsWith("bimja-runtime-") && caches.delete(k))).catch(() => {}); }
+  if (can && location.protocol !== "file:") navigator.serviceWorker.register("./sw.js").then((r) => { reg = r; }).catch(() => {});
   navigator.serviceWorker?.addEventListener("message", async (e) => { if (e.data?.type === "precached") info(`Available offline: ${e.data.done} files${e.data.failed ? ` (${e.data.failed} could not be fetched)` : ""}. ${await gauge()}`); });
   bus.register("offline", async (a) => {
-    if (!("serviceWorker" in navigator)) return { supported: false };
+    if (!can) return { supported: false, note: dev ? "The local app runs from this computer and needs no offline copy." : "This browser cannot keep an offline copy." };
     if (a.action === "status") return { supported: true, controlled: !!navigator.serviceWorker.controller, online: navigator.onLine, storage: await gauge() };
     const persisted = await navigator.storage?.persist?.().catch(() => false);
     const r = reg || (await navigator.serviceWorker.ready); (r.active || r.waiting || r.installing)?.postMessage({ type: "precache" });
