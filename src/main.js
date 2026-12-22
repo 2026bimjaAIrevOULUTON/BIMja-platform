@@ -91,27 +91,8 @@ async function loadUrl(url) {
 }
 
 // ---------- model tree ----------
-function renderTree(filter = "") {
-  const els = [...state.model.index.elements.values()];
-  const f = filter.trim().toLowerCase();
-  const match = (e) => !f || [e.name, e.ifcClass, e.globalId, e.storey, e.type].some((x) => String(x || "").toLowerCase().includes(f));
-  const storeys = [...state.model.index.storeys.map((s) => s.name), null];
-  let html = "";
-  for (const st of storeys) {
-    const inSt = els.filter((e) => (e.storey || null) === st && match(e)); if (!inSt.length) continue;
-    const byClass = {}; inSt.forEach((e) => (byClass[e.ifcClass] ||= []).push(e));
-    html += `<details ${f ? "open" : ""} open><summary>${esc(st || "Not on a storey")}<span class="count">${inSt.length}</span></summary>`;
-    for (const [cls, list] of Object.entries(byClass).sort()) {
-      html += `<details ${f ? "open" : ""} style="margin-left:10px"><summary>${esc(cls)}<span class="count">${list.length}</span></summary>`;
-      html += list.map((e) => `<div class="item${state.selected === e.id ? " sel" : ""}" data-id="${e.id}" title="${esc(e.globalId)}">${esc(e.name || "(no name)")}</div>`).join("");
-      html += `</details>`;
-    }
-    html += `</details>`;
-  }
-  $("#tree").innerHTML = html || `<p class="note">Nothing matches.</p>`;
-}
-$("#search").addEventListener("input", (e) => state.model && renderTree(e.target.value));
-$("#tree").addEventListener("click", (e) => { const it = e.target.closest(".item"); if (it) select(+it.dataset.id, true); });
+const renderTree = (filter = "") => window.__bimjaTree?.(filter); // drawn by src/app/layout-ui.js, by discipline and IFC class
+$("#search").addEventListener("input", (e) => renderTree(e.target.value));
 
 // ---------- selection & properties ----------
 function select(id, fly = false) {
@@ -230,28 +211,27 @@ $("#shot").onclick = () => { if (embedded) return toast("Screenshots download fr
 document.body.dataset.ws = "model";
 // Delivery stages on the rail; each stage shows its workspaces as sub-tabs. Workspaces keep their data-tab ids, so
 // anything that opens a workspace (code, agents, tests) still works and lands in the right stage.
-const STAGE_TABS = { brief: ["brief"], site: ["twin", "site"], design: ["create", "model"], coordinate: ["coord"], document: ["docs"], construct: ["4d", "qto"], handover: ["check", "ops"] };
-const TAB_STAGE = Object.fromEntries(Object.entries(STAGE_TABS).flatMap(([st, tabs]) => tabs.map((t) => [t, st]))); TAB_STAGE.log = "activity";
-const STAGE_TITLE = { brief: "Brief", site: "Site", design: "Design", coordinate: "Coordinate", document: "Document", construct: "Construct", handover: "Handover", activity: "Activity" };
+const STAGE_TABS = { brief: ["brief"], site: ["twin", "site"], design: ["create"], coordinate: ["coord"], document: ["docs"], construct: ["4d", "qto"], handover: ["check", "ops"] };
+const TAB_STAGE = Object.fromEntries(Object.entries(STAGE_TABS).flatMap(([st, tabs]) => tabs.map((t) => [t, st])));
 const lastTab = {};
 function showTab(tab, trusted) {
-  const stage = TAB_STAGE[tab] || "design"; const b = document.querySelector(`#subtabs button[data-tab="${tab}"], #logTab`);
-  if (trusted && document.body.dataset.ws === tab && document.body.dataset.stage === stage && !document.body.classList.contains("panel-off") && tab === "log") { document.body.classList.toggle("panel-off"); return; }
+  const stage = TAB_STAGE[tab] || (STAGE_TABS[document.body.dataset.stage] ? document.body.dataset.stage : "design"); // the model tree and the activity log belong to every phase
+  if (trusted && tab === "log" && document.body.dataset.ws === "log" && !document.body.classList.contains("panel-off")) { document.body.classList.add("panel-off"); return; }
   document.body.classList.remove("panel-off");
   if (document.body.dataset.ws === "4d" && tab !== "4d" && timeUI.date) timeUI.off(); // the 4D view belongs to the 4D workspace
-  document.body.dataset.ws = tab; document.body.dataset.stage = stage; lastTab[stage] = tab; if (tab !== "docs") $("#sheetPreview").hidden = true;
-  document.querySelectorAll("#tabs [data-stage]").forEach((x) => { const on = x.dataset.stage === stage; x.classList.toggle("on", on); x.setAttribute("aria-current", on ? "page" : "false"); });
+  document.body.dataset.ws = tab; document.body.dataset.stage = stage; if (TAB_STAGE[tab]) lastTab[stage] = tab; if (tab !== "docs") $("#sheetPreview").hidden = true;
+  document.querySelectorAll("#stageBar [data-goto]").forEach((x) => { const on = x.dataset.goto === stage; x.classList.toggle("on", on); x.setAttribute("aria-current", on ? "page" : "false"); });
   $("#logTab").classList.toggle("on", tab === "log");
-  document.querySelectorAll("#subtabs button").forEach((x) => { x.hidden = TAB_STAGE[x.dataset.tab] !== stage; x.classList.toggle("on", x.dataset.tab === tab); });
-  $("#subtabs").hidden = (STAGE_TABS[stage] || []).length < 2; $("#stageTitle").textContent = STAGE_TITLE[stage];
+  document.querySelectorAll("#subtabs button").forEach((x) => { x.hidden = x.dataset.tab !== "model" && TAB_STAGE[x.dataset.tab] !== stage; x.classList.toggle("on", x.dataset.tab === tab); });
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", p.dataset.pane === tab));
 }
+const showStage = (stage) => showTab(lastTab[stage] || STAGE_TABS[stage][0]);
 document.addEventListener("click", (e) => {
-  const st = e.target.closest("#tabs [data-stage]");
-  if (st) { const stage = st.dataset.stage; if (e.isTrusted && document.body.dataset.stage === stage && !document.body.classList.contains("panel-off")) { document.body.classList.toggle("panel-off"); return; } showTab(lastTab[stage] || STAGE_TABS[stage][0], e.isTrusted); return; }
+  const st = e.target.closest("#stageBar [data-goto]");
+  if (st) { const stage = st.dataset.goto; if (e.isTrusted && document.body.dataset.stage === stage && !document.body.classList.contains("panel-off")) { document.body.classList.add("panel-off"); return; } if (STAGE_TABS[stage]) showStage(stage); return; }
   const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab, e.isTrusted);
 });
-window.__bimjaShowStage = (stage) => showTab(lastTab[stage] || STAGE_TABS[stage][0]);
+window.__bimjaShowStage = showStage;
 showTab("model");
 $("#file").onchange = async (e) => { const f = e.target.files[0]; if (f) await loadBytes(await f.arrayBuffer(), f.name); e.target.value = ""; };
 async function buildLandmark(id) {
@@ -442,7 +422,7 @@ import("./app/server-ui.js").then((m) => m.installServerUI({ bus, toast })).catc
   const click = () => { first(); load(true); }, onState = () => { if (window.__bimjaAgent?.chat) { first(); load(true); } };
   fab.addEventListener("click", click); addEventListener("keydown", key); window.addEventListener("bimja-agent-state", onState); onState();
 }
-import("./app/shell-ui.js").then((m) => m.installShellUI({ bus, viewer, run, toast, download, plan })).catch((e) => console.error("BIMja shell UI failed to load", e)); // icons, folding sections, views, storyboard: off the first-load budget
+import("./app/shell-ui.js").then((m) => m.installShellUI({ bus, viewer, run, toast, download, plan, state, select })).catch((e) => console.error("BIMja shell UI failed to load", e)); // icons, folding sections, views, storyboard: off the first-load budget
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
 for (const r of REGISTRY) window.bimja[r.name] = (args = {}, opts = {}) => window.bimja.run(r.name, args, opts);

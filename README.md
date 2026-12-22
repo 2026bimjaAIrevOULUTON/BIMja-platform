@@ -33,7 +33,7 @@ Each delivery phase has a lead agent: Planner, Surveyor, Architect, Coordinator,
 ## Try it in one minute
 
 1. Open the [live app](https://2026bimjaairevouluton.github.io/BIMja-platform/).
-2. Open your own model with **Open IFC** (from Revit, use *Export → IFC*), or pick one from **Samples**.
+2. Open your own model with **Import** (from Revit, use *Export → IFC*), or pick one from **Samples**.
 3. To see a full delivery, go to **1. Brief**, choose **Data centre: Abilene TX 24 MW (client X pilot)** under *Run the delivery*, and press **Run with the team**. The agents take the sample from brief to handover while you watch each phase.
 4. Move through the phases on the bar along the top: **Brief → Site → Design → Coordinate → Document → Construct → Handover**.
 5. Press `Ctrl+K` (`⌘K` on Mac) to search for and run any command.
