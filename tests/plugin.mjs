@@ -15,6 +15,13 @@ const script = server.args[0].replace("${CLAUDE_PLUGIN_ROOT}", root); assert.ok(
 assert.match(readFileSync(join(root, "skills", "bimja", "SKILL.md"), "utf8"), /^---\nname: bimja\ndescription: /);
 assert.ok(!/from "(?!node:)/.test(readFileSync(script, "utf8")), "the launcher imports nothing outside Node, so it runs from the plugin cache");
 
+// the downloadable files in plugin/download are what scripts/pack-plugin.mjs makes from plugin/ today
+const { packs } = await import("../scripts/pack-plugin.mjs");
+for (const [name, data] of Object.entries(packs())) assert.ok(existsSync(join(root, "download", name)) && readFileSync(join(root, "download", name)).equals(data), `plugin/download/${name} is out of date: run node scripts/pack-plugin.mjs`);
+const bundle = JSON.parse(readFileSync(join(root, "mcpb", "manifest.json"), "utf8"));
+assert.equal(bundle.version, manifest.version, "the desktop bundle and the plugin carry the same version");
+assert.equal(bundle.server.mcp_config.env.BIMJA_HOME, "${user_config.bimja_folder}"); assert.equal(bundle.user_config.bimja_folder.type, "directory");
+
 function client(args, env, cwd) {
   const p = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "ignore"] });
   const waiting = new Map(), notes = []; let n = 0;
@@ -50,4 +57,10 @@ try {
   assert.match(init.result.instructions, /skills[\\/]bimja[\\/]SKILL\.md/);
   assert.ok((await c2.call("tools/list", {})).result.tools.length > 100);
 } finally { c2.p.kill(); }
+// the desktop bundle's way in: the folder comes from BIMJA_HOME, and --compact reaches the real server
+const c3 = client([join(cache, "bimja", "launch.mjs"), "--headless", "--compact"], { ...env, BIMJA_HOME: REPO, BIMJA_HOME_FILE: join(empty, "none.json") }, empty);
+try {
+  await c3.call("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "test-agent" }, capabilities: {} });
+  const names = (await c3.call("tools/list", {})).result.tools.map((t) => t.name); assert.ok(names.length < 10 && names.includes("bimja_commands"), names.join());
+} finally { c3.p.kill(); }
 console.log("ok plugin: manifests valid, launcher finds BIMja or offers bimja_setup, hands over without a restart, remembers the folder");

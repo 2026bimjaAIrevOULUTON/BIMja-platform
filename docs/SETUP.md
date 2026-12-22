@@ -85,6 +85,26 @@ The chat needs no API key. It is your normal Claude Code use, on your Claude pla
 
 If you start Claude Code inside the repository and also have the plugin, turn one of the two `bimja` servers off under `/mcp`.
 
+### Which chats can use BIMja on your PC, and the files to load
+BIMja runs on your own computer, so a chat can only drive it if the chat's program also runs on your computer. The two downloadable files in `plugin/download/` are small: they hold the launcher and the skill, and use your copy of this repository.
+
+| Chat | Works with BIMja on your PC? | What to load |
+|---|---|---|
+| Claude Code (terminal, VS Code) | Yes | The plugin: the two `/plugin` lines above |
+| Claude desktop app (Windows 10 version 1903 or later, macOS) | Yes | `plugin/download/bimja.mcpb`: Settings → Extensions → install the file, then pick your BIMja folder |
+| Codex, the ChatGPT coding agent (CLI, IDE, ChatGPT desktop app) | Yes | The `[mcp_servers.bimja]` lines under **Codex** below |
+| Cursor, VS Code with Copilot | Yes | The sections below |
+| claude.ai in the browser, Claude mobile | No | Their connectors are called from Anthropic's servers, which cannot reach a program on your PC. They need a public HTTPS address |
+| chatgpt.com in the browser, ChatGPT mobile | No | Same: custom connectors must be a public HTTPS address |
+
+`plugin/download/bimja-plugin.zip` is the Claude Code plugin folder as one file, for a place that takes a plugin as a zip. Its tools only work where the plugin runs on the same computer as your BIMja folder.
+
+Putting BIMja behind a public address so the browser chats can reach it is possible, but it opens a door from the internet to the models on your PC. Do not do it for a project under an NDA without a clear decision and proper sign-in. It is not set up here.
+
+Usage: none of this needs an API key. Each chat counts against the plan of the service it belongs to (your Claude plan for Claude Code and the Claude app, your ChatGPT plan for Codex).
+
+After changing anything in `plugin/`, run `node scripts/pack-plugin.mjs` to rebuild the two files (a test fails otherwise).
+
 ### Claude Code
 The repository already contains `.mcp.json`. Start Claude Code in the repository folder and approve the `bimja` server when asked. It uses your local app when it is there. The config is:
 
