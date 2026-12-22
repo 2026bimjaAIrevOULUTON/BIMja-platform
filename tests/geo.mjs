@@ -1,4 +1,5 @@
 // Georef gate: proj4js agrees with PROJ (pyproj) within 1 mm for known points; the CRS and anchor survive an IFC round trip.
+import { fileURLToPath } from "node:url";
 import assert from "assert/strict"; import { execFileSync } from "child_process";
 import * as WebIFC from "web-ifc";
 import { definitionFor, localToMap, mapToLocal, mapToWgs84, wgs84ToMap, readIfcGeoref } from "../src/geo/geo.js";
@@ -20,7 +21,7 @@ for (const p of [[0, 0, 0], [12.5, -3.2, 4], [-100, 250, 0]]) { const back = map
 // CRS survives the IFC round trip
 const b = installCore(new Bus()); b.execute({ name: "walls", args: { points: [[0,0],[5000,0],[5000,5000],[0,5000]], closed: true } });
 const geo = { crs: "EPSG:32643", anchor }; const ifc = exportIFC(b.model, { geo });
-const api = await createApi(new URL("../node_modules/web-ifc/", import.meta.url).pathname); const m = openModel(api, new TextEncoder().encode(ifc));
+const api = await createApi(fileURLToPath(new URL("../node_modules/web-ifc/", import.meta.url))); const m = openModel(api, new TextEncoder().encode(ifc));
 const g = readIfcGeoref(api, m.modelID, WebIFC); assert.equal(g.crs, "EPSG:32643");
 for (const k of ["easting", "northing", "height", "scale"]) assert.ok(Math.abs(g.anchor[k] - anchor[k]) < 1e-6, k); assert.ok(Math.abs(g.anchor.rotation_deg - anchor.rotation_deg) < 1e-6);
 assert.equal(readIfcGeoref(api, openModel(api, new TextEncoder().encode(exportIFC(b.model))).modelID, WebIFC), null, "no CRS stays no CRS");

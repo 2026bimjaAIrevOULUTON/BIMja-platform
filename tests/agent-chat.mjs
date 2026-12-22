@@ -2,6 +2,7 @@
 // tab. Checks: the chat turn streams, the agent's commands run on the tab's bus as agent:chat (proposals in review
 // mode, applied in direct mode), refusals come back typed, the conversation resumes, notes are remembered, the MCP
 // endpoint refuses callers without the token or from a web page, and the parsers read both programs' JSON lines.
+import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process"; import assert from "assert/strict"; import { mkdtempSync, readFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 import WebSocket from "ws";
 import { Bus } from "../src/core/bus.js"; import { installCore } from "../src/core/handlers.js";
@@ -33,8 +34,8 @@ assert.equal((await handleMcp({ id: 1, method: "tools/call", params: { name: "bi
 
 // ---- end to end ----
 const state = mkdtempSync(join(tmpdir(), "bimja-agent-"));
-const fake = new URL("./fixtures/fake-agent-cli.mjs", import.meta.url).pathname;
-const p = spawn(process.execPath, [new URL("../mcp/bimja-agent.mjs", import.meta.url).pathname, "--app", "http://localhost:5173/", "--state", state, "--provider", "claude"],
+const fake = fileURLToPath(new URL("./fixtures/fake-agent-cli.mjs", import.meta.url));
+const p = spawn(process.execPath, [fileURLToPath(new URL("../mcp/bimja-agent.mjs", import.meta.url)), "--app", "http://localhost:5173/", "--state", state, "--provider", "claude"],
   { env: { ...process.env, BIMJA_AGENT_CLAUDE_BIN: fake, BIMJA_AGENT_CODEX_BIN: "bimja-no-such-program" }, stdio: ["ignore", "ignore", "pipe"] });
 const link = await new Promise((res, rej) => { let s = ""; p.stderr.on("data", (d) => { s += d; const m = s.match(/#bimja=(ws:\/\/127\.0\.0\.1:(\d+)\/[\w-]+)/); if (m) res({ url: m[1], port: +m[2] }); }); p.on("exit", () => rej(new Error("companion exited: " + s))); });
 try {

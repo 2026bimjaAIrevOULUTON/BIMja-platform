@@ -1,4 +1,5 @@
 // BCF gate: export -> import is identical; every XML validates against the official BCF 2.1 XSDs; bad input returns errors, never throws.
+import { fileURLToPath } from "node:url";
 import assert from "assert/strict"; import fs from "fs"; import { execFileSync } from "child_process";
 import { exportBCF, importBCF } from "../src/coord/bcf.js";
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -15,8 +16,8 @@ const bytes = exportBCF(topics); assert.deepEqual(bytes, exportBCF(topics), "det
 const back = await importBCF(bytes); assert.ok(back.ok, back.errors?.join());
 assert.deepEqual(back.topics.sort((a, b) => a.guid.localeCompare(b.guid)), JSON.parse(JSON.stringify(topics)), "export -> import is identical");
 // XSD validation with xmllint against buildingSMART schemas
-const xsd = execFileSync("bash", [new URL("../ci/fetch_bcf_xsd.sh", import.meta.url).pathname]).toString().trim();
-const dir = new URL("../dist-test/bcf-out/", import.meta.url).pathname; fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+const xsd = execFileSync("bash", [fileURLToPath(new URL("../ci/fetch_bcf_xsd.sh", import.meta.url))]).toString().trim();
+const dir = fileURLToPath(new URL("../dist-test/bcf-out/", import.meta.url)); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(dir + "issues.bcfzip", bytes); execFileSync("python3", ["-c", `import zipfile;zipfile.ZipFile('${dir}issues.bcfzip').extractall('${dir}x')`]);
 let n = 0; const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
 for (const f of walk(dir + "x")) {

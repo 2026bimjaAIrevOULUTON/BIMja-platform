@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -37,7 +38,7 @@ let exported=run('cobie',{format:'json'});assert.equal(exported.summary.System,1
 const text=exportIFC(b.model);const space=+text.match(/#(\d+)=IFCSPACE\(/i)[1],part=+text.match(/#(\d+)=IFCPUMP\(/i)[1];const max=Math.max(...[...text.matchAll(/#(\d+)=/g)].map(m=>+m[1]));
 const extra=`#${max+1}=IFCSYSTEM('0000000000000000000001',$,'CHW',$,$);\n#${max+2}=IFCRELASSIGNSTOGROUP('0000000000000000000002',$,$,$,(#${part}),$,#${max+1});\n#${max+3}=IFCRELREFERENCEDINSPATIALSTRUCTURE('0000000000000000000003',$,$,$,(#${part}),#${space});\n`;
 const ifc=text.replace(/ENDSEC;\s*END-ISO-10303-21;/,extra+'ENDSEC;\nEND-ISO-10303-21;');
-const api=await createApi(new URL('../node_modules/web-ifc/',import.meta.url).pathname),m=openModel(api,new TextEncoder().encode(ifc));
+const api=await createApi(fileURLToPath(new URL('../node_modules/web-ifc/', import.meta.url))),m=openModel(api,new TextEncoder().encode(ifc));
 rows=cobieSheets(m.index.elements,{});assert.ok(rows.System.length);const component=rows.Component.find(r=>r[0]==='Pump');assert.ok(component);assert.notEqual(component[4],'n/a');api.CloseModel(m.modelID);
 fs.mkdirSync('dist-test',{recursive:true});
 const pdf=toPDF([{w:210,h:297,items:[{t:'text',text:'BIMja café £ 123',at:[10,20],h:5},{t:'text',text:'Bold embedded',at:[10,30],h:5,bold:true}]}]);

@@ -1,6 +1,7 @@
 // Agent link gate: an agent finds the open tab, opens the app only when there is none, two agents share one tab, the port
 // passes on when its holder ends, and nothing gets in without the pairing key. Plus the bus rules the link relies on:
 // waiting changes stay applicable while they still do what was shown, and redraws are batched.
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict"; import { createHmac } from "node:crypto"; import { createServer } from "node:net"; import { spawn } from "node:child_process"; import readline from "node:readline";
 import { mkdtempSync, rmSync, statSync, readFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import WebSocket from "ws";
 import { openLink } from "../mcp/link.mjs"; import { Bus } from "../src/core/bus.js"; import { installCore } from "../src/core/handlers.js";
@@ -49,7 +50,7 @@ try {
   const c = await mk("agent", { port: p2 }); assert.ok(!c.url.includes("~pair")); const t5 = tab({ url: c.url.match(/ws:.*$/)[0] }); await until(() => t5.hello); assert.equal(t5.hello.pair, undefined); c.close(); squat.close();
 
   // the MCP server: compact tools, a batch in one call, short replies, and it leaves when its client does
-  const srv = spawn(process.execPath, [new URL("../mcp/bimja-mcp.mjs", import.meta.url).pathname, "--port", String(await freePort()), "--no-launch", "--compact"], { stdio: ["pipe", "pipe", "ignore"] });
+  const srv = spawn(process.execPath, [fileURLToPath(new URL("../mcp/bimja-mcp.mjs", import.meta.url)), "--port", String(await freePort()), "--no-launch", "--compact"], { stdio: ["pipe", "pipe", "ignore"] });
   const w = new Map(); let n = 0; readline.createInterface({ input: srv.stdout }).on("line", (l) => { const x = JSON.parse(l); w.get(x.id)?.(x.result); }); const rpc = (method, params = {}) => new Promise((r) => { w.set(++n, r); srv.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: n, method, params }) + "\n"); });
   await rpc("initialize", { clientInfo: { name: "t" } }); assert.deepEqual((await rpc("tools/list")).tools.map((x) => x.name), ["bimja_connect", "bimja_batch", "bimja_commands"]);
   assert.match((await rpc("tools/call", { name: "bimja_connect", arguments: { launch: false } })).content[0].text, /No BIMja tab is open/);
