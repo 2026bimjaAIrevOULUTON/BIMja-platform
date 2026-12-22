@@ -1,6 +1,7 @@
 // App shell: tool icons, collapsible panel sections, standard views, keyboard help, the start screen, and the
 // storyboard with its full-screen presentation. Everything that changes the project goes through a bus command.
 import { SAMPLE_HOUSE, SAMPLE_FRAME } from "./sample-house.js";
+import { installLayoutUI } from "./layout-ui.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -38,7 +39,8 @@ const ICONS = {
 };
 for (const k in ICONS) ICONS[k] = ICONS[k].replace(/(\.\d)00/g, "$1");
 
-export function installShellUI({ bus, viewer, run, toast, download, plan }) {
+export function installShellUI({ bus, viewer, run, toast, download, plan, state, select }) {
+  installLayoutUI({ bus, viewer, run, toast, state, select });
   // ---------- tool icons ----------
   document.querySelectorAll("[data-ico]").forEach((b) => { const d = ICONS[b.dataset.ico]; if (!d) return; const label = b.textContent.trim();
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><span>${esc(label)}</span>`; });

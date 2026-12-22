@@ -1,5 +1,14 @@
 # Status
 
+## Update: 22 December 2026 (layout by phase)
+
+- **Phases only on top.** The left rail is gone; the seven phases are the bar along the top. The row under it holds the workspaces of the phase, **Tools** (every tool of the phase in one menu) and the phase's own buttons: Wind under Site, Live render and Present under Document, 4D logistics under Construct. Drawings (linked DWGs) stays in every phase.
+- **Model tree by discipline.** The left panel's Model tree lists opened IFC elements and modelled elements together: discipline, IFC class, elements. Elements of a class are listed only when the class is opened. **Data** on a class shows every property set and parameter the class carries, how many elements have each and the values seen (`src/app/layout-ui.js`, `tests/layout.mjs`).
+- **View cube** top right turns with the camera; a face gives that view, **3D** the angled view. It replaces the 3D, Top, Front and Side buttons.
+- **Import** is one button: IFC, BIMja project, DWG, DXF, survey files, point clouds, BCF, P6 or MS Project XML, PDF. It says that FBX, DWFx, SAT, SKP, Fragments and glTF are not read.
+- **Settings** holds the ArcGIS key. With a key the ground is Esri's satellite picture; without one it is the OpenStreetMap street map (was: Sentinel-2). The free Sentinel-2 picture (10 m) and NASA's daily picture are choices under Site, Map context. A key Esri refuses falls back to the street map.
+- Not tried on a real map service from the build container (blocked there); the map tests use stand-ins. Not tried with a very heavy IFC.
+
 ## Update: 22 December 2026 (the app rests when nothing changes)
 
 - **Drawing.** The 3D view was drawn 60 times a second even when empty and untouched. It is now drawn only when the camera, the model or a setting changes (`src/draw-loop.js`), and not in a hidden tab. While the view moves, a graphics chip that cannot keep up gets a coarser picture, and the full one as it stops. Gates: `tests/draw-loop.mjs`, `tests/idle-browser.mjs`.

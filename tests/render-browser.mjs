@@ -52,11 +52,11 @@ try{
       assert.equal(result.caps.qualityDisabled,true);assert.equal(result.pngHeader,"data:image/png;base64,");
       assert.equal(result.denied,false);assert.equal(result.frames,2);assert.equal(result.incomplete,false);
       assert.deepEqual(remote,[],"implicit network assets");assert.deepEqual(errors,[]);
-      await page.click("#renderWorkspace");
+      await page.evaluate(() => window.__bimjaShowStage("document")); await page.click("#renderWorkspace");
       await page.selectOption('#renderDialog [name=mode]',"realtime");
       await page.click('#renderDialog [data-live]');
       await page.waitForFunction(()=>!document.querySelector("#renderDialog").open);
-      await page.click("#renderWorkspace");
+      await page.evaluate(() => window.__bimjaShowStage("document")); await page.click("#renderWorkspace");
       assert.equal(await page.locator('[data-download-still]').isDisabled(),true);
       await page.fill('#renderDialog [name=width]',"320");await page.fill('#renderDialog [name=height]',"240");
       let downloads=0;page.on("download",()=>downloads++);

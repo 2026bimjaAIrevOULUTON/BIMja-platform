@@ -35,9 +35,10 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   // ---------- map context ----------
   const KEY = "bimja.esri", stored = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* storage blocked: this visit only */ } return null; };
   let satKey = stored(KEY) || ""; if (stored("bimja.ground")) $("#ctxImagery").checked = false; // a person who turned the online map off keeps it off
-  const SOURCES = ["satellite", "sentinel", "nasa", "osm"], chosen = stored("bimja.source"); if (SOURCES.includes(chosen)) $("#ctxSource").value = chosen;
+  const SOURCES = ["satellite", "sentinel", "nasa", "osm"], chosen = stored("bimja.source"); $("#ctxSource").value = SOURCES.includes(chosen) && (chosen !== "satellite" || satKey) ? chosen : satKey ? "satellite" : "osm"; // Esri's pictures with the person's key, the street map without one
   const wanted = () => $("#ctxImagery").checked && $("#ctxSource").value;
-  const showKey = () => { $("#ctxKeyRow").hidden = $("#ctxSource").value !== "satellite"; $("#ctxKey").placeholder = satKey ? "ArcGIS key saved in this browser" : "Your ArcGIS key, for sharp pictures"; };
+  const showKey = () => { $("#ctxSource").options[0].disabled = !satKey; $("#ctxKey").placeholder = satKey ? "ArcGIS key saved in this browser" : "Your ArcGIS key, for sharp pictures";
+    $("#setMapNow").textContent = satKey ? "An ArcGIS key is saved in this browser: the ground shows Esri’s satellite pictures." : "No ArcGIS key yet: the ground shows the OpenStreetMap street map."; $("#ctxKeyClear").hidden = !satKey; };
   const say = (t) => { $("#ctxInfo").textContent = t; };
   let round = 0, reading = null, floorY = 0; // floorY: height of the ground picture in the view
   const groundMat = (lift = 0) => new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 32 - lift }); // behind site lines a few cm above it, also from far away
@@ -54,7 +55,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   /** Draws one ground picture and says what it is: source, date and size of a pixel. A source that gives nothing hands over to the next, so the ground is never blank without a reason. */
   async function drawGround(source, g, radius_m, y0, mine, credit) {
     const live = () => mine === round, next = async (to, why) => { if (!live()) return; toast(why); clearGround(); await drawGround(to, g, radius_m, y0, mine, credit); };
-    if (source === "satellite" && !satKey) source = "sentinel";
+    if (source === "satellite" && !satKey) source = "osm";
     if (source === "sentinel") {
       say("Looking for the latest clear satellite picture…"); reading = new AbortController(); const { signal } = reading, slow = setTimeout(() => reading?.signal === signal && reading.abort(), 60000);
       try {
@@ -75,7 +76,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
     }
     const sat = source === "satellite", T = tilesAround(g, radius_m, null, { satelliteKey: sat ? satKey : null }); say(sat ? "Reading Esri’s satellite pictures…" : "Reading the street map…"); credit(T.attribution);
     const n = await layTiles(T.tiles, y0, mine); if (!live()) return;
-    if (!n) { credit(null); if (sat) return next("sentinel", "Esri’s pictures did not load. Check your ArcGIS key. Showing the latest open satellite picture."); say("The street map did not load. Check your connection."); return toast("The map did not load. Check your connection."); }
+    if (!n) { credit(null); if (sat) return next("osm", "Esri’s pictures did not load. Check your ArcGIS key in Settings. Showing the street map."); say("The street map did not load. Check your connection."); return toast("The map did not load. Check your connection."); }
     // linked drawings that reach beyond the chosen radius get a wider, coarser picture underneath, so that none of them hangs over a blank ground
     const wide = Math.min(5000, bus.dwgReach || 0); if (wide > radius_m * 1.15) await layTiles(tilesAround(g, wide, null, { satelliteKey: sat ? satKey : null }).tiles, y0 - 0.05, mine, -8); if (!live()) return;
     if (!sat) return say("OpenStreetMap: a drawn street map, not a photograph. Not survey accurate.");
@@ -118,7 +119,8 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   }, { kind: "view" });
   $("#ctxImagery").onchange = () => { stored("bimja.ground", $("#ctxImagery").checked ? "" : "off"); mapContext(); }; $("#ctxBuildings").onchange = () => mapContext();
   $("#ctxSource").onchange = () => { const v = $("#ctxSource").value; stored("bimja.source", v); showKey(); if (!$("#ctxImagery").checked) return; mapContext(); if (v === "nasa" && geo()?.location) run("camera", { center: [0, 0], radius: 40000, top: true }); };
-  $("#ctxKeySave").onclick = () => { satKey = $("#ctxKey").value.trim(); stored(KEY, satKey); $("#ctxKey").value = ""; showKey(); toast(satKey ? "Key saved in this browser only" : "Key removed"); mapContext(); }; showKey();
+  const setKey = (k) => { satKey = k; stored(KEY, satKey); $("#ctxKey").value = ""; $("#ctxSource").value = satKey ? "satellite" : "osm"; stored("bimja.source", $("#ctxSource").value); showKey(); toast(satKey ? "Key saved in this browser only" : "Key removed"); mapContext(); };
+  $("#ctxKeySave").onclick = () => setKey($("#ctxKey").value.trim()); $("#ctxKeyClear").onclick = () => setKey(""); showKey();
 
   // ---------- city context: OpenStreetMap -> layered commands ----------
   const BUNDLED = [{ file: "context/agra-taj-mahal.osm", minlat: 27.163, minlon: 78.029, maxlat: 27.187, maxlon: 78.056 }];

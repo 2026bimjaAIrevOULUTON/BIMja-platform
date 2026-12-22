@@ -33,10 +33,8 @@ export function installTeamUI({ bus, run, toast, sim }) {
   }
   async function renderStages() {
     const r = await run("delivery_status", {}, { quiet: true }); if (!r.ok) return; const cur = document.body.dataset.stage;
-    $("#stageBar").innerHTML = r.data.stages.map((s, i) => `<button data-goto="${s.id}" data-status="${s.status}" class="${s.id === cur ? "on" : ""}" title="${esc(s.title)}: ${s.status.replace("_", " ")} · lead: ${esc(s.lead)}"><b>${i + 1}. ${esc(s.title)}</b><small>${esc(s.lead)}</small></button>`).join("");
-    for (const s of r.data.stages) document.querySelector(`#tabs i.st[data-st="${s.id}"]`)?.setAttribute("data-status", s.status);
+    $("#stageBar").innerHTML = r.data.stages.map((s, i) => `<button data-goto="${s.id}" data-stage="${s.id}" data-status="${s.status}" class="${s.id === cur ? "on" : ""}" title="${esc(s.title)}: ${s.status.replace("_", " ")} · lead: ${esc(s.lead)}"><b>${i + 1}. ${esc(s.title)}</b><small>${esc(s.lead)}</small></button>`).join("");
   }
-  $("#stageBar").onclick = (e) => { const b = e.target.closest("[data-goto]"); if (b) window.__bimjaShowStage(b.dataset.goto); };
   $("#briefSave").onclick = async () => { const r = await run("project_brief", { name: $("#briefName").value || undefined, client: $("#briefClient").value || undefined, type: $("#briefType").value, ...($("#briefLod").value ? { lod_target: +$("#briefLod").value } : {}) }); toast(r.ok ? "Brief saved" : r.refusals[0].message); };
   $("#teamAssemble").onclick = async () => { const r = await run("team_assemble", { type: $("#briefType").value }); toast(r.ok ? `${r.data.size} agents assembled for ${PROJECT_TYPES[r.data.type].title.toLowerCase()}` : r.refusals[0].message); };
   $("#teamAdd").onclick = async () => { const id = $("#teamAddRole").value; if (!id) return; const r = await run("team_assemble", { type: bus.extra.team?.type || $("#briefType").value, add: [id] }); if (!r.ok) toast(r.refusals[0].message); };
@@ -105,7 +103,7 @@ export function installTeamUI({ bus, run, toast, sim }) {
 
   let pend = null; const refresh = () => { clearTimeout(pend); pend = setTimeout(() => { renderBrief(); renderTeam(); renderStages(); }, 80); };
   bus.on((ev) => { if (ev.type === "applied") { if (ev.entry?.actor?.startsWith("agent:")) { busy.set(ev.entry.actor, Date.now()); setTimeout(refresh, 2600); } refresh(); } });
-  document.addEventListener("click", (e) => { if (e.target.closest("#tabs, #subtabs, #stageBar")) setTimeout(renderStages, 0); });
+  document.addEventListener("click", (e) => { if (e.target.closest("#subtabs, #stageBar")) setTimeout(renderStages, 0); });
   refresh();
   return { runDelivery, renderStages };
 }

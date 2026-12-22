@@ -41,9 +41,6 @@ addEventListener("error", function (e) {
     <button class="btn agents" id="pauseAgents" title="Pause agents (P)">Agents: on</button>
     <span class="sep"></span>
     
-<button class="btn" id="logisticsWorkspace">4D logistics</button>
-<button class="btn" id="renderWorkspace">Live render</button>
-<button class="btn" id="presentBtn" title="Storyboard and presentation: save views as scenes, then play them full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM9 20h6M12 16v4M10 8.5v4l3.5-2z"/></svg>Present</button>
     <button class="btn" id="saveProject" title="Save project (.bimja.json)">Save</button>
     <label class="btn" id="openProject" title="Open project (.bimja.json)">Open<input type="file" id="projectFile" accept=".json" hidden></label>
     <select id="sample" title="Sample models">
@@ -58,24 +55,16 @@ addEventListener("error", function (e) {
         <option value="landmark:vitra">Vitra Fire Station</option>
       </optgroup>
     </select>
-    <label class="btn primary">Open IFC<input type="file" id="file" accept=".ifc" hidden></label>
+    <button class="btn primary" id="importBtn" title="Bring a file in: IFC, a BIMja project, drawings, survey, scans and more">Import</button><input type="file" id="file" accept=".ifc" hidden>
+    <button class="btn icon" data-tab="log" id="logTab" title="Activity: who did what, and agent proposals" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 3M12 21a9 9 0 110-18 9 9 0 010 18z"/></svg><span id="propCount" class="badge" hidden></span></button>
+    <button class="btn icon" id="settingsBtn" title="Settings: map key and map source" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg></button>
   </div>
 </header>
-<div id="stageBar" role="navigation" aria-label="Delivery progress"></div>
+<div id="stageBar" role="navigation" aria-label="Delivery phases"></div>
+<div id="phaseBar"><div id="subtabs" role="tablist"><button data-tab="model" class="on">Model tree</button><button data-tab="create">Create</button><button data-tab="site">Survey and terrain</button><button data-tab="twin">Location, context and climate</button><button data-tab="coord">Clash and federation</button><button data-tab="check">Asset data</button><button data-tab="4d">4D</button><button data-tab="qto">5D</button><button data-tab="docs">Sheets and deliverables</button><button data-tab="brief">Brief</button><button data-tab="ops">Live twin</button></div><button class="btn" id="phaseToolsBtn" aria-haspopup="true" title="Every tool of this phase">Tools ▾</button><button class="btn" id="logisticsWorkspace">4D logistics</button><button class="btn" id="renderWorkspace">Live render</button><button class="btn" id="presentBtn" title="Storyboard and presentation: save views as scenes, then play them full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM9 20h6M12 16v4M10 8.5v4l3.5-2z"/></svg>Present</button><button class="btn" id="windBtn" title="Wind tunnel: air flow, pressures and design loads on the model">Wind</button><button class="btn" id="dwgBtn" title="Drawings: add DWG files and show, hide, zoom to or remove each one">Drawings</button></div>
+<div id="phaseMenu" hidden></div>
 <main id="app">
-  <nav id="tabs" class="rail" aria-label="Delivery stages">
-    <button data-stage="brief" title="Brief: Project, team and information requirements"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/></svg><span>Brief</span><i class="st" data-st="brief"></i></button>
-    <button data-stage="site" title="Site: Survey, location, city context and climate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19l5-8 4 5 3-4 6 7zM3 21h18"/></svg><span>Site</span><i class="st" data-st="site"></i></button>
-    <button data-stage="design" class="on" title="Design: Model by discipline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg><span>Design</span><i class="st" data-st="design"></i></button>
-    <button data-stage="coordinate" title="Coordinate: Federation, clashes and issues"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v10M16 10v10M4 8h8M12 16h8M14 4l-4 4M10 20l4-4"/></svg><span>Coordinate</span><i class="st" data-st="coordinate"></i></button>
-    <button data-stage="document" title="Document: Drawing packs and deliverables"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h5"/></svg><span>Document</span><i class="st" data-st="document"></i></button>
-    <button data-stage="construct" title="Construct: 4D sequence and 5D cost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6M17 14v6M14 17h6"/></svg><span>Construct</span><i class="st" data-st="construct"></i></button>
-    <button data-stage="handover" title="Handover: Asset data, O&M and the live twin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10M4 4h9M4 20h16"/></svg><span>Handover</span><i class="st" data-st="handover"></i></button>
-    <span class="rail-gap"></span>
-    <button data-tab="log" id="logTab" title="Activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 3M12 21a9 9 0 110-18 9 9 0 010 18z"/></svg><span>Activity</span><span id="propCount" class="badge" hidden></span></button>
-  </nav>
   <section id="panel">
-    <div id="stageHead"><div id="stageTitle"></div><div id="subtabs" role="tablist"><button data-tab="model" class="on">Model</button><button data-tab="create">Create</button><button data-tab="site">Survey and terrain</button><button data-tab="twin">Location, context and climate</button><button data-tab="coord">Clash and federation</button><button data-tab="check">Asset data</button><button data-tab="4d">4D</button><button data-tab="qto">5D</button><button data-tab="docs">Drawings</button><button data-tab="brief">Brief</button><button data-tab="ops">Live twin</button></div></div>
     <div data-pane="brief" class="pane">
       <h2 class="pane-title">Brief</h2>
       <div class="row"><input id="briefName" placeholder="Project name"><input id="briefClient" placeholder="Client"></div>
@@ -336,8 +325,8 @@ addEventListener("error", function (e) {
       <div class="row"><input id="locTz" placeholder="UTC offset h" title="Standard time offset from UTC, hours" style="width:96px"><input id="locOrient" placeholder="orient °" title="Building turned anticlockwise from true north, degrees" style="width:80px"><input id="locH" placeholder="ground m" title="Ground level above sea level, metres" style="width:80px"><button class="btn primary" id="geoLocate">Locate</button></div>
       <div class="note" id="locInfo"></div><button class="btn ghost" id="locInfoBtn" hidden>Location</button>
       <h4 class="sec">Map context</h4>
-      <div class="row"><label class="chk"><input type="checkbox" id="ctxImagery" checked> Online map</label><select id="ctxSource" title="Ground picture"><option value="satellite">Satellite</option><option value="sentinel">Satellite, newest (10 m)</option><option value="nasa">NASA daily, wide view</option><option value="osm">Street map</option></select><label class="chk"><input type="checkbox" id="ctxBuildings"> Neighbouring buildings</label><input id="ctxRadius" value="500" title="Radius, metres" style="width:60px"></div>
-      <div class="row" id="ctxKeyRow" hidden><input id="ctxKey" type="password" autocomplete="off" aria-label="ArcGIS key" style="flex:1"><button class="btn" id="ctxKeySave">Save key</button><a class="note" href="https://location.arcgis.com" target="_blank" rel="noopener">Get a free key</a></div>
+      <div class="row"><label class="chk"><input type="checkbox" id="ctxImagery" checked> Online map</label><select id="ctxSource" title="Ground picture"><option value="satellite">ArcGIS satellite (your key)</option><option value="osm">Street map (OpenStreetMap)</option><option value="sentinel">Free satellite (10 m, not sharp)</option><option value="nasa">NASA daily, wide view</option></select><label class="chk"><input type="checkbox" id="ctxBuildings"> Neighbouring buildings</label><input id="ctxRadius" value="500" title="Radius, metres" style="width:60px"></div>
+      <div class="row"><button class="btn ghost" id="ctxKeyOpen">ArcGIS key (Settings)</button></div>
       <div class="note" id="ctxInfo" role="status"></div>
       <div class="row"><button class="btn primary" id="siteFit">Check fit with the existing site</button><button class="btn ghost" id="siteFitOff">Clear</button></div>
       <div id="siteFitResult" aria-live="polite"></div>
@@ -389,14 +378,12 @@ addEventListener("error", function (e) {
     <div id="canvas"></div>
     <div id="mapAttribution" hidden></div>
     <button id="northPoint" type="button"><svg viewBox="0 0 80 80" aria-hidden="true"><g class="np-rose"><circle cx="40" cy="40" r="22"/><path class="np-dark" d="M40 19 L40 46 L28 57 Z"/><path class="np-light" d="M40 19 L40 46 L52 57 Z"/><text x="40" y="7">N</text></g></svg><small></small></button>
+    <div id="viewPresets" role="group" aria-label="View cube: click a face for that view"><div class="vc"><button data-view="front">Front</button><button data-view="back">Back</button><button data-view="right">Right</button><button data-view="left">Left</button><button data-view="top">Top</button><i>Bottom</i></div><button class="vc-home" data-view="iso" title="3D view">3D</button></div>
     <div id="tools" role="toolbar" aria-label="View tools">
       <button class="btn" id="fit" title="Fit the model in view (F)">Fit</button>
-      <span class="seg" id="viewPresets" role="group" aria-label="Standard views"><button class="btn" data-view="iso" title="3D view">3D</button><button class="btn" data-view="top" title="Top view">Top</button><button class="btn" data-view="front" title="Front view">Front</button><button class="btn" data-view="right" title="Side view">Side</button></span>
       <button class="btn" id="walkBtn" title="Walk through (WASD, drag to look, Esc to leave)">Walk</button>
       <button class="btn" id="xray" title="See through the model">X-ray</button>
       <button class="btn" id="edgesBtn" title="Dark outlines on every edge, like a drawing">Edges</button>
-      <button class="btn" id="windBtn" title="Wind tunnel: air flow, pressures and design loads on the model">Wind</button>
-      <button class="btn" id="dwgBtn" title="Drawings: add DWG files and show, hide, zoom to or remove each one">Drawings</button>
       <button class="btn" id="spaces" title="Show spaces">Spaces</button>
       <button class="btn" id="showAll" title="Show all">Show all</button>
       <label class="slider" title="Horizontal section">Section <input type="range" id="section" min="0" max="1" step="0.01" value="1"></label>
@@ -461,6 +448,14 @@ addEventListener("error", function (e) {
     <div><h4>Plan drawing</h4><p><kbd>Tab</kbd> Plan / 3D</p><p><kbd>V</kbd> Select <kbd>W</kbd> Wall <kbd>D</kbd> Door <kbd>N</kbd> Window</p><p><kbd>R</kbd> Room <kbd>C</kbd> Column <kbd>B</kbd> Beam <kbd>S</kbd> Stair</p><p><kbd>Enter</kbd> Finish a wall run, <kbd>Esc</kbd> cancel</p></div>
     <div><h4>Presentation</h4><p><kbd>→</kbd> / <kbd>Space</kbd> Next scene</p><p><kbd>←</kbd> Previous scene</p><p><kbd>Esc</kbd> Leave the presentation</p></div>
   </div></form>
+</dialog>
+<dialog id="settingsDlg" aria-label="Settings">
+  <div class="help-head"><b>Settings</b><button class="btn icon" id="settingsClose" aria-label="Close">✕</button></div>
+  <h4>Maps and satellite</h4>
+  <p id="setMapNow"></p>
+  <div class="row" id="ctxKeyRow"><input id="ctxKey" type="password" autocomplete="off" aria-label="ArcGIS key" style="flex:1"><button class="btn" id="ctxKeySave">Save key</button><a class="note" href="https://location.arcgis.com" target="_blank" rel="noopener">Get a free key</a></div>
+  <p class="note">With your ArcGIS key the ground is Esri’s sharp satellite picture. Without a key it is the OpenStreetMap street map. A free satellite picture (Sentinel-2, 10 m per pixel, so not sharp at building scale) can be picked under Site, Map context. The key stays in this browser and is sent only to Esri.</p>
+  <div class="row"><button class="btn ghost" id="ctxKeyClear">Remove the key</button></div>
 </dialog>
 <dialog id="palette">
   <form method="dialog" id="paletteForm">
