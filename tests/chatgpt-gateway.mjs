@@ -1,0 +1,48 @@
+// ChatGPT gateway gate (plugin/chatgpt/gateway.mjs): one MCP server in front of the platform and the rendering app.
+// Checks: both apps' tools in one list, calls reach the right app, the Navisworks tools are left out, the rendering
+// app works in the workspace folder only (a path outside it is refused before it reaches the app), and the start
+// script reports what it found without a key on disk.
+import { spawn, spawnSync } from "node:child_process"; import assert from "assert/strict"; import readline from "node:readline";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
+const REPO = fileURLToPath(new URL("..", import.meta.url)), GATE = join(REPO, "plugin", "chatgpt", "gateway.mjs");
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), "bimja-chatgpt-"))), work = join(tmp, "work"), cfgFile = join(tmp, "chatgpt.json");
+writeFileSync(cfgFile, JSON.stringify({ platform: REPO, render: join(REPO, "tests", "fixtures", "fake-render-mcp"), workspace: work, platformArgs: ["--compact", "--headless"], tunnelId: "tunnel_0123456789abcdef" }));
+
+const { outside } = await import("../plugin/chatgpt/gateway.mjs");
+for (const p of ["C:\\Users\\me\\secret.ifc", "/etc/passwd", "..\\other\\model.frag", "projects/../../x", "~/x", "\\\\server\\share\\a"]) assert.equal(outside(p, work), true, `${p} is outside`);
+for (const p of ["projects/campus", "model.ifc", join(work, "projects", "a"), "https://example.com/a.glb", "concrete", "a..b"]) assert.equal(outside(p, work), false, `${p} is allowed`);
+
+const p = spawn(process.execPath, [GATE, "--config", cfgFile], { stdio: ["pipe", "pipe", "ignore"] });
+const waiting = new Map(); let n = 0;
+readline.createInterface({ input: p.stdout }).on("line", (l) => { const m = JSON.parse(l); waiting.get(m.id)?.(m); });
+const call = (method, params) => new Promise((r) => { const id = ++n; waiting.set(id, r); p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"); });
+const tool = async (name, a) => (await call("tools/call", { name, arguments: a })).result;
+try {
+  const init = await call("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "chatgpt" }, capabilities: {} });
+  assert.match(init.result.instructions, /workspace folder/);
+  const names = (await call("tools/list", {})).result.tools.map((t) => t.name);
+  assert.ok(names.includes("bimja_commands") && names.includes("bimja_batch"), "the platform's tools are listed");
+  assert.ok(names.includes("render_engines") && names.includes("viz_project"), "the rendering app's tools are listed");
+  assert.ok(!names.some((x) => x.startsWith("navisworks_")), "Navisworks tools are left out unless asked for");
+  assert.match((await tool("bimja_commands", { search: "walls" })).content[0].text, /walls/);
+  const batch = await tool("bimja_batch", { commands: [{ name: "walls", args: { points: [[0, 0], [4000, 0]] } }], apply: true }); assert.ok(!batch.isError, batch.content[0].text);
+  const r = JSON.parse((await tool("viz_project", { project: "projects/campus" })).content[0].text);
+  assert.equal(r.tool, "viz_project"); assert.equal(realpathSync(r.cwd), work, "the rendering app works in the workspace folder"); assert.equal(r.projects, join(work, "projects"));
+  const no = await tool("viz_project", { project: "G:\\Pier3\\model", nested: { from: ["ok.glb"] } }); assert.equal(no.isError, true); assert.match(no.content[0].text, /outside the ChatGPT workspace/);
+  assert.equal((await tool("viz_project", { from: ["a.glb", "../../secret.glb"] })).isError, true, "a path that climbs out is refused, also inside a list");
+  assert.equal((await tool("navisworks_status", {})).isError, true, "a hidden tool cannot be called");
+} finally { p.kill(); }
+
+// the start script: reports what it found and writes settings without a key
+const env = { ...process.env, BIMJA_CHATGPT_CONFIG: cfgFile, CONTROL_PLANE_API_KEY: "sk-test-not-a-real-key", BIMJA_TUNNEL_CLIENT: "" };
+const s = spawnSync(process.execPath, [join(REPO, "plugin", "chatgpt", "start.mjs"), "--check"], { env, encoding: "utf8", input: "\n\n\n" });
+assert.equal(s.status, 0, s.stdout + s.stderr); assert.match(s.stdout, /Tunnel ID:\s+tunnel_0123456789abcdef/); assert.match(s.stdout, /Navisworks tools: left out/);
+assert.ok(!readFileSync(cfgFile, "utf8").includes("sk-test"), "the key is never written to the settings file");
+// the local install: the entry replaces an earlier one, other settings stay, and it can be taken out again
+const toml = join(tmp, "config.toml"); writeFileSync(toml, 'model = "x"\n\n[mcp_servers.bimja]\ncommand = "old"\n[mcp_servers.bimja.env]\nA = "1"\n\n[features]\nx = true\n');
+const ienv = { ...process.env, BIMJA_CODEX_CONFIG: toml, BIMJA_CHATGPT_CONFIG: join(tmp, "s.json") }, INST = join(REPO, "plugin", "chatgpt", "install-local.mjs");
+const i1 = spawnSync(process.execPath, [INST], { env: ienv, encoding: "utf8" }); assert.equal(i1.status, 0, i1.stdout + i1.stderr);
+const after = readFileSync(toml, "utf8"); assert.equal(after.split("[mcp_servers.bimja]").length, 2, "one entry"); assert.ok(!after.includes('"old"') && !after.includes("bimja.env") && after.includes("[features]") && after.includes("gateway.mjs"));
+assert.ok(readFileSync(toml + ".bimja-backup", "utf8").includes('"old"'), "the earlier file is kept");
+spawnSync(process.execPath, [INST, "--remove"], { env: ienv }); assert.ok(!readFileSync(toml, "utf8").includes("bimja") && readFileSync(toml, "utf8").includes("[features]"));
+console.log("ok chatgpt-gateway: platform and rendering app behind one server, workspace-only paths, Navisworks left out, no key on disk");

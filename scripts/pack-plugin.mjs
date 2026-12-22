@@ -27,7 +27,7 @@ const walk = (dir, prefix = "") => readdirSync(dir).sort().flatMap((n) => { cons
 const text = (f) => ({ ...f, data: Buffer.from(f.data.toString("utf8").replace(/\r\n/g, "\n")) }); // the same bytes on Windows and Linux checkouts
 
 export function packs() {
-  const plugin = walk(PLUGIN).filter((f) => !f.name.startsWith("download/") && !f.name.startsWith("mcpb/")).map(text);
+  const plugin = walk(PLUGIN).filter((f) => !["download/", "mcpb/", "chatgpt/"].some((d) => f.name.startsWith(d))).map(text);
   const launch = plugin.find((f) => f.name === "launch.mjs"), skill = plugin.find((f) => f.name === "skills/bimja/SKILL.md");
   const manifest = text({ name: "manifest.json", data: readFileSync(join(PLUGIN, "mcpb", "manifest.json")) });
   return { "bimja-plugin.zip": zip(plugin), "bimja.mcpb": zip([manifest, launch, { name: "README.md", data: skill.data }]) };
