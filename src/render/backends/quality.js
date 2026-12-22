@@ -1,4 +1,5 @@
 // Optional WebGPU engines. Imported only for a requested quality render.
+import { withCredit } from "../../app/credit.js";
 import {portableTextureViews} from "./texture-compat.js";
 import { WebGPURenderer, Scene, PerspectiveCamera, Mesh, BoxGeometry, MeshStandardMaterial, ACESFilmicToneMapping } from "three/webgpu";
 export async function createQuality({width,height,mode,exposure=1,effects={},onLoss=()=>{}}) {
@@ -40,7 +41,7 @@ export async function createQuality({width,height,mode,exposure=1,effects={},onL
         const encoder=device.createCommandEncoder();encoder.copyTextureToBuffer({texture},{buffer,bytesPerRow:stride,rowsPerImage:height},{width,height,depthOrArrayLayers:1});device.queue.submit([encoder.finish()]);
         await buffer.mapAsync(GPUMapMode.READ);const bytes=new Uint8Array(buffer.getMappedRange()),rgba=new Uint8ClampedArray(width*height*4),bgra=texture.format.startsWith("bgra");
         for(let y=0;y<height;y++)for(let x=0;x<width;x++){const from=y*stride+x*4,to=(y*width+x)*4;rgba[to]=bytes[from+(bgra?2:0)];rgba[to+1]=bytes[from+1];rgba[to+2]=bytes[from+(bgra?0:2)];rgba[to+3]=bytes[from+3];}
-        const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;canvas.getContext("2d").putImageData(new ImageData(rgba,width,height),0,0);return canvas.toDataURL("image/png");
+        const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;canvas.getContext("2d").putImageData(new ImageData(rgba,width,height),0,0);return withCredit(canvas).toDataURL("image/png");
       }finally{buffer.destroy();}
     }
     return {renderer,device,adapterInfo:{vendor:adapter.info?.vendor||null,architecture:adapter.info?.architecture||null,device:adapter.info?.device||null,description:adapter.info?.description||null,isFallbackAdapter:adapter.info?.isFallbackAdapter??adapter.isFallbackAdapter??null},
