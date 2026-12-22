@@ -83,12 +83,15 @@ function sameEffect(shown, now, bus) {
 const changedIds = (d) => [...d.added, ...d.removed, ...d.modified];
 
 /**
- * What the log keeps of a command. Opening a project is logged without the project: kept whole, every save and reopen would
- * put the earlier project (its model, its log, its paths) inside the new one, and the file would grow each time.
+ * What the log keeps of a command. Opening a project is kept without that project's own log: kept whole, every save and
+ * reopen would put the earlier project (its log, and the projects opened in it) inside the new one.
+ * In memory the entry holds the opened model, so that the session's log replays. A saved log holds only what was opened
+ * (format, revision, number of elements): the file must not grow with every reopen, and it replays from that point on only.
  */
-const logged = (name, args) => (name === "load_project" && args?.project ? { ...args, project: { format: args.project.format, rev: args.project.rev, elements: Object.keys(args.project.model?.elements || {}).length } } : args);
-/** A copy of a log without the projects that older versions kept inside it (files that grew this way open and save small again). */
-const slim = (log) => (Array.isArray(log) ? log : []).map((e) => (e?.name === "load_project" && e.args?.project?.model ? clone({ ...e, args: logged(e.name, e.args) }) : clone(e)));
+const opened = (p) => ({ format: p.format, rev: p.rev, elements: Object.keys(p.model?.elements || {}).length });
+const logged = (name, args) => (name === "load_project" && args?.project?.model ? { ...args, project: { format: args.project.format, version: args.project.version, rev: args.project.rev, model: args.project.model, extra: args.project.extra } } : args);
+/** A copy of a log for a file: without the projects that were opened (files that grew under older versions open and save small again). */
+const slim = (log) => (Array.isArray(log) ? log : []).map((e) => (e?.name === "load_project" && e.args?.project?.model ? clone({ ...e, args: { ...e.args, project: opened(e.args.project) } }) : clone(e)));
 export class Bus {
   constructor({ model = new Model(), now = () => Date.now() } = {}) {
     this.model = model; this.now = now;
