@@ -3,9 +3,14 @@
 // tests/fixtures/linked-*.dwg are BIMja's own invented drawings (v2: one wall 25 m longer and a new layer).
 import assert from "node:assert/strict"; import { existsSync, readFileSync } from "node:fs";
 import { Bus } from "../src/core/bus.js"; import { installCore } from "../src/core/handlers.js";
-import { loadDWG, readDWGdb } from "../src/site/dwg.js"; import { loadLinks } from "../src/site/commands.js";
+import { frameOf } from "../src/site/dwg-links.js"; import { loadDWG, readDWGdb } from "../src/site/dwg.js"; import { loadLinks } from "../src/site/commands.js";
 import { buildScene, mtextLines, aci } from "../src/site/dwg-scene.js"; import { glyph } from "../src/site/stroke-font.js"; import { localToMap } from "../src/geo/geo.js";
 const near = (a, b, tol = 1e-6, m = "") => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= tol, `${m} ${a} is not ${b}`));
+
+// --- what Zoom frames: all of a very small drawing, and a large one without its strays
+assert.deepEqual(frameOf([{ segs: [0, 0, 0, 100, 100, 0] }], [0, 0, 100, 100]).view, [0, 0, 100, 100]); assert.deepEqual(frameOf([{ segs: [0, 0, 0, 100, 0, 0, 100, 0, 0, 100, 100, 0] }], [0, 0, 100, 100]).view, [0, 0, 100, 100]);
+{ const spot = Array.from({ length: 40 }, () => [5, 5, 0, 5, 5, 0]).flat(); assert.deepEqual(frameOf([{ segs: [...spot, 5, 5, 0, 9, 8, 0] }], [5, 5, 9, 8]).view, [5, 5, 9, 8]); }
+{ const grid = Array.from({ length: 100 }, (_, i) => [5000 + i, 5000, 0, 5000 + i, 5100, 0]).flat(), v = frameOf([{ segs: [...grid, 0, 0, 0, 1, 1, 0] }], [0, 0, 5099, 5100]).view; assert.ok(v[0] > 4800 && v[1] > 4800, `${v}`); }
 
 // --- the drawing as drawn, from a hand-made database
 { const Z = { x: 0, y: 0, z: 0 }, up = { x: 0, y: 0, z: 1 }, line = (x0, y0, x1, y1, o = {}) => ({ type: "LINE", layer: "0", colorIndex: 256, startPoint: { x: x0, y: y0, z: 0 }, endPoint: { x: x1, y: y1, z: 0 }, ...o });

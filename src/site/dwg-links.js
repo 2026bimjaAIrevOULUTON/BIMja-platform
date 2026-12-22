@@ -18,15 +18,22 @@ const r3 = (v) => +v.toFixed(3);
 function print(u8) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < u8.length; i++) { a = Math.imul(a ^ u8[i], 2654435761); b = Math.imul(b ^ u8[i], 1597334677); }
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return `${(b >>> 0).toString(16).padStart(8, "0")}${(a >>> 0).toString(16).padStart(8, "0")}`; }
 
+/** Where a drawing is and what to frame, from a sample of its line ends. Typical positions, not the extents: one stray line at 0,0 must not decide where the drawing belongs. */
+export function frameOf(layers, b) {
+  const ends = layers.flatMap((l) => { const n = l.segs.length / 6, k = Math.max(1, Math.floor(n / 50)), out = []; for (let i = 0; i < n; i += k) for (const e of [0, 3]) out.push([l.segs[i * 6 + e], l.segs[i * 6 + e + 1]]); return out; });
+  const row = [0, 1].map((i) => ends.map((p) => p[i]).sort((x, y) => x - y)), q = (i, f, round = Math.floor) => row[i][round((ends.length - 1) * f)] ?? 0;
+  const lo = [q(0, 0.05), q(1, 0.05)], hi = [q(0, 0.95, Math.ceil), q(1, 0.95, Math.ceil)], span = [hi[0] - lo[0], hi[1] - lo[1]], middle = [q(0, 0.5), q(1, 0.5)];
+  if (!b || (!span[0] && !span[1])) return { middle, view: b }; // nearly everything on one spot: frame all of it
+  return { middle, view: [Math.max(b[0], lo[0] - span[0]), Math.max(b[1], lo[1] - span[1]), Math.min(b[2], hi[0] + span[0]), Math.min(b[3], hi[1] + span[1])] };
+}
+
 /** Read a DWG (Uint8Array) for linking: keeps its linework in memory and returns what the record needs. */
 export function readLink(bus, u8, { scale } = {}) {
   const r = readDWGdb(u8); if (!r.ok) fail(r.error, r.code || "bad_arg");
   const unit = scale ?? UNIT_M[r.units] ?? 1, s = buildScene(r.db, { xrefs: r.xrefs, unit, total: r.total }), hash = print(u8), keep = scenes(bus); keep.delete(hash); keep.set(hash, s);
   const spare = [...keep.keys()].filter((h) => h !== hash && !list(bus).some((l) => l.file.hash === h)); for (const h of spare.slice(0, -2)) keep.delete(h); // the last two replaced versions stay for undo
-  // typical position, not the extents: one stray line at 0,0 must not decide where the drawing belongs
-  const seg = s.layers.flatMap((l) => { const n = l.segs.length / 6, k = Math.max(1, Math.floor(n / 50)); return Array.from({ length: Math.ceil(n / k) }, (_, i) => [l.segs[i * k * 6], l.segs[i * k * 6 + 1]]); }), row = [0, 1].map((i) => seg.map((p) => p[i]).sort((a, b) => a - b)), q = (i, f) => row[i][Math.floor((seg.length - 1) * f)] ?? 0, mid = (i) => q(i, 0.5);
-  const b = s.box, side = (i, f, end, pick) => { const span = q(i, 0.95) - q(i, 0.05); return pick(b[end], q(i, f) + (end > 1 ? span : -span)); }; // what to frame: the drawing without its strays
-  return { hash, bytes: u8.length, version: r.version, units: r.units, entities: s.entities, segments: s.segments, box: b, view: b && [side(0, 0.05, 0, Math.max), side(1, 0.05, 1, Math.max), side(0, 0.95, 2, Math.min), side(1, 0.95, 3, Math.min)], middle: [mid(0), mid(1)], nested: s.nested, not_shown: s.not_shown };
+  const f = frameOf(s.layers, s.box);
+  return { hash, bytes: u8.length, version: r.version, units: r.units, entities: s.entities, segments: s.segments, box: s.box, view: f.view, middle: f.middle, nested: s.nested, not_shown: s.not_shown };
 }
 export const sceneOf = (bus, l) => scenes(bus).get(l.file.hash) || null;
 

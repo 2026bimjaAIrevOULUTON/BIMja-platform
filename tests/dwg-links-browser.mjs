@@ -18,6 +18,11 @@ try {
   await p.goto(app); await ready(); await p.evaluate((b) => window.__save(b), b64("v1")); await open();
   await p.click("#dwgLink"); await state("loaded"); const first = (await read()).links[0]; assert.equal(first.name, "site.dwg"); assert.equal(first.coords, "map"); assert.equal(await p.evaluate(() => window.__asked.mode), "read", "read-only access is asked for");
   await p.waitForTimeout(500); await shot("linked"); assert.ok(!(await layers()).includes("NEW-LAYER"));
+  // a survey, then another floor level, arrive after the drawing: its heights and its look follow the site
+  const site = () => p.evaluate(() => { const g = window.__bimjaViewer.scene.getObjectByName("linked drawings"); let top = -Infinity; const drawnLevel = (y) => Math.abs(y - 0.06) > 1e-4; g.traverse((o) => { const a = o.geometry?.attributes.position; if (a) for (let i = 0; i < a.count; i++) if (drawnLevel(a.getY(i))) top = Math.max(top, a.getY(i)); }); let m; g.traverse((o) => (m ||= o.material)); return { top, over: !m.depthTest }; });
+  const command = (name, args) => p.evaluate(([name, args]) => { const r = window.__bimjaBus.execute({ name, args }); if (!r.ok) throw new Error(JSON.stringify(r.refusals)); }, [name, args]), before = await site(); assert.equal(before.over, false);
+  await command("survey_import", { format: "csv", coords: "local", data: "x,y,z\n-50,-50,540\n50,-50,540\n50,50,540\n-50,50,540\n0,0,540" }); await p.waitForTimeout(300); const survey = await site(); assert.equal(survey.over, true, "with terrain the drawing is drawn over it");
+  await command("site_grade", { ffl: 543, pad: [[-5000, -5000], [5000, -5000], [5000, 5000], [-5000, 5000]] }); await p.waitForTimeout(300); const graded = await site(); assert.ok(Math.abs(survey.top - graded.top - 2.55) < 0.01, `floor level 540.45 to 543: ${survey.top} to ${graded.top}`);
   // saved in CAD: the app follows without a click
   await p.evaluate((b) => window.__save(b), b64("v2")); await p.waitForFunction(() => document.querySelector(".dwg-link details")?.textContent.includes("NEW-LAYER"), null, { timeout: 30000 }); assert.equal((await read()).links.length, 1);
   // a damaged save: the last good version stays, and the next good save is picked up

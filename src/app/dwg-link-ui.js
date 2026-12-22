@@ -22,10 +22,12 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   const stampOf = (f) => `${f.lastModified}|${f.size}`;
 
   // ---------- drawing ----------
+  /** What a drawing's height and look take from the site: its origin, floor level and survey (every level counts: a replaced survey can have as many points). */
+  const ground = () => { const s = bus.extra.site; let sum = 0; for (const p of s?.points || []) sum = (sum * 31 + p[0] + p[1] * 7 + p[2] * 13) % 1e9; return [s?.origin, s?.ffl, s?.points?.length, sum]; };
   let drawn = "";
   function draw() {
-    const geo = bus.extra.geo?.anchor, site = bus.extra.site, terrain = !!site?.points?.length;
-    const key = JSON.stringify([links().map((l) => [l.id, l.loaded, l.file.hash, !!K.sceneOf(bus, l), l.layers, l.offset, l.rotation, l.scale, l.coords]), geo, site?.origin, site?.ffl, site?.points?.length, site?.points?.[0]]);
+    const geo = bus.extra.geo?.anchor, terrain = !!bus.extra.site?.points?.length;
+    const key = JSON.stringify([links().map((l) => [l.id, l.loaded, l.file.hash, !!K.sceneOf(bus, l), l.layers, l.offset, l.rotation, l.scale, l.coords]), geo, ground()]);
     if (key === drawn) return; drawn = key;
     for (const g of root.children.slice()) { g.children.forEach((c) => { c.geometry.dispose(); c.material.dispose(); }); root.remove(g); }
     for (const l of links()) { const s = l.loaded && K.sceneOf(bus, l); if (!s) continue; const P = K.placer(bus, l), o = P([...l.file.middle, 0]), g = new THREE.Group(); g.name = l.name; g.position.set(o[0], 0, -o[1]); // positions near zero keep millimetres on the graphics card
@@ -104,7 +106,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   }
 
   button.onclick = act(() => pick());
-  let was = ""; const sync = () => { const k = JSON.stringify([links(), bus.extra.geo?.anchor]); if (k !== was) { was = k; draw(); render(); reconnect(); } };
+  let was = ""; const sync = () => { const k = links().length ? JSON.stringify([links(), bus.extra.geo?.anchor, ground()]) : "[]"; if (k !== was) { was = k; draw(); render(); reconnect(); } };
   bus.onSettled(sync); sync();
   table("readwrite").then(async (t) => { for (const k of await wrap(t.getAllKeys())) { const v = await wrap(t.get(k)); if (Date.now() - v.at > KEEP_DAYS * 864e5) t.delete(k); } }).catch(() => {});
 }
