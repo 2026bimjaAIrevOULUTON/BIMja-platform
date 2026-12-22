@@ -1,6 +1,7 @@
 // three.js viewer: builds meshes from openModel() output, picking, isolate, x-ray, section, fit.
 import { withCredit } from "./app/credit.js";
 import * as THREE from "three";
+import { drawLoop, sceneState } from "./draw-loop.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 export class Viewer {
@@ -14,7 +15,7 @@ export class Viewer {
     this.scene.background = backdrop();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
+    this.controls.enableDamping = true; this.controls.dampingFactor = 0.15; // stops soon after the hand does; a slow computer draws fewer frames, so a long glide would feel like lag
     this.scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x1a2230, 1.4));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(30, 60, 20); this.scene.add(sun);
     this.grid = new THREE.GridHelper(200, 100, 0x4a4e55, 0x43464c); this.scene.add(this.grid);
@@ -35,17 +36,21 @@ export class Viewer {
       const hit = this.ray.intersectObjects(this.meshes(), false).find((h) => h.object.visible && this._inSection(h.point));
       this.onPick(hit ? hit.object.userData.expressID : null);
     });
-    let last = performance.now(), drew = 0, cost = 0; const was = new THREE.Matrix4(), wasP = new THREE.Matrix4();
-    this.touch = () => { drew = 0; }; for (const t of ["pointerdown", "keydown", "wheel", "input", "change", "click"]) addEventListener(t, this.touch, { capture: true, passive: true });
-    const loop = (now = performance.now()) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      if (!this.renderLocked) { if (this.walk) this._walkStep(dt); else if (this._fly) this._flyStep(now); else this.controls.update();
-        // A view that is slow to draw and has not moved is drawn now and then, not on every frame: the page (and an agent working in it) gets the time.
-        this.camera.updateMatrixWorld(); const still = !this.walk && !this._fly && was.equals(this.camera.matrixWorld) && wasP.equals(this.camera.projectionMatrix);
-        if (still && cost > 20 && now - drew < Math.min(1000, cost * 10)) return;
-        was.copy(this.camera.matrixWorld); wasP.copy(this.camera.projectionMatrix);
-        const t = performance.now(); this.renderer.render(this.scene, this.camera); drew = performance.now(); cost = drew - t; } };
-    loop(); this.resize();
+    this.frames = new Set();
+    const loop = drawLoop({
+      step: (dt, now) => { if (this.walk) this._walkStep(dt); else if (this._fly) this._flyStep(now); else this.controls.update(); return !!(this._fly || this.walk?.keys.size); },
+      draw: () => { this.renderer.render(this.scene, this.camera); for (const fn of this.frames) fn(); },
+      pose: () => { this.camera.updateMatrixWorld(); const e = this.camera.matrixWorld.elements, d = this.camera.position.distanceTo(this.controls.target) || 1; return [...e.slice(0, 12), e[12] / d, e[13] / d, e[14] / d, Math.log(d), ...this.camera.projectionMatrix.elements]; },
+      state: () => sceneState(this.scene, this.renderer, this.section), locked: () => this.renderLocked,
+      resize: (k) => this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * k),
+    });
+    this.touch = loop.touch; this.sharpen = loop.sharpen;
+    for (const t of ["pointerdown", "keydown", "wheel", "input", "change", "click"]) addEventListener(t, this.touch, { capture: true, passive: true });
+    this.controls.addEventListener("change", loop.wake); document.addEventListener("visibilitychange", this.touch); this.renderer.domElement.addEventListener("webglcontextrestored", this.touch);
+    this.resize();
   }
+  /** fn runs after each drawn frame: for overlays that follow the camera, so that they need no loop of their own. */
+  onFrame(fn) { this.frames.add(fn); fn(); return () => this.frames.delete(fn); }
   meshes() { return [...this.root.children, ...this.auth.children, ...[...this.fed.values()].flatMap((g) => g.visible ? g.children : [])]; }
   /** Add a federated model: its meshes get ids "<fid>#<expressID>"; tint helps tell models apart. */
   addModel(fid, model, classOf, tint = 0x7fb3ff) {
@@ -63,7 +68,7 @@ export class Viewer {
     g.position.copy(this.root.position); return g;
   }
   removeModel(fid) { const g = this.fed.get(fid); if (!g) return; g.children.forEach((c) => c.geometry.dispose()); this.scene.remove(g); this.fed.delete(fid); for (const k of [...this.byId.keys()]) if (typeof k === "string" && k.startsWith(fid + "#")) this.byId.delete(k); }
-  setModelVisible(fid, on) { const g = fid === "main" ? this.root : this.fed.get(fid); if (g) g.visible = on; }
+  setModelVisible(fid, on) { this.touch?.(); const g = fid === "main" ? this.root : this.fed.get(fid); if (g) g.visible = on; }
   /** Re-centre models far from the origin (georeferenced coordinates) so the GPU keeps precision; all models share the offset. */
   setOffset(v) { this.offset = v; for (const g of [this.root, ...this.fed.values()]) g.position.set(-v[0], -v[1], -v[2]); } // authored stays local
   /** Camera in BCF terms (IFC world, metres, Z up). */
@@ -85,7 +90,7 @@ export class Viewer {
   }
   _inSection(p) { return this.section.distanceToPoint(p) >= -1e-6; }
   /** First-person walkthrough: WASD/arrows move, drag looks, Q/E up/down, Shift runs, Esc leaves. Stops 0.3 m short of geometry. */
-  walkthrough(on, { eyeHeight = 1.6, speed = 1.4, at } = {}) {
+  walkthrough(on, { eyeHeight = 1.6, speed = 1.4, at } = {}) { this.touch?.();
     if (!on) { if (!this.walk) return false; const w = this.walk; this.walk = null; removeEventListener("keydown", w.kd); removeEventListener("keyup", w.ku);
       this.renderer.domElement.removeEventListener("pointermove", w.pm); this.controls.enabled = true; this.camera.up.set(0, 1, 0);
       const fwd = new THREE.Vector3(); this.camera.getWorldDirection(fwd); this.controls.target.copy(this.camera.position).addScaledVector(fwd, 5); this.onWalk?.(false); return false; }
@@ -96,7 +101,7 @@ export class Viewer {
     const keys = new Set(); const w = { keys, yaw: Math.atan2(-(this.controls.target.x - start.x), -(this.controls.target.z - start.z)) || 0, pitch: 0, speed, eyeHeight };
     w.kd = (e) => { if (/input|textarea|select/i.test(e.target.tagName)) return; if (e.key === "Escape") return this.walkthrough(false); keys.add(e.key.toLowerCase()); if (/^(arrow|w|a|s|d|q|e| )/.test(e.key.toLowerCase())) e.preventDefault(); };
     w.ku = (e) => keys.delete(e.key.toLowerCase());
-    w.pm = (e) => { if (!(e.buttons & 1)) return; w.yaw -= e.movementX * 0.004; w.pitch = Math.max(-1.4, Math.min(1.4, w.pitch - e.movementY * 0.004)); };
+    w.pm = (e) => { if (!(e.buttons & 1)) return; this.touch(); w.yaw -= e.movementX * 0.004; w.pitch = Math.max(-1.4, Math.min(1.4, w.pitch - e.movementY * 0.004)); };
     addEventListener("keydown", w.kd); addEventListener("keyup", w.ku); this.renderer.domElement.addEventListener("pointermove", w.pm);
     { // face the most open direction (longest view), so a walk never starts nose to a wall
       const ray = (this._walkRay ||= new THREE.Raycaster()); let best = -1; const ms = this.meshes().filter((m) => m.visible);
@@ -119,7 +124,7 @@ export class Viewer {
   resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.touch?.(); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   load(model, classOf) {
-    this.clear();
+    this.clear(); this.touch?.();
     const mats = new Map();
     const matFor = (c) => {
       const key = `${c.x.toFixed(3)}${c.y.toFixed(3)}${c.z.toFixed(3)}${c.w.toFixed(2)}`;
@@ -172,12 +177,12 @@ export class Viewer {
   }
   /** Camera pose in viewer coordinates (Y up, metres): what a saved presentation scene keeps. */
   getPose() { return { position: this.camera.position.toArray().map((v) => +v.toFixed(3)), target: this.controls.target.toArray().map((v) => +v.toFixed(3)), fov: this.camera.fov }; }
-  setPose(p) { this._fly = null; this.camera.position.fromArray(p.position); this.controls.target.fromArray(p.target); if (p.fov) this.camera.fov = p.fov; this.camera.updateProjectionMatrix(); this.controls.update(); }
+  setPose(p) { this.touch?.(); this._fly = null; this.camera.position.fromArray(p.position); this.controls.target.fromArray(p.target); if (p.fov) this.camera.fov = p.fov; this.camera.updateProjectionMatrix(); this.controls.update(); }
   /** Glide the camera to a pose over ms milliseconds (eased); resolves when it arrives or is interrupted. */
   flyTo(p, ms = 1200) {
     if (this.walk) this.walkthrough(false);
     if (!(ms > 0) || matchMedia?.("(prefers-reduced-motion: reduce)").matches) { this.setPose(p); return Promise.resolve(true); }
-    this._fly?.done(false);
+    this._fly?.done(false); this.touch?.();
     return new Promise((done) => { this._fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), q0: this.controls.target.clone(), f0: this.camera.fov, p1: new THREE.Vector3().fromArray(p.position), q1: new THREE.Vector3().fromArray(p.target), f1: p.fov || this.camera.fov, done }; });
   }
   _flyStep(now) {
@@ -195,7 +200,7 @@ export class Viewer {
     this.flyTo({ position: pos.toArray(), target: c.toArray() }, ms); return true;
   }
   /** Dark outline on every edge sharper than 30°: reads like a drawing. Skipped for very heavy models. */
-  setEdges(on) {
+  setEdges(on) { this.touch?.();
     this.edgesOn = !!on; this.edgeMat ||= new THREE.LineBasicMaterial({ color: 0x0c0d10, transparent: true, opacity: 0.55, clippingPlanes: [this.section] });
     let tris = 0; const ms = this.meshes(); for (const m of ms) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
     const heavy = tris > 1.5e6;
@@ -204,8 +209,8 @@ export class Viewer {
       if (l) l.visible = !!on && !heavy; }
     return { edges: this.edgesOn && !heavy, skipped: on && heavy ? "model too heavy for edges" : undefined };
   }
-  setVisible(pred) { this.meshes().forEach((m) => (m.visible = pred(m.userData))); }
-  xray(on) {
+  setVisible(pred) { this.touch?.(); this.meshes().forEach((m) => (m.visible = pred(m.userData))); }
+  xray(on) { this.touch?.();
     const seen = new Set();
     this.meshes().forEach((m) => { for (const mt of [].concat(m.userData.baseMat)) { if (seen.has(mt)) continue; seen.add(mt);
       if (on) { mt.userData.o ??= [mt.transparent, mt.opacity, mt.depthWrite]; mt.transparent = true; mt.opacity = Math.min(mt.opacity, 0.18); mt.depthWrite = false; }
@@ -213,11 +218,11 @@ export class Viewer {
       mt.needsUpdate = true; } });
   }
   /** Horizontal section: t in [0,1] from bottom to top of the model; 1 = off. */
-  setSection(t) {
+  setSection(t) { this.touch?.();
     const b = this.modelBox; if (!b) return;
     this.section.constant = t >= 1 ? 1e6 : b.min.y + (b.max.y - b.min.y) * t;
   }
-  screenshot(maxWidth = 1600) {
+  screenshot(maxWidth = 1600) { this.sharpen?.();
     this.renderer.render(this.scene, this.camera); const c = this.renderer.domElement;
     if (c.width <= maxWidth) return withCredit(c).toDataURL("image/png");
     const k = maxWidth / c.width, o = document.createElement("canvas"); o.width = maxWidth; o.height = Math.round(c.height * k);

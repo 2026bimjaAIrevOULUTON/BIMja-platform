@@ -1,7 +1,7 @@
 // Usage stats: off without a key, under Do Not Track / Global Privacy Control, when opted out or embedded; one event per
 // command and actor kind per visit; only the file extension leaves the browser; query strings are stripped from URLs.
 import assert from "node:assert/strict";
-import { usageAllowed, featureTracker, fileKind, trackFiles, usageEvent, OPT_OUT_KEY } from "../src/app/usage.js";
+import { usageAllowed, featureTracker, fileKind, trackFiles, usageEvent, usageSender, visitorId, uuid7, deviceOf, OPT_OUT_KEY } from "../src/app/usage.js";
 
 const store = (v) => ({ getItem: (k) => (k === OPT_OUT_KEY ? v : null) });
 assert.equal(usageAllowed({}), false, "no key: off (forks, local dev, tests)");
@@ -67,4 +67,14 @@ assert.deepEqual(usageEvent({ event: "$pageview", properties: { $referrer: "file
 const asked = usageEvent({ event: "feature_requested", properties: { ...sdk, stage: "Document", task: "private", idea: "private" } });
 assert.equal(asked.properties.stage, "Document"); assert.ok(!JSON.stringify(asked).includes("private"), "the text of a feature request never leaves the browser");
 assert.equal(usageEvent({ event: "feature_requested", properties: { stage: "Client X" } }).properties.stage, "Other");
+{ // sending: one request for many events, nothing private, nothing after opting out, and the earlier visitor id is kept
+  const mem = (o = {}) => ({ getItem: (k) => o[k] ?? null, setItem: (k, v) => { o[k] = v; }, removeItem: (k) => { delete o[k]; }, o });
+  const old = mem({ ph_k_posthog: JSON.stringify({ distinct_id: "old-id", $sesid: 1 }) }); assert.equal(visitorId(old, "k"), "old-id"); assert.deepEqual(old.o, { "bimja.visitor": "old-id" });
+  const s = mem({ ph_k_posthog: "broken" }), id = visitorId(s, "k"); assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); assert.equal(visitorId(s, "k"), id); assert.ok(uuid7(1) < uuid7(2));
+  const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"; assert.equal(deviceOf({ userAgent: ua }).$browser, "Chrome"); assert.equal(deviceOf({ userAgent: ua }).$os, "Windows"); assert.equal(deviceOf({ userAgent: ua + " Edg/143.0" }).$browser, "Microsoft Edge");
+  const out = []; let ok = true; const cap = usageSender({ key: "k", host: "https://h", store: s, allowed: () => ok, send: (u, b) => out.push([u, JSON.parse(b)]), win: { navigator: { userAgent: ua }, location: { href: url }, document: { referrer: "" } } });
+  cap("$pageview"); cap("feature_used", { command: "clash", actor: "human", secret: "private" }); cap("made_up"); assert.equal(out.length, 0, "events wait"); cap.flush(); cap.flush();
+  assert.equal(out.length, 1, "one request"); const [to, body] = out[0]; assert.equal(to, "https://h/batch/"); assert.equal(body.api_key, "k"); assert.deepEqual(body.batch.map((e) => e.event), ["$pageview", "feature_used"]);
+  assert.ok(body.batch.every((e) => e.properties.distinct_id === id && e.properties.$process_person_profile === false)); assert.ok(!JSON.stringify(body).includes("private"));
+  cap("$pageview"); ok = false; cap.flush(); cap("$pageview"); cap.flush(); assert.equal(out.length, 1, "nothing after opting out"); }
 console.log("ok usage: privacy controls, command deduplication, file loads, restricted PostHog payloads");
