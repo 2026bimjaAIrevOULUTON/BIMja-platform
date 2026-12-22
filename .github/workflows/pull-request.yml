@@ -71,7 +71,7 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox
       - run: sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update -qq && sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install --no-install-recommends -y -qq ffmpeg blender xvfb python3-numpy
       - run: node tests/logistics-blender.mjs
-      - run: npm run build && node tests/shell-browser.mjs
+      - run: npm run build && node tests/shell-browser.mjs && node tests/context-browser.mjs
       - run: node tests/logistics-browser.mjs
       - run: xvfb-run -a node tests/render-browser.mjs
         env:

@@ -1,7 +1,7 @@
 // Location and simulation twin: UTM + convergence against proj4, sun position and times against known values,
 // shadows against a hand calculation, OSM context parsing, and the georeferenced IFC validated by IfcOpenShell.
 import assert from "node:assert/strict";
-import { writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import proj4 from "proj4";
 import { toUtm, fromUtm, epsgOf, proj4Utm, latLonToLocal, localToLatLon } from "../src/geo/utm.js";
@@ -58,6 +58,7 @@ const blds = osmBuildings(fixture, geo, { exclude: [0, 0, 20, 10] });
 assert.deepEqual(blds.map((b) => [b.id, b.height_m]), [["w1", 12.5], ["w2", 9.6], ["r5.0", 30]], "buildings parsed, own footprint and non-buildings skipped");
 assert.ok(Math.abs(blds[0].outline[0][0] - 100) < 0.01 && Math.abs(blds[0].outline[0][1] - 100) < 0.01, "footprint lands where it was");
 const tiles = tilesAround(geo, 500); assert.ok(tiles.tiles.length >= 4 && tiles.tiles.length <= 100 && tiles.tiles.every((t) => t.url.startsWith("https://tile.openstreetmap.org/")), `${tiles.tiles.length} tiles`);
+{ const sat = tilesAround(geo, 500, null, { satelliteKey: "k&1" }); assert.ok(sat.tiles.every((t) => t.url === `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${t.z}/${t.y}/${t.x}?token=k%261`), "satellite: Esri's z/y/x order, always with the key"); assert.ok(sat.zoom <= 18 && sat.attribution.startsWith("Powered by Esri")); assert.ok(tilesAround(geo, 500, null, { satelliteKey: "" }).tiles.every((t) => t.url.includes("openstreetmap")), "no key, no Esri request"); }
 assert.ok(overpassQuery(geo, 500).includes("around:500,27.175,78.0421"));
 
 // 6. the georeferenced IFC: IfcMapConversion + UTM CRS + true north, schema-valid
@@ -66,6 +67,15 @@ for (const s of ["IFCMAPCONVERSION(", "IFCPROJECTEDCRS('EPSG:32644'", "'UTM','44
 writeFileSync("dist-test/located.ifc", ifc); console.log(execFileSync("python3", ["ci/validate_ifc.py", "dist-test/located.ifc"], { encoding: "utf8" }).trim());
 const replay = Bus.replay(bus.log, () => installCore(new Bus())); assert.deepEqual(replay.extra.geo, bus.extra.geo, "replay gives the same location");
 console.log(`ok twin: UTM = proj4 (<0.1 mm), convergence, sun ±3 min, block shadow ${s0.ground_shadow_m2} vs ${exact.toFixed(0)} m², June roof ${f2.Roof.kwh_m2_day} kWh/m², OSM context parsed, located IFC valid, replay identical`);
+assert.equal(readFileSync("NOTICE", "utf8"), readFileSync("public/NOTICE.txt", "utf8"), "map credits: NOTICE and public/NOTICE.txt are identical");
+
+// north point: which north, and where it is on screen for a camera whose right-hand axis is (rx, rz) in the Y-up viewer
+{ const { northOf, screenAngle } = await import("../src/app/north-ui.js"); const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, `${x} vs ${y}`);
+  assert.deepEqual([northOf(null).label, northOf({ anchor: { rotation_deg: 12 } }).label, northOf({ anchor: { rotation_deg: 12 } }).deg], ["Project north", "Grid north", 12]);
+  const b = installCore(new Bus()); assert.ok(b.execute({ name: "geolocate", args: { lat: 27.175, lon: 78.0421, orient_deg: 30 }, actor: "human" }).ok); const g = b.extra.geo, N = northOf(g); assert.equal(N.label, "True north"); assert.ok(Math.abs(N.deg - 30) < 1e-5);
+  const p = latLonToLocal(g, 27.176, 78.0421); assert.ok(Math.abs((Math.atan2(p[0], p[1]) * 180) / Math.PI - N.deg) < 0.01, "a point due north on the map lies where the north point says");
+  near(screenAngle(0, 1, 0), 0); near(screenAngle(30, 1, 0), 30); near(screenAngle(0, 0, 1), -90); } // looking north; turned project; looking east, north is on the left
+
 // geotechnical monitoring kinds
 { const { defaultSensor: ds } = await import("../src/twin/twin.js"); const g = ds("G1", "displacement", { max: 25 }); assert.deepEqual([g.unit, g.max], ["mm", 25]); assert.equal(ds("G2", "pore_pressure").unit, "kPa"); assert.equal(ds("G3", "vibration").unit, "mm/s"); }
 { const { defaultSensor: ds, simulate: sim } = await import("../src/twin/twin.js"); const g = ds("G1", "rainfall"); for (let t = 0; t < 400; t++) assert.ok(sim(g, t) >= 0, `rainfall ${sim(g, t)} at tick ${t}`); }
