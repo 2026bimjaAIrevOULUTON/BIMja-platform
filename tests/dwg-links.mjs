@@ -3,7 +3,7 @@
 // tests/fixtures/linked-*.dwg are BIMja's own invented drawings (v2: one wall 25 m longer and a new layer).
 import assert from "node:assert/strict"; import { existsSync, readFileSync } from "node:fs";
 import { Bus } from "../src/core/bus.js"; import { installCore } from "../src/core/handlers.js";
-import { frameOf } from "../src/site/dwg-links.js"; import { loadDWG, readDWGdb } from "../src/site/dwg.js"; import { loadLinks } from "../src/site/commands.js";
+import { frameOf } from "../src/site/dwg-read.js"; import { loadDWG, readDWGdb } from "../src/site/dwg.js"; import { loadLinks } from "../src/site/commands.js";
 import { buildScene, mtextLines, aci } from "../src/site/dwg-scene.js"; import { glyph } from "../src/site/stroke-font.js"; import { localToMap } from "../src/geo/geo.js";
 const near = (a, b, tol = 1e-6, m = "") => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= tol, `${m} ${a} is not ${b}`));
 
@@ -94,7 +94,7 @@ assert.ok(!ok(run("dwg_links", { id })).links[0].warnings.some((w) => /not locat
   // 3. a flat drawing with a few stray heights: all on the ground, and it says so with the levels it left out
   t = open([...many(95, 0), ...many(4, 1250), ln(0, 0, 98000)]); assert.equal(t.d.levels.mode, "flat"); assert.equal(t.z(1250), 0); assert.ok(t.d.warnings.some((w) => /drawn flat on the ground, because only 5 % .*1250\.00 to 98000\.00 m/.test(w)), t.d.warnings.join());
   //    real levels with a few far strays: the strays lie on the ground, the rest keeps its levels
-  t = open([...many(99, 214), ln(0, 214, 98000)]); assert.equal(t.z(98000), 0); assert.equal(t.z(214.5), 0.5); assert.ok(t.d.warnings.some((w) => /far from the rest/.test(w)));
+  t = open([...many(99, 214), ln(0, 214, 900)]); assert.equal(t.z(900), 0); assert.equal(t.z(214.5), 0.5); assert.ok(t.d.warnings.some((w) => /far from the rest/.test(w)));
   // what real drawings held: numbers of 1e-15 left by a turned block are no level; a few points at -33 m among levels near 220 m do not set the zero; a plan with levels of hundreds of kilometres lies flat
   t = open(many(100, 1e-15), { height: 215 }); assert.equal(t.d.levels.mode, "flat"); assert.equal(t.d.levels.share_with_level, 0); assert.equal(t.z(1e-15), 0); t.go("dwg_link_set", { id: t.d.id, levels: "drawn" }); assert.equal(t.z(1e-15), 0, "also when the drawn levels are asked for");
   t = open([...many(800, (i) => 219 + (i % 50) * 0.04), ln(0, -33), ln(1, -33)]); near([t.d.levels.base_m], [219.08], 0.05); assert.ok(Math.abs(t.z(220) - 0.92) < 0.05 && t.z(-33) === 0, "the survey stays near the ground; its two far points lie on it"); assert.ok(t.d.warnings.some((w) => /far from the rest/.test(w)));
@@ -102,8 +102,20 @@ assert.ok(!ok(run("dwg_links", { id })).links[0].warnings.some((w) => /not locat
   // more than half of the ends carry a "level", but most of them span hundreds of metres: not a site, so it lies flat, says why, and the person can still ask for the drawn levels
   t = open([...many(40, 0), ...many(20, -227), ...many(20, 0.6), ...many(18, 197), ln(0, -248836), ln(0, 496410)]); assert.equal(t.d.levels.mode, "flat"); assert.match(t.d.levels.why, /most of its levels span 424 m, more than a site does/); assert.equal(t.z(197), 0); assert.equal(t.z(496410), 0);
   assert.ok(t.d.warnings.some((w) => /drawn flat on the ground, because most of its levels span/.test(w)) && t.d.warnings.some((w) => /cannot be real levels/.test(w))); assert.equal(t.go("dwg_link_set", { id: t.d.id, levels: "drawn" }).levels.mode, "drawn");
+  // a drawing with more lines than one drawing may show is cut, and says first of all that it is incomplete
+  { const sc = buildScene({ tables: { LAYER: { entries: [] }, BLOCK_RECORD: { entries: [{ name: "*Model_Space", handle: "1F", entities: many(30, 0) }] } }, entities: [] }, { most: 20 }); assert.equal(sc.segments, 20); assert.deepEqual(Object.keys(sc.skip ?? sc.not_shown ?? {}).filter((k) => /beyond/.test(k)), ["linework beyond 0.00002 million lines"]);
+    const b = installCore(new Bus()); (b.dwgScenes = new Map()).set("h", sc); const r = b.execute({ name: "dwg_link", actor: "human", args: { name: "cut.dwg", coords: "local", file: { hash: "h", segments: 20, entities: 20, units: 6, box: sc.box, thawed: sc.thawed, view: sc.box, middle: [0, 0], nested: [], not_shown: { "linework beyond 6 million lines": 1 } } } }); assert.ok(r.ok, JSON.stringify(r.refusals));
+    assert.equal(r.data.complete, false); assert.match(r.data.warnings[0], /^INCOMPLETE: .*\(6 million lines\)/); assert.equal(t.d.complete, true); }
   // a large drawing: the levels are sampled evenly, so what was drawn first does not decide where the drawing stands
-  t = open([...many(2000, -33), ...many(78000, 220)]); near([t.d.levels.base_m, t.z(220)], [220, 0], 1e-9, "2.5 % of the lines at -33 m, drawn first"); assert.equal(t.z(-33), 0);
+  t = open([...many(400, -33), ...many(79600, 220)]); near([t.d.levels.base_m, t.z(220)], [220, 0], 1e-9, "0.5 % of the lines at -33 m, drawn first"); assert.equal(t.z(-33), 0);
+  // Auto never draws levels it cannot trust. A plan whose usual levels look fine (-0.7 to 1.4 m) but with levels a kilometre apart: flat, not standing 100 m above and below the ground
+  t = open([...many(4000, (i) => -0.73 + (i % 100) * 0.021), ...many(150, (i) => -95 + i * 1.3), ln(0, -640), ln(0, 880)]); assert.equal(t.d.levels.mode, "flat"); assert.match(t.d.levels.why, /reach from -640\.0 to 880\.0 m, which cannot be real levels/); assert.equal(t.z(60), 0); assert.ok(t.d.warnings.some((w) => /drawn flat on the ground, because its levels reach/.test(w)));
+  //   the same without the two far ones: 3.6 % of the levels are still scattered over 190 m
+  t = open([...many(4000, (i) => -0.73 + (i % 100) * 0.021), ...many(150, (i) => -95 + i * 1.3)]); assert.equal(t.d.levels.mode, "flat"); assert.match(t.d.levels.why, /scattered over \d+ m around the usual -0\.7 to 1\.[34] m/);
+  //   some levels near zero and some near the project's 220 m: drawn, a part would sink by 220 m. Flat, with a note; a survey on a slope (levels all the way between) is not a mix
+  for (const share of [0.1, 0.5, 0.9]) { t = open([...many(Math.round(1000 * share), (i) => 0.2 + (i % 20) * 0.1), ...many(Math.round(1000 * (1 - share)), (i) => 219 + (i % 30) * 0.1)], { height: 220 }); assert.equal(t.d.levels.mode, "flat", `mix ${share}`); assert.match(t.d.levels.why, /a mix of two kinds, some near \d\.\d m and some near 2\d\d\.\d m/); assert.equal(t.z(220), 0); assert.ok(t.d.warnings.some((w) => /drawn flat on the ground, because its levels are a mix/.test(w))); }
+  t = open(many(1000, (i) => 180 + i * 0.08), { height: 220 }); assert.equal(t.d.levels.mode, "drawn", "a slope of 80 m is one site"); near([t.z(221)], [1], 1e-9);
+  t.go("dwg_link_set", { id: t.d.id, levels: "flat" }); t = open([...many(500, 0.5), ...many(500, 220)], { height: 220, args: { levels: "drawn" } }); assert.equal(t.d.levels.mode, "drawn", "the person can still ask for the drawn levels");
   // the person decides: flat, real, and the level that stands at zero; the answer always says which is in use
   t = open(many(100, 214)); let r = t.go("dwg_link_set", { id: t.d.id, levels: "flat" }); assert.deepEqual([r.levels.mode, r.levels.chosen], ["flat", "set on the link"]); assert.equal(t.z(214), 0);
   r = t.go("dwg_link_set", { id: t.d.id, levels: "drawn", base: 210 }); assert.deepEqual([r.levels.mode, r.levels.base_m, r.levels.base_from], ["drawn", 210, "set on the link"]); assert.equal(t.z(214), 4);

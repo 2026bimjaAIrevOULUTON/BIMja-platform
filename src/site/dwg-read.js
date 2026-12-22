@@ -1,0 +1,27 @@
+// Reading a linked DWG: the part that takes time, kept free of the app's state so that it also runs in a worker
+// (src/site/dwg-worker.js) and a large drawing does not hold up the page.
+import { readDWGdb } from "./dwg.js";
+import { buildScene } from "./dwg-scene.js";
+import { UNIT_M } from "./siteplan.js";
+
+/** Fingerprint of a file's bytes (53 bits), to tell whether it changed. */
+export function print(u8) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < u8.length; i++) { a = Math.imul(a ^ u8[i], 2654435761); b = Math.imul(b ^ u8[i], 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return `${(b >>> 0).toString(16).padStart(8, "0")}${(a >>> 0).toString(16).padStart(8, "0")}`; }
+
+/** Where a drawing is, what Zoom frames (view) and where its linework is dense (core), from a sample of its line ends. Typical positions, not the extents: one stray line at 0,0 must not decide where the drawing belongs. */
+export function frameOf(all, b) {
+  const shown = all.filter((l) => l.on !== false), layers = shown.length ? shown : all, ends = layers.flatMap((l) => { const n = l.segs.length / 6, k = Math.max(1, Math.floor(n / 50)), out = []; for (let i = 0; i < n; i += k) for (const e of [0, 3]) out.push([l.segs[i * 6 + e], l.segs[i * 6 + e + 1]]); return out; });
+  const row = [0, 1].map((i) => ends.map((p) => p[i]).sort((x, y) => x - y)), q = (i, f, round = Math.floor) => row[i][round((ends.length - 1) * f)] ?? 0;
+  const lo = [q(0, 0.05), q(1, 0.05)], hi = [q(0, 0.95, Math.ceil), q(1, 0.95, Math.ceil)], span = [hi[0] - lo[0], hi[1] - lo[1]], middle = [q(0, 0.5), q(1, 0.5)];
+  if (!b || (!span[0] && !span[1])) return { middle, view: b, core: b }; // nearly everything on one spot: frame all of it
+  const core = [q(0, 0.25), q(1, 0.25), q(0, 0.75, Math.ceil), q(1, 0.75, Math.ceil)]; // where half of the linework is: what an automatic view of the site may count
+  return { middle, core: core[2] > core[0] || core[3] > core[1] ? core : b, view: [Math.max(b[0], lo[0] - span[0]), Math.max(b[1], lo[1] - span[1]), Math.min(b[2], hi[0] + span[0]), Math.min(b[3], hi[1] + span[1])] };
+}
+
+/** Read a DWG (Uint8Array): → { file: what the link's record keeps, scene: its linework (see buildScene) }. Throws with a code when it cannot be read. */
+export function parseLink(u8, { scale } = {}) {
+  const r = readDWGdb(u8); if (!r.ok) throw Object.assign(new Error(r.error), { code: r.code || "bad_arg" });
+  const unit = scale ?? UNIT_M[r.units] ?? 1, s = buildScene(r.db, { xrefs: r.xrefs, unit, total: r.total }), hash = print(u8);
+  const f = frameOf(s.layers, s.box), H = r.db.header || {}, lo = H.EXTMIN, hi = H.EXTMAX, saved = lo && hi && [lo.x, lo.y, hi.x, hi.y].every((v) => Number.isFinite(v) && Math.abs(v) < 1e19) && hi.x >= lo.x && hi.y >= lo.y ? [lo.x, lo.y, hi.x, hi.y] : null; // the extents the CAD program wrote when it saved
+  return { scene: s, file: { hash, bytes: u8.length, version: r.version, units: r.units, entities: s.entities, segments: s.segments, box: s.box, thawed: s.thawed, saved, view: f.view, middle: f.middle, nested: s.nested, not_shown: s.not_shown } };
+}
