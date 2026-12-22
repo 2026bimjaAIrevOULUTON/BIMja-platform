@@ -12,7 +12,7 @@ writeFileSync(fake, `#!/usr/bin/env node
 const a = process.argv.slice(2), k = process.env.CONTROL_PLANE_API_KEY || "";
 require("fs").appendFileSync(${JSON.stringify(rec)}, JSON.stringify({ a, k: !!k }) + "\\n");
 if (a[0] === "doctor" && k === "bad") { console.error("401 unauthorized for key " + k); process.exit(1); }
-if (a[0] === "run") { console.log("connected with " + k); setInterval(() => {}, 1000); }
+if (a[0] === "run") { const half = Math.floor(k.length / 2); process.stdout.write("connected with " + k.slice(0, half)); setTimeout(() => { process.stdout.write(k.slice(half) + "\\n"); }, 300); setInterval(() => {}, 1000); }
 `, { mode: 0o755 });
 const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open"], { env: { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake }, stdio: ["ignore", "ignore", "pipe"] });
 let err = ""; p.stderr.on("data", (d) => { err += d; });
@@ -32,6 +32,7 @@ try {
   writeFileSync(rec, "");
   say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: KEY }); await until(() => st.state === "running", "running");
   await until(() => st.log.some((l) => l.includes("connected with")), "the program's output reaches the panel");
+  assert.ok(!seen.join("").includes(KEY.slice(0, 8)) && !seen.join("").includes(KEY.slice(-8)), "a key printed in two pieces is blanked too");
   const calls = readFileSync(rec, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.deepEqual(calls.map((c) => c.a[0]), ["init", "doctor", "run"]); assert.ok(calls.every((c) => c.k)); assert.deepEqual(calls[2].a, ["run", "--profile", "bimja-agent"]);
   assert.ok(calls[0].a.some((x) => x.includes("gateway.mjs")) && !JSON.stringify(calls).includes(KEY), "the key is never an argument");
