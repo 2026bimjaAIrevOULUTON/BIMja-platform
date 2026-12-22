@@ -50,7 +50,7 @@ export function runTunnel(g, { onFrame = null, frame_ms = 400, warm = 10, averag
 }
 /** Building faces of the tunnel cells, with the pressure of the air on them: [i, j, k of the air cell, direction 0..5 = +x -x +y -y +z -z, cp]. */
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-function facesOf({ nx, ny, nz, solid }, cp) { const out = []; for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (solid[i + nx * (j + ny * k)] === BUILDING) DIRS.forEach(([x, y, z], d) => { const a = i + x, b = j + y, c = k + z; if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) return; const o = a + nx * (b + ny * c); if (!solid[o]) out.push(a, b, c, d, cp[o]); }); return out; }
+export function facesOf({ nx, ny, nz, solid }, cp) { const out = []; for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (solid[i + nx * (j + ny * k)] === BUILDING) DIRS.forEach(([x, y, z], d) => { const a = i + x, b = j + y, c = k + z; if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) return; const o = a + nx * (b + ny * c); if (!solid[o]) out.push(a, b, c, d, cp[o]); }); return out; }
 /** How much the wall pressures still moved between the first half of the averaging and all of it (share of the wind pressure). */
 function drift(g, a, b) { const A = facesOf(g, a), B = facesOf(g, b); let s = 0; for (let i = 4; i < A.length; i += 5) s += Math.abs(A[i] - B[i]); return A.length ? s / (A.length / 5) : 0; }
 
