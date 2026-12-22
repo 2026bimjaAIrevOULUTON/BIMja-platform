@@ -1,6 +1,6 @@
 {
  "mcpServers": {
-  "bimja": {
+  "bimja-agent": {
    "command": "node",
    "args": [
     "${PLUGIN_ROOT}/gateway.mjs"

@@ -1,8 +1,8 @@
 {
  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
- "name": "bimja",
+ "name": "bimja-agent",
  "version": "1.0.0",
- "description": "Model buildings in the BIMja platform and make rendered pictures and films with the BIMja rendering app, both running on this PC.",
+ "description": "Model, check, document and export buildings in the BIMja platform running on this PC, from the chat.",
  "author": {
   "name": "BIMja"
  },
@@ -10,18 +10,18 @@
  "keywords": [
   "bim",
   "architecture",
-  "rendering",
-  "ifc"
+  "ifc",
+  "modelling"
  ],
  "extensions": {
   "com.openai": {
    "interface": {
-    "displayName": "BIMja",
-    "shortDescription": "BIM modelling and rendering on your PC",
+    "displayName": "BIMja-agent",
+    "shortDescription": "Drive the BIMja platform on your PC",
     "category": "Productivity",
     "defaultPrompt": [
      "Draw a 6 m by 4 m room with a door and tell me its floor area",
-     "Which rendering engines are installed on this PC?"
+     "What is in the model now?"
     ]
    }
   }

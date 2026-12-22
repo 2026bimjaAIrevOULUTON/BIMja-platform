@@ -2,7 +2,7 @@
  "name": "bimja-local",
  "plugins": [
   {
-   "name": "bimja",
+   "name": "bimja-agent",
    "source": {
     "source": "local",
     "path": "./plugin/chatgpt"
