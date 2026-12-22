@@ -47,7 +47,7 @@ export function drawLoop({ step, draw, state, pose, locked = () => false, resize
     if (!move && now >= warm && moved(p, SEEN / 100)) dirty = true; // at rest: the last hair's breadth of a glide, so that the picture is exact
     if (!dirty && !move && now - looked >= Math.max(SCENE, lookCost * 50)) { const s = state(); looked = clock(); lookCost = looked - now; if (s !== seen) dirty = true; }
     if (resize) {
-      if (busy || move) { pace = slow++ ? pace * 0.8 + Math.min(gap, 0.5) * 0.2 : gap; if (slow > 6 && pace > SLOW && cost < pace * 500 && sharp > COARSEST) { sharp = Math.max(COARSEST, sharp * 0.75); slow = 0; resize(sharp); dirty = true; } } // drawing calls that take most of the frame are the processor's work: fewer pixels would not help
+      if (busy || move) { if (++slow > 1) pace = slow > 2 ? pace * 0.8 + Math.min(gap, 0.5) * 0.2 : gap; /* the first gap is the wait before the movement */ if (slow > 7 && pace > SLOW && cost < pace * 500 && sharp > COARSEST) { sharp = Math.max(COARSEST, sharp * 0.75); slow = 0; resize(sharp); dirty = true; } } // drawing calls that take most of the frame are the processor's work: fewer pixels would not help
       else { slow = 0; if (sharp < 1 && now > warm) { sharp = 1; resize(1); dirty = true; } }
     }
     const drawn = dirty || move || busy;

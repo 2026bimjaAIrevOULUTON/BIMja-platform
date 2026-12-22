@@ -21,6 +21,7 @@ function rig({ frameMs = 16, cpuMs = 1, ...over } = {}) {
 { const { s, loop, run } = rig(); run(2000); s.hidden = true; const d = s.drawn; loop.touch(); run(5000); assert.equal(s.drawn, d, "a hidden tab draws nothing"); s.hidden = false; run(1100); assert.ok(s.drawn > d); }
 { const { s, run } = rig({ frameMs: 60 }); run(1000); run(1500, () => { s.x += 0.1; }); assert.ok(s.sharp[0] < 1 && Math.min(...s.sharp) >= 0.5, "a slow graphics chip gets a coarser picture while moving"); run(1500); assert.equal(s.sharp.at(-1), 1, "and the full one at rest"); }
 { const { s, run } = rig({ frameMs: 16 }); run(3000, () => { s.x += 0.1; }); assert.deepEqual(s.sharp, [], "a fast one stays sharp"); }
+{ const { s, run } = rig(); run(2000); for (let k = 0; k < 4; k++) { run(220, () => { s.x += 0.1; }); run(2000); } assert.deepEqual(s.sharp, [], "the wait before a movement is not a slow frame"); }
 { const { s, run } = rig({ frameMs: 5, cpuMs: 60 }); run(3000, () => { s.x += 0.1; }); assert.deepEqual(s.sharp, [], "fewer pixels would not help a busy processor"); }
 { // every kind of change that shows
   const scene = new THREE.Scene(), g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()), sun = new THREE.DirectionalLight(), plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 5); g.add(m); scene.add(g, sun);
