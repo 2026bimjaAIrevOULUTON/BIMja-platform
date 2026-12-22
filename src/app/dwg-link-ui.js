@@ -15,7 +15,7 @@ const TYPES = [{ description: "AutoCAD drawing", accept: { "image/vnd.dwg": [".d
 
 export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   const K = await loadLinks(), $box = document.querySelector("#dwgLinks"), hint = $box.textContent, button = document.querySelector("#dwgLink");
-  const root = new THREE.Group(); root.name = "linked drawings"; root.userData = { keep: true, siteLine: true }; group.add(root);
+  const root = new THREE.Group(); root.name = "linked drawings"; root.userData = { keep: true, siteLine: true };
   const live = new Map(); // link id -> { handle, stamp (the version last read), next (a newer one, seen once), state, busy }
   const at = (id) => { let x = live.get(id); if (!x) live.set(id, (x = { state: "" })); return x; };
   const links = () => bus.extra.dwgLinks?.list || [], byId = (id) => links().find((l) => l.id === id);
@@ -36,7 +36,8 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
         geom.boundingBox = frame.clone(); // what Fit frames; the lines themselves are all drawn
         const m = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !terrain })); m.renderOrder = 3; m.userData = { siteLine: true, link: l.id, layer: y.name }; g.add(m); }
       root.add(g); }
-    if (root.children.length) { const w = document.querySelector("#welcome"); if (w) w.hidden = true; } viewer.touch?.();
+    if (!root.children.length) group.remove(root); // an empty site must not look like something to frame
+    else { group.add(root); const w = document.querySelector("#welcome"); if (w) w.hidden = true; } viewer.touch?.();
   }
 
   // ---------- reading ----------

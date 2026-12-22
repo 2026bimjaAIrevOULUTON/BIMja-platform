@@ -22,6 +22,14 @@ const near = (a, b, tol = 1e-6, m = "") => a.forEach((v, i) => assert.ok(Math.ab
   s = scene([ins("MARK", 0, 0, { columnCount: 3, columnSpacing: 5 })], [B]); assert.equal(s.segments, 3, "a block array");
   s = scene([ins("MARK", 0, 0, { layer: "FROZEN" })], [{ ...B, entities: [line(0, 0, 1, 0, { layer: "WALL" })] }]); assert.ok(!L(s, "WALL") && !L(s, "FROZEN").on, "everything in a block on a frozen layer is frozen with it");
   s = scene([ins("LOOP", 0, 0)], [{ name: "LOOP", handle: "L", basePoint: Z, entities: [line(0, 0, 1, 0), ins("LOOP", 1, 0)] }]); assert.ok(s.not_shown["blocks nested too deeply"], "a block inside itself ends");
+  // a drawing that keeps the whole building inside one block: every line is drawn through nested, turned, scaled and mirrored blocks, and the extents are the building's
+  { const room = { name: "ROOM", handle: "R", basePoint: Z, entities: [line(0, 0, 4, 0), line(4, 0, 4, 3), line(4, 3, 0, 3), line(0, 3, 0, 0)] };
+    const wing = { name: "WING", handle: "W", basePoint: Z, entities: [ins("ROOM", 0, 0), ins("ROOM", 10, 0, { rotation: Math.PI / 2 }), ins("ROOM", 20, 0, { xScale: -1 })] };
+    const tower = { name: "TOWER", handle: "T", basePoint: { x: 100, y: 100, z: 0 }, entities: [ins("WING", 100, 100, { xScale: 1000, yScale: 1000, zScale: 1000 }), line(100, 100, 100, 50100)] };
+    s = scene([ins("TOWER", 482100, 2047280, { rotation: Math.PI, xScale: 0.001, yScale: 0.001, zScale: 0.001 })], [room, wing, tower]);
+    assert.equal(s.entities, 1); assert.equal(s.segments, 13, "one block in model space, every line inside it"); assert.deepEqual(s.not_shown, {});
+    // before the last turn: rooms at x 0..4, 7..10 (turned) and 16..20 (mirrored), y up to 4, and a line up to y 50; half a turn then points them the other way
+    near(s.box, [482100 - 20, 2047280 - 50, 482100, 2047280], 1e-6, "extents"); const seen = [...L(s, "WALL").segs].filter((_, i) => i % 3 === 0).map((x) => Math.round(482100 - x)); assert.deepEqual([...new Set(seen)].sort((x, y) => x - y), [0, 4, 7, 10, 16, 20]); }
   // a wide road curve stays within 2 mm of the arc, also when the drawing is in millimetres
   for (const unit of [1, 0.001]) { const r = 500 / unit; s = scene([{ type: "ARC", layer: "WALL", colorIndex: 256, center: Z, radius: r, startAngle: 0, endAngle: 1, extrusionDirection: up }], [], { unit }); const g = L(s, "WALL").segs; for (let i = 0; i < g.length; i += 6) assert.ok((r - Math.hypot((g[i] + g[i + 3]) / 2, (g[i + 1] + g[i + 4]) / 2)) * unit <= 0.002001, "arc too coarse"); }
   s = scene([{ type: "LWPOLYLINE", layer: "WALL", colorIndex: 256, flag: 0, elevation: 7, extrusionDirection: Z, vertices: [{ x: 0, y: 0, bulge: 1 }, { x: 10, y: 0, bulge: 0 }] }]); { const g = L(s, "WALL").segs, low = Math.min(...g.filter((_, i) => i % 3 === 1)); near([low, g[2]], [-5, 7], 0.002, "an anticlockwise half circle below its chord, at its level"); }
