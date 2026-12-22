@@ -19,6 +19,7 @@ try {
   await p.goto(app); await ready();
   // the very first command waits for the reader (about 10 MB) instead of answering "try again"
   { const r = await p.evaluate(async (b) => { const r = await window.bimja.dwg_link({ name: "first.dwg", base64: b }, { apply: true }); if (r.ok) await window.bimja.dwg_unlink({ id: r.data.id }, { apply: true }); return r; }, b64("v1")); assert.ok(r.ok, JSON.stringify(r.refusals)); assert.equal(r.data.state, "loaded"); }
+  assert.ok(p.workers().some((w) => /dwg-worker/.test(w.url())), `a drawing sent by a command is read off the page thread too: ${p.workers().map((w) => w.url())}`);
   await p.evaluate((b) => window.__save(b), b64("v1")); await open();
   await p.click("#dwgLink"); await state("loaded"); const first = (await read()).links[0]; assert.equal(first.name, "site.dwg"); assert.equal(first.coords, "map"); assert.equal(await p.evaluate(() => window.__asked.mode), "read", "read-only access is asked for");
   await p.waitForTimeout(500); await shot("linked"); assert.ok(!(await layers()).includes("NEW-LAYER"));

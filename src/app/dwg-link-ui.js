@@ -89,11 +89,18 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     } catch (e) { if (e.code || worker !== false) throw e; }
     await loadDWG(); await breathe(); return K.parseLink(u8, opt);
   }
+  /** Reads with a sign of life: the name and the seconds so far, on the Drawings button and in the list. One drawing at a time. */
+  let line = Promise.resolve();
+  function reading(name, u8, opt) {
+    const go = async () => { const t0 = Date.now(), say = () => { working = `Reading ${name}… ${Math.round((Date.now() - t0) / 1000)} s (${(u8.length / 1e6).toFixed(1)} MB)`; status(); }, tick = setInterval(say, 1000); say();
+      try { return await parse(u8, opt); } finally { clearInterval(tick); working = ""; status(); } };
+    const r = line.then(go, go); line = r.catch(() => {}); return r;
+  }
+  bus.readDWG = (u8, opt, name = "drawing") => reading(name, u8, opt); // commands that bring a DWG as base64 are read here too, off the page's thread
   /** Reads the file and brings the link up to date. The project changes only when the drawing did. */
   async function take(file, id, opts = {}) {
     if (!/\.dwg$/i.test(file.name)) throw new Error(`${file.name}: choose .dwg files (a DXF goes through Import site plan)`);
-    const stamp = stampOf(file), u8 = new Uint8Array(await file.arrayBuffer()); working = `Reading ${file.name}…`; status();
-    let read; try { const l0 = id && byId(id); read = await parse(u8, { scale: l0?.scale_given ? l0.scale : undefined }); } finally { working = ""; status(); }
+    const stamp = stampOf(file), u8 = new Uint8Array(await file.arrayBuffer()), l0 = id && byId(id), read = await reading(file.name, u8, { scale: l0?.scale_given ? l0.scale : undefined });
     const l = id && byId(id); if (id && !l) return null; // removed meanwhile
     K.keepScene(bus, read.file.hash, read.scene); if (l) at(id).stamp = stamp;
     if (l && read.file.hash === l.file.hash) { if (!l.loaded) await run("dwg_link_set", { id, loaded: true }); draw(); return { same: true, name: l.name }; }
@@ -146,16 +153,17 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   const $list = el("div", { id: "dwgList" }), $busy = el("div", { id: "dwgBusy", className: "note" }), $btn = document.querySelector("#dwgBtn"); let count = "";
   const act = (fn) => async () => { try { await fn(); } catch (e) { toast(e.message); } };
   const set = (args) => act(async () => { must(await run("dwg_link_set", args)); });
-  const all = (visible) => act(async () => { const c = links().filter((l) => !l.hidden !== visible).map((l) => ({ name: "dwg_link_set", args: { id: l.id, visible } })); if (c.length) must(await run("script", { commands: c })); });
+  const all = (visible) => act(async () => { const c = links().filter((l) => !l.hidden !== visible).map((l) => ({ name: "dwg_link_set", args: { id: l.id, visible } })); if (c.length) must(await run("script", { commands: c })); const off = links().filter((l) => !l.loaded).length; if (visible && off) toast(`${off} unloaded drawing${off > 1 ? "s stay" : " stays"} unloaded: press Load on ${off > 1 ? "each" : "it"}`); });
   const bb = (text, title, fn, cls = "") => el("button", { className: `btn mini ${cls}`, textContent: text, title, onclick: act(fn) });
   const $panel = el("div", { id: "dwgPanel", hidden: true }, el("header", {}, el("b", { textContent: "Drawings" }), bb("Close", "Close this list. The drawings stay.", () => show(false))),
-    el("div", { className: "bar" }, bb("Add drawings…", "Choose one or more DWG files. Each becomes its own entry; the files are never changed.", () => pick(), "primary"), bb("Show all", "Show every drawing", all(true)), bb("Hide all", "Hide every drawing. They stay loaded.", all(false))), $busy, $list);
+    el("div", { className: "bar" }, bb("Add drawings…", "Choose one or more DWG files. Each becomes its own entry; the files are never changed.", () => pick(), "primary"), bb("Show all", "Show every loaded drawing. Unloaded drawings stay unloaded: press Load on each.", all(true)), bb("Hide all", "Hide every drawing. They stay loaded.", all(false))), $busy, $list);
   $panel.querySelector(".primary").id = "dwgAdd"; document.querySelector("#view").append($panel);
   function show(on) { $panel.hidden = !on; try { sessionStorage.setItem(OPEN, on ? "1" : ""); } catch { /* no storage: the list opens on demand */ } $btn?.classList.toggle("on", on); }
-  function status() { $busy.textContent = working ? `${count}${working}` : ""; $busy.hidden = !working; }
+  function status() { $busy.textContent = working ? `${count}${working}` : ""; $busy.hidden = !working; label(); }
+  function label() { const n = links().length; if ($btn) { $btn.textContent = working ? `${count}${working}` : n ? `Drawings (${n})` : "Drawings"; $btn.dataset.busy = working ? "true" : "false"; } }
   const opened = new Set(); // entries whose details are open
   function render() {
-    const n = links().length; if ($btn) $btn.textContent = n ? `Drawings (${n})` : "Drawings";
+    const n = links().length; label();
     $box.textContent = n ? `${n} linked drawing${n > 1 ? "s" : ""}. They are in the Drawings list, at the bottom of the 3D view.` : hint;
     const layersOpen = new Set([...$list.querySelectorAll("details[open]")].map((d) => d.dataset.id)); $list.textContent = "";
     if (!n) { $list.append(el("div", { className: "note", textContent: "No drawings yet. Press Add drawings… and choose your DWG files. Each one is shown at its own coordinates and stays your file: it is never changed." })); return; }
@@ -173,7 +181,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
       if (!d.complete) { card.dataset.complete = "false"; card.append(el("div", { className: "note", style: "color:#E63346;font-weight:600", textContent: `INCOMPLETE: only the first ${d.lines.toLocaleString()} lines of this drawing are shown. The rest of the file is missing here. Split the drawing in CAD, or freeze and purge what is not needed, then Reload.` })); }
       if (d.nested.length) card.append(el("div", { className: "note", style: "color:#E63346;font-weight:600", textContent: `${d.nested.length} drawing${d.nested.length > 1 ? "s" : ""} inside this one ${d.nested.length > 1 ? "are" : "is"} NOT shown: ${d.nested.map((k) => k.path.split(/[\\/]/).pop() || k.name).join(", ")}. Add ${d.nested.length > 1 ? "them" : "it"} too; until then this drawing's extents are smaller than in CAD.` }));
       if (opened.has(d.id)) { const more = el("div", { className: "more" });
-        more.append(el("div", { className: "row" }, ...(d.state === "unloaded" || fix ? [] : [bb("Reload", "Read the file again now", () => reload(d.id, { ask: true }))]),
+        more.append(el("div", { className: "row" }, ...(d.state === "unloaded" || x.state === "ask" ? [] : [bb("Reload", x.handle ? "Read the file again now" : "Read the file again now. BIMja asks for the file, because it is not connected to it.", () => reload(d.id, { ask: true }))]),
           ...(d.state === "unloaded" ? [] : [bb("Unload", "Stop reading the file and free its memory. The entry stays; Load brings it back.", () => run("dwg_link_set", { id: d.id, loaded: false }))]),
           bb("Remove", "Take this drawing out of the list. The DWG file is not touched.", () => run("dwg_unlink", { id: d.id }))));
         if (LIVE) more.append(el("label", { className: "note" }, el("input", { type: "checkbox", checked: l.auto, onchange: (e) => set({ id: d.id, auto: e.target.checked })() }), " Reload when the file is saved"));

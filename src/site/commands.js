@@ -49,7 +49,15 @@ export function installSite(bus) {
   for (const n of ["dwg_link", "dwg_link_set", "dwg_unlink", "dwg_links"]) bus.register(n, (a) => (links || fail("linked drawings are loading: run the command again in a moment", "unavailable"))[n](bus, a), { kind: n === "dwg_links" ? "read" : "write" });
   // What a command waits for before it runs (the app and the MCP server await these): the DWG reader, about 10 MB, loads on first use.
   const wait = (bus.prepare ||= {}), reader = () => loadDWG().catch(() => {}); // a reader that cannot load is reported by the command itself
-  wait.dwg_link = (a) => Promise.all([loadLinks(), a?.file ? null : reader()]); wait.dwg_link_set = wait.dwg_unlink = wait.dwg_links = () => loadLinks(); wait.site_plan_import = (a) => (!a?.plan && String(a?.format).toLowerCase() === "dwg" ? reader() : null);
+  wait.dwg_link = async (a) => {
+    const K = await loadLinks(); if (a?.file || typeof a?.base64 !== "string") return;
+    if (!bus.readDWG) return void (await reader()); // no page (the MCP server, tests): the command reads it itself
+    // In the app the drawing is read off the page's thread, so that the page keeps answering; the command then gets what was read, as it does for a file the person chose.
+    try { const bin = atob(a.base64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const old = a.id ? (bus.extra.dwgLinks?.list || []).find((l) => l.id === a.id) : null, r = await bus.readDWG(u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined) }, String(a.name || old?.name || "drawing.dwg"));
+      K.keepScene(bus, r.file.hash, r.scene); a.file = r.file; delete a.base64;
+    } catch { await reader(); /* the command reads it and says what is wrong */ }
+  }; wait.dwg_link_set = wait.dwg_unlink = wait.dwg_links = () => loadLinks(); wait.site_plan_import = (a) => (!a?.plan && String(a?.format).toLowerCase() === "dwg" ? reader() : null);
   const S = () => (bus.extra.site ||= { origin: null, points: [], sources: [] });
 
   bus.register("survey_import", (a) => {
