@@ -15,7 +15,8 @@ export function loadDWG(from) {
     // Browser: the pinned build from the npm CDN, fetched only when a DWG is opened. Node: the installed package.
     const spec = from || (isNode ? "@mlightcad/libredwg-web" : `${CDN}dist/libredwg-web.js`);
     const mod = await import(/* @vite-ignore */ spec);
-    const wasmDir = isNode ? new URL("../../node_modules/@mlightcad/libredwg-web/wasm/", import.meta.url).pathname : `${CDN}wasm/`;
+    // No slash at the end: the reader adds its own, and the CDN has no file at "wasm//…". On Windows a file path has no slash before the drive.
+    const wasmDir = isNode ? decodeURIComponent(new URL("../../node_modules/@mlightcad/libredwg-web/wasm", import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, "") : `${CDN}wasm`;
     const { dwgEntities } = await import("./dwg-map.js"); // the entity mapping loads with the reader, not in the first load
     lib = { mod, dwg: await mod.LibreDwg.create(wasmDir), map: dwgEntities };
     return true;

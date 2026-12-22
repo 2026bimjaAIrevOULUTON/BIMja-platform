@@ -70,7 +70,9 @@ try {
   for (const bad of [{ center: ["a", 1] }, { center: [0, 0], radius: -1 }]) assert.equal((await run("camera", bad)).refusals[0].code, "bad_arg");
 
   // off stays off: a confidential site is located without asking any map service
-  assert.ok((await run("map_context", { imagery: false }, "agent:t")).ok); assert.equal(await p.evaluate(() => localStorage.getItem("bimja.ground")), "off", "turned off by a command");
+  const kept = () => p.evaluate(() => localStorage.getItem("bimja.ground")), ground = async (imagery, who) => { assert.ok((await run("map_context", { imagery }, who)).ok); return kept(); };
+  assert.equal(await ground(false, "agent:t"), "agent", "an agent's off lasts too"); assert.equal(await ground("satellite", "agent:t"), null, "and an agent's on ends it, also for later visits");
+  await ground(false, "agent:t"); assert.equal(await ground(false, "human"), "off"); assert.equal(await ground(false, "agent:t"), "off", "a person's off stays a person's");
   assert.ok((await run("map_context", { imagery: true }, "agent:t")).ok); assert.equal(await p.evaluate(() => localStorage.getItem("bimja.ground")), "off", "an agent does not turn it back on for later visits");
   assert.ok((await run("map_context", { imagery: true })).ok); assert.equal(await p.evaluate(() => localStorage.getItem("bimja.ground")), null, "a person does");
   await p.evaluate(() => { const c = document.querySelector("#ctxImagery"); c.checked = false; c.onchange(); }); const q = await ctx.newPage(); await p.close(); asked.length = 0; await q.goto(APP); await q.waitForFunction(() => window.bimja && document.querySelector("#ctxKeySave")?.onclick);

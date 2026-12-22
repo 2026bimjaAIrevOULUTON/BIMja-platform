@@ -71,7 +71,12 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox
       - run: sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update -qq && sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install --no-install-recommends -y -qq ffmpeg blender xvfb python3-numpy
       - run: node tests/logistics-blender.mjs
-      - run: npm run build && node tests/shell-browser.mjs && node tests/context-browser.mjs && node tests/existing-browser.mjs
+      - name: Real DWG test drawings (LibreDWG public test data, GPL, fetched for tests only, never bundled)
+        run: |
+          mkdir -p /tmp/dwg && for f in example_r14.dwg example_2018.dwg example_2000.dwg example_2000.dxf; do
+            curl -fsSL --retry 3 -o /tmp/dwg/$f https://raw.githubusercontent.com/LibreDWG/libredwg/7121ef387234052749075c79eff025678791dfeb/test/test-data/$f; done
+          echo "BIMJA_DWG_DIR=/tmp/dwg" >> "$GITHUB_ENV"
+      - run: npm run build && node tests/shell-browser.mjs && node tests/context-browser.mjs && node tests/existing-browser.mjs && node tests/dwg-browser.mjs
       - run: node tests/wind-browser.mjs
       - run: node tests/logistics-browser.mjs
       - run: xvfb-run -a node tests/render-browser.mjs
