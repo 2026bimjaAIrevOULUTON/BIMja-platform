@@ -103,7 +103,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     const stamp = stampOf(file), u8 = new Uint8Array(await file.arrayBuffer()), l0 = id && byId(id), read = await reading(file.name, u8, { scale: l0?.scale_given ? l0.scale : undefined });
     const l = id && byId(id); if (id && !l) return null; // removed meanwhile
     K.keepScene(bus, read.file.hash, read.scene); if (l) at(id).stamp = stamp;
-    if (l && read.file.hash === l.file.hash) { if (!l.loaded) await run("dwg_link_set", { id, loaded: true }); draw(); return { same: true, name: l.name }; }
+    if (l && read.file.hash === K.fileOf(l).hash) { if (!l.loaded) await run("dwg_link_set", { id, loaded: true }); draw(); return { same: true, name: l.name }; }
     const d = must(await run("dwg_link", { ...(id ? { id } : {}), name: file.name, modified: new Date(file.lastModified).toISOString(), file: read.file, ...opts }));
     at(d.id).stamp = stamp; draw(); return d;
   }
@@ -179,7 +179,8 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
         el("div", { className: "note", textContent: `${state}${d.modified ? ` · saved ${new Date(d.modified).toLocaleString()}` : ""} · ${d.lines.toLocaleString()} lines · ${d.units}` }));
       if (fix) card.append(el("div", { className: "row" }, fix));
       if (!d.complete) { card.dataset.complete = "false"; card.append(el("div", { className: "note", style: "color:#E63346;font-weight:600", textContent: `INCOMPLETE: only the first ${d.lines.toLocaleString()} lines of this drawing are shown. The rest of the file is missing here. Split the drawing in CAD, or freeze and purge what is not needed, then Reload.` })); }
-      if (d.nested.length) card.append(el("div", { className: "note", style: "color:#E63346;font-weight:600", textContent: `${d.nested.length} drawing${d.nested.length > 1 ? "s" : ""} inside this one ${d.nested.length > 1 ? "are" : "is"} NOT shown: ${d.nested.map((k) => k.path.split(/[\\/]/).pop() || k.name).join(", ")}. Add ${d.nested.length > 1 ? "them" : "it"} too; until then this drawing's extents are smaller than in CAD.` }));
+      const inside = d.nested.filter((k) => !k.linked); // those that are linked as their own entries are shown
+      if (inside.length) card.append(el("div", { className: "note", style: "color:#E63346;font-weight:600", textContent: `${inside.length} drawing${inside.length > 1 ? "s" : ""} inside this one ${inside.length > 1 ? "are" : "is"} NOT shown: ${inside.map((k) => k.path.split(/[\\/]/).pop() || k.name).join(", ")}. Add ${inside.length > 1 ? "them" : "it"} too; until then this drawing's extents are smaller than in CAD.` }));
       if (opened.has(d.id)) { const more = el("div", { className: "more" });
         more.append(el("div", { className: "row" }, ...(d.state === "unloaded" || x.state === "ask" ? [] : [bb("Reload", x.handle ? "Read the file again now" : "Read the file again now. BIMja asks for the file, because it is not connected to it.", () => reload(d.id, { ask: true }))]),
           ...(d.state === "unloaded" ? [] : [bb("Unload", "Stop reading the file and free its memory. The entry stays; Load brings it back.", () => run("dwg_link_set", { id: d.id, loaded: false }))]),
@@ -190,7 +191,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
           more.append(row, el("div", { className: "note", textContent: v.mode === "flat" ? `Heights: flat on the ground (${v.chosen === "by BIMja" ? v.why : "your choice"}).` : `Heights: drawn levels, ${v.base_m.toFixed(2)} m stands at the ground (${v.base_from}).` })); card.dataset.level = v.mode; }
         for (const w of d.warnings) if (!/referred to inside this one/.test(w)) more.append(el("div", { className: "note", textContent: `Note: ${w}.` }));
         if (d.layers) { const box = el("details", { open: layersOpen.has(d.id) }, el("summary", { textContent: `Layers (${d.layers.filter((y) => y.on).length} of ${d.layers.length} on)` })); box.dataset.id = d.id;
-          for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}`)); more.append(box); }
+          for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}${y.partial ? " (cut: more lines than BIMja keeps of a layer that is off in the file)" : ""}`)); more.append(box); }
         card.append(more); }
       else if (d.levels) card.dataset.level = d.levels.mode;
       $list.append(card); }

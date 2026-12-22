@@ -11,16 +11,20 @@ import { mapToLocal } from "../geo/geo.js";
 const fail = (m, code = "bad_arg") => { throw Object.assign(new Error(m), { code }); };
 const scenes = (bus) => (bus.dwgScenes ||= new Map());
 const list = (bus) => bus.extra.dwgLinks?.list || [];
+/** What a link knows of its drawing. A link that lost this record (a project file edited or cut by hand) reads as a drawing that is not loaded, instead of stopping every other one. */
+const NONE = Object.freeze({ hash: "", bytes: 0, segments: 0, entities: 0, units: 0, box: null, thawed: null, view: null, middle: [0, 0], nested: [], not_shown: {} });
+export const fileOf = (l) => (l?.file && typeof l.file === "object" ? l.file : NONE);
+const base = (n) => String(n.path || "").split(/[\\/]/).pop() || n.name;
 const find = (bus, id) => list(bus).find((l) => l.id === id) || fail(`no linked DWG ${id}`, "no_such_element");
 const UNIT_NAME = { 1: "inches", 2: "feet", 4: "millimetres", 5: "centimetres", 6: "metres", 7: "kilometres", 10: "yards", 21: "US survey feet" };
 const r3 = (v) => +v.toFixed(3);
 /** Keep a drawing's linework in memory under its fingerprint. The last two replaced versions stay for undo, unless they are large. */
-export function keepScene(bus, hash, scene) { const keep = scenes(bus); keep.delete(hash); keep.set(hash, scene); const spare = [...keep.keys()].filter((h) => h !== hash && !list(bus).some((l) => l.file.hash === h)); for (const [i, h] of spare.entries()) if (i < spare.length - 2 || keep.get(h).segments > 300000) keep.delete(h); } // a large replaced version is let go at once: it would hold hundreds of megabytes
+export function keepScene(bus, hash, scene) { const keep = scenes(bus); keep.delete(hash); keep.set(hash, scene); const spare = [...keep.keys()].filter((h) => h !== hash && !list(bus).some((l) => fileOf(l).hash === h)); for (const [i, h] of spare.entries()) if (i < spare.length - 2 || keep.get(h).segments > 300000) keep.delete(h); } // a large replaced version is let go at once: it would hold hundreds of megabytes
 /** Forget the linework of drawings that are unloaded, so that they cost nothing. */
-export function dropUnloaded(bus) { const used = new Set(list(bus).filter((l) => l.loaded).map((l) => l.file.hash)); for (const l of list(bus)) if (!l.loaded && !used.has(l.file.hash)) scenes(bus).delete(l.file.hash); }
+export function dropUnloaded(bus) { const used = new Set(list(bus).filter((l) => l.loaded).map((l) => fileOf(l).hash)); for (const l of list(bus)) if (!l.loaded && !used.has(fileOf(l).hash)) scenes(bus).delete(fileOf(l).hash); }
 /** Read a DWG (Uint8Array) for linking: keeps its linework in memory and returns what the record needs. */
 export function readLink(bus, u8, opt) { let r; try { r = parseLink(u8, opt); } catch (e) { fail(e.message, e.code); } keepScene(bus, r.file.hash, r.scene); return r.file; }
-export const sceneOf = (bus, l) => scenes(bus).get(l.file.hash) || null;
+export const sceneOf = (bus, l) => scenes(bus).get(fileOf(l).hash) || null;
 
 /** Drawing coordinates → map (or the drawing's own) metres. */
 const toMetres = (l) => { const c = Math.cos((l.rotation * Math.PI) / 180), s = Math.sin((l.rotation * Math.PI) / 180), k = l.scale; return (p) => { const x = p[0] * k, y = p[1] * k; return [x * c - y * s + l.offset[0], x * s + y * c + l.offset[1], (p[2] || 0) * k]; }; };
@@ -57,23 +61,27 @@ export function placer(bus, l) {
 }
 
 function report(bus, l, full) {
-  const s = sceneOf(bus, l), f = l.file, M = toMetres(l), warnings = [], same = (a, c) => a && c && a.every((v, i) => Math.abs(v - c[i]) < 1e-6);
+  const s = sceneOf(bus, l), f = fileOf(l), M = toMetres(l), warnings = [], same = (a, c) => a && c && a.every((v, i) => Math.abs(v - c[i]) < 1e-6);
   const span = (b) => (b ? [M([b[0], b[1]]), M([b[2], b[1]]), M([b[2], b[3]]), M([b[0], b[3]])].reduce((o, p) => [Math.min(o[0], r3(p[0])), Math.min(o[1], r3(p[1])), Math.max(o[2], r3(p[0])), Math.max(o[3], r3(p[1]))], [Infinity, Infinity, -Infinity, -Infinity]) : null);
   const b = "thawed" in f ? f.thawed : f.box, part = b && !same(b, f.box);
   if (!l.scale_given && !UNIT_NAME[f.units]) warnings.push("the DWG does not say its units: read as metres (set scale to change it)");
   if (l.coords === "map" && !Number.isFinite(bus.extra.geo?.anchor?.easting)) warnings.push("the drawing has map coordinates but the project is not located yet: set the CRS and location so that it sits on the satellite ground");
   else if (l.coords === "map") { const g = bus.extra.geo.anchor, m = M(f.middle), km = Math.hypot(m[0] - g.easting, m[1] - g.northing) / 1000; if (km > 20) warnings.push(`the drawing lies ${km.toFixed(0)} km from the project's location: check that both use the same coordinate system (${bus.extra.geo.crs || "none set"})`); }
-  if (f.nested.length) warnings.push(`${f.nested.length} DWG${f.nested.length > 1 ? "s" : ""} referred to inside this one ${f.nested.length > 1 ? "are" : "is"} not opened: link ${f.nested.map((n) => n.path.split(/[\\/]/).pop() || n.name).join(", ")} separately`);
+  if (!l.file) warnings.unshift("this link has lost the record of its drawing: press Reload (or Find file…) and choose the DWG again, or send it again with dwg_link and this id");
+  // a drawing referred to inside this one that is linked as its own entry is shown: only the others are named
+  const mine = new Set(list(bus).filter((x) => x !== l).map((x) => String(x.name).toLowerCase())), nested = (f.nested || []).map((n) => ({ ...n, linked: mine.has(base(n).toLowerCase()) })), open = nested.filter((n) => !n.linked);
+  if (open.length) warnings.push(`${open.length} DWG${open.length > 1 ? "s" : ""} referred to inside this one ${open.length > 1 ? "are" : "is"} not opened: link ${open.map(base).join(", ")} separately`);
   if (part) warnings.push("extents_m leaves out the linework on frozen layers, as AutoCAD's extents do; extents_all_m has everything");
   const lv = s ? levelsOf(bus, l) : null, m2 = (z) => z.toFixed(2); if (lv?.mode === "flat" && !lv.set && lv.drawn.share_with_level > 0) warnings.push(`drawn flat on the ground, because ${lv.why}: set levels to drawn to see them (${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m)`);
   if (lv?.mode === "drawn" && (lv.drawn.lowest_m < lv.keep[0] || lv.drawn.highest_m > lv.keep[1])) warnings.push(`levels outside ${m2(lv.keep[0])} to ${m2(lv.keep[1])} m are far from the rest (the drawing has ${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m): those lines are drawn on the ground`);
   if (lv?.drawn.highest_m - lv?.drawn.lowest_m > 1000) warnings.push(`the drawn levels span ${((lv.drawn.highest_m - lv.drawn.lowest_m) / 1000).toFixed(1)} km (${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m): some of them cannot be real levels`);
-  const cutAt = Object.keys(f.not_shown).find((k) => k.startsWith("linework beyond")), no = Object.entries(f.not_shown).filter(([k]) => k !== cutAt).map(([k, n]) => `${k} ${n}`);
+  const cutAt = Object.keys(f.not_shown).find((k) => k.startsWith("linework beyond")), cutOff = Object.keys(f.not_shown).find((k) => k.startsWith("linework on layers that are off")), no = Object.entries(f.not_shown).filter(([k]) => k !== cutAt && k !== cutOff).map(([k, n]) => `${k} ${n}`);
+  if (cutOff) warnings.push(`the layers that are off or frozen in the file hold more lines than BIMja keeps of them (${cutOff.split("beyond ")[1]}): what is shown is whole, but a layer marked partial is cut when it is switched on`);
   if (cutAt) warnings.unshift(`INCOMPLETE: the drawing has more lines than BIMja shows of one drawing (${cutAt.replace("linework beyond ", "")}). What comes after them in the file is missing here, so do not check or measure against this drawing as a whole; split it in CAD, or freeze and purge what is not needed, and reload`);
   if (no.length) warnings.push(`not drawn: ${no.join(", ")}`);
   return { id: l.id, name: l.name, ...(l.path ? { path: l.path } : {}), state: !l.loaded ? "unloaded" : s ? "loaded" : "not found", visible: !l.hidden, complete: !cutAt, modified: l.modified || null, auto: l.auto, version: f.version, units: UNIT_NAME[f.units] || "not stated", metres_per_unit: l.scale, coords: l.coords, offset: l.offset, rotation: l.rotation, ...(lv ? { levels: { mode: lv.mode, chosen: lv.set ? "set on the link" : "by BIMja", ...(lv.mode === "drawn" ? { base_m: r3(lv.base), base_from: lv.base_from } : { why: lv.why }), ...lv.drawn } } : {}),
     extents_m: span(b), ...(part ? { extents_all_m: span(f.box) } : {}), ...(f.saved ? { saved_extents_m: span(f.saved), saved_extents_note: "as written in the file when it was last saved; AutoCAD works them out again on opening, so these can be out of date" } : {}),
-    entities: f.entities, lines: f.segments, nested: f.nested, not_shown: f.not_shown, warnings, ...(full && s ? { layers: s.layers.map((y) => ({ name: y.name, on: l.layers[y.name] ?? y.on, ...(y.frozen ? { frozen: true } : {}), lines: y.cols.length })) } : {}) };
+    entities: f.entities, lines: f.segments, nested, not_shown: f.not_shown, warnings, ...(full && s ? { layers: s.layers.map((y) => ({ name: y.name, on: l.layers[y.name] ?? y.on, ...(y.frozen ? { frozen: true } : {}), ...(y.partial ? { partial: true } : {}), lines: y.cols.length })) } : {}) };
 }
 
 function place(a, l) {
@@ -95,7 +103,7 @@ export function dwg_link(bus, a) {
     a.file = readLink(bus, u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined) }); delete a.base64;
   }
   const f = a.file; if (!f.hash) fail("give the DWG as base64");
-  if (!f.segments) fail(old?.file.segments ? `${old.name} reads as empty now, so the version already shown stays (is it still being saved?)` : "nothing to show: the model space of this DWG is empty, or the file is damaged");
+  if (!f.segments) fail(fileOf(old).segments ? `${old.name} reads as empty now, so the version already shown stays (is it still being saved?)` : "nothing to show: the model space of this DWG is empty, or the file is damaged");
   const L = (bus.extra.dwgLinks ||= { list: [] }).list, unit = UNIT_M[f.units] ?? 1;
   const l = old || { id: (a.new_id ||= `X${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`), loaded: true, auto: true, layers: {}, offset: [0, 0], rotation: 0, scale: unit, coords: Math.max(Math.abs(f.middle[0]), Math.abs(f.middle[1])) * (a.scale ?? unit) > 20000 ? "map" : "local" };
   l.name = String(a.name || l.name || "drawing.dwg").slice(0, 120); l.modified = a.modified || null; l.file = f; l.loaded = true; if (!l.scale_given) l.scale = unit; place(a, l);
@@ -110,7 +118,7 @@ export function dwg_link_set(bus, a) {
 }
 export function dwg_unlink(bus, a) { const l = find(bus, a.id); bus.extra.dwgLinks.list = list(bus).filter((x) => x !== l); return { detached: l.name }; }
 export function dwg_links(bus, a = {}) {
-  const L = a.id ? [find(bus, a.id)] : list(bus), links = L.map((l) => report(bus, l, true)); if (!a.find) return { links };
+  const L = a.id ? [find(bus, a.id)] : list(bus), links = L.map((l) => { try { return report(bus, l, true); } catch (e) { return { id: l.id, name: String(l.name ?? "drawing"), state: "not found", visible: !l.hidden, complete: true, modified: null, units: "not stated", entities: 0, lines: 0, nested: [], not_shown: {}, warnings: [`this link is damaged (${e.message}): remove it and add the drawing again`] }; } }); // one damaged link never empties the list if (!a.find) return { links };
   const q = String(a.find).toLowerCase(), max = a.limit || 200, hits = []; let total = 0; const has = (...s) => s.some((t) => String(t || "").toLowerCase().includes(q));
   for (const l of L) { const s = l.loaded && sceneOf(bus, l); if (!s) continue; const M = toMetres(l), P = placer(bus, l), add = (what, p) => { if (++total <= max) hits.push({ link: l.name, ...what, drawing: p.map((v) => +v.toFixed(6)), [l.coords === "map" ? "map_m" : "placed_m"]: M(p).map(r3), model_m: P(p).map(r3) }); };
     for (const m of s.marks) if (has(m.block, m.layer, ...(m.values || []))) add({ kind: m.point ? "point" : "block", ...(m.block ? { block: m.block } : {}), ...(m.in ? { inside: m.in } : {}), ...(m.values ? { values: m.values } : {}), layer: m.layer }, m.at);

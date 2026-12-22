@@ -47,6 +47,15 @@ const n0 = Object.keys(b.model.data.elements).length; b.undo(); assert.equal(Obj
 // replay: same commands, same bytes
 const re = Bus.replay(b.log, mk);
 assert.equal(JSON.stringify(re.model.data), JSON.stringify(b.model.data), "replay reproduces the model byte for byte");
+// opening a project is logged without the project, so a file does not grow with every save and reopen; listeners still get the command as it was given
+{ const p = mk(); ok(p.execute({ name: "wall", args: { start: [0, 0], end: [5000, 0] }, actor: "human" })); const sizes = [], heard = []; p.on?.((ev) => { if (ev.type === "applied" && ev.entry.name === "load_project") heard.push(ev.entry.args.project?.model ? "whole" : "cut"); });
+  for (let i = 0; i < 4; i++) { const saved = p.execute({ name: "save" }).data; sizes.push(JSON.stringify(saved).length); assert.ok(p.execute({ name: "load_project", args: { project: saved }, actor: "human" }).ok); }
+  assert.ok(sizes[3] - sizes[0] < 1200, `a save after three reopens is as small as the first: ${sizes}`); const last = p.log.at(-1); assert.equal(last.name, "load_project"); assert.deepEqual(Object.keys(last.args.project).sort(), ["elements", "format", "rev"]); assert.equal(last.args.project.elements, 1);
+  if (heard.length) assert.deepEqual(heard, ["whole", "whole", "whole", "whole"]);
+  // a file that grew this way under an older version still opens, and is small again once saved
+  const fat = p.execute({ name: "save" }).data; let nest = fat; for (let i = 0; i < 3; i++) nest = { ...fat, log: [...fat.log, { id: `n${i}`, name: "load_project", args: { project: nest }, actor: "human", rev: 1, changed: [] }] };
+  const big = JSON.stringify(nest).length, q = mk(); assert.ok(q.execute({ name: "load_project", args: { project: nest }, actor: "human" }).ok); assert.equal(Object.keys(q.model.data.elements).length, 1); assert.ok(JSON.stringify(q.execute({ name: "save" }).data).length < big / 3, "opened with a command: the nested copies are gone");
+  const r = mk(); assert.ok(r.adopt(nest).ok); const again = JSON.stringify(r.execute({ name: "save" }).data); assert.ok(again.length < big / 3 && !/"model":\{[^]*"model":\{/.test(again), `adopted: ${again.length} of ${big}`); }
 // every live non-viewer command has a handler; stubs refuse
 for (const r of REGISTRY) if (!r.needs) assert.ok(b.has(r.name), `handler for ${r.name}`);
 // commands is cheap

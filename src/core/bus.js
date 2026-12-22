@@ -82,6 +82,13 @@ function sameEffect(shown, now, bus) {
 }
 const changedIds = (d) => [...d.added, ...d.removed, ...d.modified];
 
+/**
+ * What the log keeps of a command. Opening a project is logged without the project: kept whole, every save and reopen would
+ * put the earlier project (its model, its log, its paths) inside the new one, and the file would grow each time.
+ */
+const logged = (name, args) => (name === "load_project" && args?.project ? { ...args, project: { format: args.project.format, rev: args.project.rev, elements: Object.keys(args.project.model?.elements || {}).length } } : args);
+/** A copy of a log without the projects that older versions kept inside it (files that grew this way open and save small again). */
+const slim = (log) => (Array.isArray(log) ? log : []).map((e) => (e?.name === "load_project" && e.args?.project?.model ? clone({ ...e, args: logged(e.name, e.args) }) : clone(e)));
 export class Bus {
   constructor({ model = new Model(), now = () => Date.now() } = {}) {
     this.model = model; this.now = now;
@@ -158,8 +165,8 @@ export class Bus {
     settle(this, before, after); this._last = after;
     this.rev++; this.history.push(diff);
     this.undoStack.push({ session: cmd.session, before, actor: cmd.actor }); this.redoStack = [];
-    const entry = { id: cmd.id, name: cmd.name, args: cmd.args, actor: cmd.actor, session: cmd.session, rev: this.rev, changed: ids };
-    this.log.push(entry);
+    const entry = { id: cmd.id, name: cmd.name, args: cmd.args, actor: cmd.actor, session: cmd.session, rev: this.rev, changed: ids }; // what listeners get (a server passes the command on as it was given)
+    this.log.push(cmd.name === "load_project" ? { ...entry, args: logged(cmd.name, cmd.args) } : entry);
     const result = { ok: true, rev: this.rev, changed: ids, diff, data };
     this.seen.set(cmd.id, result);
     this.emit({ type: "applied", entry, result });
@@ -243,8 +250,8 @@ export class Bus {
   /** Opens a saved project as it was (a reload, a shared project): its revision and log continue, and undo starts afresh. */
   adopt(snap) {
     const r = this.execute({ name: "load_project", args: { project: snap }, actor: "human", apply: true }); if (!r.ok) return r;
-    this.undoStack = []; this.redoStack = []; this.rev = snap.rev || 0; this.log = snap.log || []; this.history = Array.from({ length: this.rev }, () => ({ added: [], removed: [], modified: [] }));
+    this.undoStack = []; this.redoStack = []; this.rev = snap.rev || 0; this.log = slim(snap.log || []); this.history = Array.from({ length: this.rev }, () => ({ added: [], removed: [], modified: [] }));
     this.emit({ type: "applied", entry: { name: "load_project", args: {} } }); return r;
   }
-  saveProject() { return { format: "bimja-project", version: 1, rev: this.rev, model: clone(this.model.data), extra: clone(this.extra), log: clone(this.log) }; }
+  saveProject() { return { format: "bimja-project", version: 1, rev: this.rev, model: clone(this.model.data), extra: clone(this.extra), log: slim(this.log) }; }
 }
