@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { tilesAround, overpassQuery, osmBuildings } from "../geo/context.js";
 import { parseOSM, cityLayers } from "../geo/osm-city.js";
+import { installNorthUI } from "./north-ui.js";
 import { LIVE_SOURCES, weatherUrl, airUrl, quakesUrl, normalizeWeather, normalizeAir, normalizeQuakes } from "../twin/live.js";
 
 const $ = (s) => document.querySelector(s);
@@ -99,18 +100,14 @@ export function installSimUI({ bus, viewer, run, toast, rebuild }) {
   bus.onSettled(() => { clearTimeout(window.__layT); window.__layT = setTimeout(() => { renderLayers(); applyLayers(); }, 60); });
 
   // ---------- live data (weather, wind, air, quakes) ----------
-  const live = { weather: null, air: null, quakes: null, at: {} }; const timers = {}; let windArrow = null;
+  const live = { weather: null, air: null, quakes: null, at: {} }; const timers = {};
   const card = (k, v, sub = "") => `<div class="livecard"><span class="k">${esc(k)}</span><b>${esc(v)}</b>${esc(sub)}</div>`;
   function renderLive() { const w = live.weather, a = live.air, qs = live.quakes; const c = [];
     if (w) c.push(card("Temperature", `${w.temp_c} °C`, `RH ${w.rh}% · cloud ${w.cloud_pct}%`), card("Wind", `${w.wind_ms} m/s from ${w.wind_from}`, `gusts ${w.gust_ms} m/s`), card("Sunlight now", `${w.ghi_w_m2} W/m²`, `rain ${w.rain_mm} mm`));
     if (a) c.push(card("Air quality (US AQI)", `${a.us_aqi} · ${a.us_band}`, `PM2.5 ${a.pm2_5} · PM10 ${a.pm10} µg/m³`));
     if (qs) c.push(card("Earthquakes M2.5+, 7 days", `${qs.length} within 1000 km`, qs[0] ? `nearest M${qs[0].mag} ${qs[0].distance_km} km` : "none"));
-    $("#liveCards").innerHTML = c.join(""); $("#liveCredits").textContent = Object.keys(live.at).map((k) => `${LIVE_SOURCES[k].credit} (${LIVE_SOURCES[k].licence}), ${live.at[k]}`).join(" · "); drawWind(); }
-  function drawWind() { if (windArrow) { viewer.scene.remove(windArrow); windArrow = null; } const w = live.weather; if (!w || w.wind_ms == null || !$("#liveWeather").checked) return;
-    const b = new THREE.Box3().setFromObject(viewer.auth); const c = b.isEmpty() ? new THREE.Vector3() : b.getCenter(new THREE.Vector3()); const R = b.isEmpty() ? 20 : b.getSize(new THREE.Vector3()).length() / 2;
-    const o = ((geo()?.location?.orient_deg || 0) * Math.PI) / 180; const to = ((w.wind_from_deg + 180) * Math.PI) / 180; const e = Math.sin(to), n = Math.cos(to); // direction the wind blows towards
-    const x = e * Math.cos(o) + n * Math.sin(o), y = -e * Math.sin(o) + n * Math.cos(o); const dir = new THREE.Vector3(x, 0, -y).normalize(); const len = R * (0.4 + Math.min(1, w.wind_ms / 15));
-    const start = c.clone().addScaledVector(dir, -len / 2); start.y = (b.isEmpty() ? 0 : b.max.y) + R * 0.15; windArrow = new THREE.ArrowHelper(dir, start, len, 0x5adcff, len * 0.25, len * 0.12); viewer.scene.add(windArrow); }
+    $("#liveCards").innerHTML = c.join(""); $("#liveCredits").textContent = Object.keys(live.at).map((k) => `${LIVE_SOURCES[k].credit} (${LIVE_SOURCES[k].licence}), ${live.at[k]}`).join(" · "); }
+  installNorthUI({ bus, viewer, run, toast });
   async function poll(kind) { const g = geo(); if (!g?.location) return; const loc = g.location;
     try { const r = await fetch(kind === "weather" ? weatherUrl(loc) : kind === "air" ? airUrl(loc) : quakesUrl()); if (!r.ok) throw new Error(`${LIVE_SOURCES[kind].name} ${r.status}`); const j = await r.json();
       const v = kind === "weather" ? normalizeWeather(j) : kind === "air" ? normalizeAir(j) : normalizeQuakes(j, loc, 1000); if (!v) throw new Error(`${LIVE_SOURCES[kind].name}: unexpected response`);

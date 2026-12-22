@@ -69,6 +69,13 @@ const replay = Bus.replay(bus.log, () => installCore(new Bus())); assert.deepEqu
 console.log(`ok twin: UTM = proj4 (<0.1 mm), convergence, sun ±3 min, block shadow ${s0.ground_shadow_m2} vs ${exact.toFixed(0)} m², June roof ${f2.Roof.kwh_m2_day} kWh/m², OSM context parsed, located IFC valid, replay identical`);
 assert.equal(readFileSync("NOTICE", "utf8"), readFileSync("public/NOTICE.txt", "utf8"), "map credits: NOTICE and public/NOTICE.txt are identical");
 
+// north point: which north, and where it is on screen for a camera whose right-hand axis is (rx, rz) in the Y-up viewer
+{ const { northOf, screenAngle } = await import("../src/app/north-ui.js"); const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, `${x} vs ${y}`);
+  assert.deepEqual([northOf(null).label, northOf({ anchor: { rotation_deg: 12 } }).label, northOf({ anchor: { rotation_deg: 12 } }).deg], ["Project north", "Grid north", 12]);
+  const b = installCore(new Bus()); assert.ok(b.execute({ name: "geolocate", args: { lat: 27.175, lon: 78.0421, orient_deg: 30 }, actor: "human" }).ok); const g = b.extra.geo, N = northOf(g); assert.equal(N.label, "True north"); assert.ok(Math.abs(N.deg - 30) < 1e-5);
+  const p = latLonToLocal(g, 27.176, 78.0421); assert.ok(Math.abs((Math.atan2(p[0], p[1]) * 180) / Math.PI - N.deg) < 0.01, "a point due north on the map lies where the north point says");
+  near(screenAngle(0, 1, 0), 0); near(screenAngle(30, 1, 0), 30); near(screenAngle(0, 0, 1), -90); } // looking north; turned project; looking east, north is on the left
+
 // geotechnical monitoring kinds
 { const { defaultSensor: ds } = await import("../src/twin/twin.js"); const g = ds("G1", "displacement", { max: 25 }); assert.deepEqual([g.unit, g.max], ["mm", 25]); assert.equal(ds("G2", "pore_pressure").unit, "kPa"); assert.equal(ds("G3", "vibration").unit, "mm/s"); }
 { const { defaultSensor: ds, simulate: sim } = await import("../src/twin/twin.js"); const g = ds("G1", "rainfall"); for (let t = 0; t < 400; t++) assert.ok(sim(g, t) >= 0, `rainfall ${sim(g, t)} at tick ${t}`); }

@@ -302,7 +302,7 @@ body.storyboard-on #tools{bottom:auto;top:12px}
 .sb-acts{position:absolute;right:5px;top:5px;display:flex;gap:2px;opacity:0;transition:opacity .12s}.sb-card:hover .sb-acts,.sb-card:focus-within .sb-acts{opacity:1}
 .sb-acts button{width:22px;height:22px;border-radius:6px;border:1px solid var(--line-2);background:#0c0c0ee6;color:var(--text);font:inherit;font-size:12px;line-height:1;cursor:pointer;padding:0}
 .sb-acts button:hover{border-color:var(--accent)}.sb-acts button:disabled{opacity:.35;cursor:default}
-body.presenting #top,body.presenting #stageBar,body.presenting .rail,body.presenting #panel,body.presenting #props,body.presenting #status,body.presenting #dock,body.presenting #tools,body.presenting #storyboard,body.presenting #credit,body.presenting #welcome,body.presenting #ghosts{display:none!important}
+body.presenting #top,body.presenting #stageBar,body.presenting .rail,body.presenting #panel,body.presenting #props,body.presenting #status,body.presenting #dock,body.presenting #tools,body.presenting #northPoint,body.presenting #storyboard,body.presenting #credit,body.presenting #welcome,body.presenting #ghosts{display:none!important}
 body.presenting #app{grid-template-columns:minmax(0,1fr)}
 #stage{position:absolute;inset:0;z-index:8;pointer-events:none;background:linear-gradient(180deg,#0008 0,#0000 18%,#0000 62%,#000c 100%)}
 #stage>*{pointer-events:auto}
@@ -318,3 +318,8 @@ body.presenting #app{grid-template-columns:minmax(0,1fr)}
 .stage-dots{display:flex;gap:5px;padding:0 6px}.stage-dots i{width:7px;height:7px;border-radius:50%;background:#ffffff3d}.stage-dots i.on{background:var(--accent);box-shadow:0 0 10px var(--accent)}
 @media (max-width:760px){#presentBtn{display:none}.stage-cap{left:16px;bottom:74px;max-width:calc(100% - 32px)}.stage-nav{right:16px;bottom:16px}.stage-logo{left:16px;top:14px;height:26px}#viewPresets,#edgesBtn,#helpBtn{display:none}}
 @media (max-width:760px){#welcome{top:8px;transform:translateX(-50%);max-height:calc(100% - 66px);padding:14px 14px 10px}.wl-head{margin-bottom:10px}.wl-head img{height:36px;margin-bottom:6px}.wl-head .note{display:none}.wl-head .wl-tag{font-size:14px}.wl-cards{gap:6px;margin-bottom:10px}.wl-card{padding:8px 10px}.wl-card span{display:none}}
+
+#northPoint{position:absolute;right:12px;top:12px;z-index:3;cursor:pointer;width:76px;padding:4px 0 5px;background:#111114cc;border:1px solid var(--line);border-radius:var(--r);color:var(--text);font:inherit}#northPoint:hover{border-color:var(--line-2)}
+#northPoint svg{display:block;width:62px;height:62px;margin:auto;overflow:visible}#northPoint circle{fill:none;stroke:currentColor;stroke-width:1.5}#northPoint path{stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}.np-dark{fill:currentColor}.np-light{fill:none}
+#northPoint text{fill:currentColor;font-size:15px;font-weight:700;text-anchor:middle;dominant-baseline:central}#northPoint small{display:block;font-size:10px;line-height:1.2;color:var(--muted)}
+@media (max-width:760px){#northPoint small{display:none}#northPoint{width:54px}#northPoint svg{width:44px;height:44px}}

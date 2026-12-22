@@ -7,6 +7,7 @@ const landmarks = () => import("./app/landmarks.js"); // the sample buildings, o
 import { installDocsUI } from "./app/docs-ui.js";
 import { siteForIfc } from "./site/commands.js";
 import { installSiteUI } from "./app/site-ui.js";
+import { northOf } from "./app/north-ui.js";
 import { installSimUI } from "./app/sim-ui.js";
 import { installTeamUI } from "./app/team-ui.js";
 import { installRevitUI } from "./app/revit-ui.js";
@@ -322,7 +323,8 @@ bus.register("camera", (a) => {
   if (!a.site && !a.center) { viewer.fit(a.fit); if (!a.top && !a.radius) return { ok: true }; }
   else if (a.center) t.set(a.center[0], 0, -a.center[1]); else { if (!site?.children.length) bad("no site plan or survey is imported"); viewer.fitObject(site); }
   const d = a.radius ? a.radius * 2.4 : cam.position.distanceTo(t) || 100;
-  if (a.top) cam.position.set(t.x, t.y + d, t.z + d * 0.001); else if (a.center || a.radius) cam.position.set(t.x + d * 0.55, t.y + d * 0.5, t.z + d * 0.6);
+  const n = northOf(bus.extra.geo).deg * Math.PI / 180;
+  if (a.top) cam.position.set(t.x - Math.sin(n) * d * 0.001, t.y + d, t.z + Math.cos(n) * d * 0.001); else if (a.center || a.radius) cam.position.set(t.x + d * 0.55, t.y + d * 0.5, t.z + d * 0.6);
   cam.near = d / 500; cam.far = d * 60; cam.lookAt(t); cam.updateProjectionMatrix(); viewer.controls.update(); viewer.touch?.(); return { ok: true };
 }, { kind: "view" });
 let logisticsUI;

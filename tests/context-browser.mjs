@@ -1,7 +1,7 @@
 // Online ground under a site that starts from 2D drawings: satellite only with the person's own key, the switch that
 // keeps the site's location private, plan lines visible over the ground but not through buildings, and the camera for a
 // site without a model. Map services are stand-ins; the site plan is invented. Needs a build (dist).
-import assert from "node:assert/strict"; import { spawn } from "node:child_process"; import { chromium } from "playwright";
+import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; import { spawn } from "node:child_process"; import { chromium } from "playwright";
 const PORT = 5187, APP = `http://localhost:${PORT}/`; const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", String(PORT), "--strictPort"], { stdio: "ignore" });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(APP)).ok) break; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 200)); }
 const box = (layer, x0, y0, x1, y1) => ["0", "LWPOLYLINE", "8", layer, "90", "4", "70", "1", ...[[x0, y0], [x1, y0], [x1, y1], [x0, y1]].flatMap(([x, y]) => ["10", x, "20", y])];
@@ -10,7 +10,7 @@ const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--ena
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" }), p = await ctx.newPage(); const asked = [], errors = []; p.on("pageerror", (e) => errors.push(e.message));
   const tile = Buffer.from(await p.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"); g.fillStyle = "#204020"; g.fillRect(0, 0, 256, 256); return c.toDataURL("image/png").split(",")[1]; }), "base64");
-  await ctx.route((u) => !["localhost", "127.0.0.1"].includes(u.hostname), (r) => { const u = r.request().url(); asked.push(u); return /openstreetmap\.org|ibasemaps-api/.test(u) ? r.fulfill({ body: tile, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }) : r.abort(); });
+  await ctx.route((u) => !["localhost", "127.0.0.1"].includes(u.hostname), (r) => { const u = r.request().url(); asked.push(u); if (/api\.open-meteo/.test(u)) return r.fulfill({ body: readFileSync("tests/fixtures/openmeteo-weather-agra.json"), contentType: "application/json", headers: { "access-control-allow-origin": "*" } }); return /openstreetmap\.org|ibasemaps-api/.test(u) ? r.fulfill({ body: tile, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }) : r.abort(); });
   const open = async () => { await p.goto(APP); await p.waitForFunction(() => window.bimja && document.querySelector("#ctxKeySave")?.onclick); };
   const run = (name, args = {}, actor = "human") => p.evaluate(([n, a, actor]) => window.bimja.run(n, a, { actor, apply: true }), [name, args, actor]);
   const locate = async () => { const r = await run("geolocate", { lat: 10.5, lon: 20.5 }); assert.ok(r.ok, JSON.stringify(r.refusals)); await p.waitForTimeout(1500); };
@@ -33,6 +33,11 @@ try {
   // plan view also when fitting the model or some elements: the camera is straight above what it looks at
   const id = (await run("mass", { outline: [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], height: 3000 })).changed[0];
   for (const [args, above] of [[{ top: true }, true], [{ fit: [id], top: true }, true], [{ fit: [id] }, false]]) { assert.ok((await run("camera", args)).ok); const c = await pose(); assert.equal(Math.hypot(c.position[0] - c.target[0], c.position[2] - c.target[2]) < 0.01 * (c.position[1] - c.target[1]), above, JSON.stringify([args, c])); }
+  // north point: turns with the camera, a click puts north up; live wind stays in its card, with no arrow over the model (see the picture)
+  const angle = () => p.waitForTimeout(300).then(() => p.evaluate(() => +document.querySelector("#northPoint").dataset.angle)); assert.equal(await p.locator("#northPoint small").innerText(), "True north");
+  assert.ok((await run("geolocate", { lat: 10.5, lon: 20.5, orient_deg: 30 })).ok); assert.ok((await run("camera", { fit: [id] })).ok); assert.ok(Math.abs(await angle()) > 5); await p.locator("#northPoint").click(); assert.ok(Math.abs(await angle()) < 0.5, "north is up after a click");
+  assert.ok((await run("live_data", { weather: true })).ok); await p.waitForFunction(() => /Wind/.test(document.querySelector("#liveCards").textContent));
+  if (process.env.SHOT) { await run("camera", { fit: [id] }); await p.waitForTimeout(800); await p.screenshot({ path: process.env.SHOT.replace(".png", "-north.png") }); }
   for (const bad of [{ center: ["a", 1] }, { center: [0, 0], radius: -1 }]) assert.equal((await run("camera", bad)).refusals[0].code, "bad_arg");
 
   // off stays off: a confidential site is located without asking any map service
