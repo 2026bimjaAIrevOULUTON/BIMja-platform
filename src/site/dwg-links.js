@@ -43,16 +43,17 @@ const toMetres = (l) => { const c = Math.cos((l.rotation * Math.PI) / 180), s = 
 /**
  * The heights of a linked drawing in the model. The model's zero is the project's level: the floor level of a survey, or the height of its location.
  * flat: everything lies on the ground. drawn: the drawn levels are kept, and `base` (metres) is the drawn level that stands at the model's zero.
- * Unless set on the link: flat when fewer than half of the line ends carry a level (a plan with a few stray heights), else drawn, with the project's
+ * Unless set on the link: flat when fewer than half of the line ends carry a level (a plan with a few stray heights) or when most levels span more than 300 m, else drawn, with the project's
  * level as base when the drawing's levels are near it, and otherwise its own lowest levels, so that it rests on the ground. Levels far outside the
  * rest (more than 100 m, and ten times the usual range) are strays: they are drawn on the ground.
  */
+const SITE_RANGE = 300; // metres between the 5th and 95th percentile of the drawn levels
 export function levelsOf(bus, l) {
   const L = sceneOf(bus, l)?.levels, k = l.scale, site = bus.extra.site, v = site?.points?.length ? siteSurfaces(site) : null, h = bus.extra.geo?.anchor?.height;
   const project = v ? site.ffl ?? (Number.isFinite(v.tin.at(0, 0)) ? v.tin.at(0, 0) + 0.45 : (v.tin.box.z0 + v.tin.box.z1) / 2) : h || null, set = l.levels === "flat" || l.levels === "drawn";
   const drawn = L ? { share_with_level: +L.share.toFixed(3), usual_m: [L.low, L.mid, L.high].map((z) => r3(z * k)), lowest_m: r3(L.min * k), highest_m: r3(L.max * k) } : { share_with_level: 0 };
-  const mode = set ? l.levels : L && L.share >= 0.5 ? "drawn" : "flat";
-  if (mode === "flat") return { mode, set, why: set ? "set on the link" : L ? `only ${Math.round(L.share * 100)} % of the line ends carry a level` : "no levels are drawn", drawn };
+  const wide = L ? (L.high - L.low) * k : 0, mode = set ? l.levels : L && L.share >= 0.5 && wide <= SITE_RANGE ? "drawn" : "flat"; // levels that span more than a site does are not levels: such a plan lies flat unless the person says otherwise
+  if (mode === "flat") return { mode, set, why: set ? "set on the link" : !L ? "no levels are drawn" : L.share < 0.5 ? `only ${Math.round(L.share * 100)} % of the line ends carry a level` : `most of its levels span ${Math.round(wide)} m, more than a site does`, drawn };
   const near = project != null && L && Math.abs(L.mid * k - project) <= 100, base = Number.isFinite(l.base) ? l.base : near || !L ? project ?? 0 : L.low * k;
   const spread = L ? Math.max(100, 10 * (L.high - L.low) * k) : Infinity, keep = L ? [L.mid * k - spread, L.mid * k + spread] : [-Infinity, Infinity];
   return { mode, set, base, keep, base_from: Number.isFinite(l.base) ? "set on the link" : near || !L ? (v ? "the project's floor level (survey)" : project != null ? "the height of the project's location" : "zero") : "the drawing's own low levels, so that it rests on the ground", drawn };
@@ -77,7 +78,7 @@ function report(bus, l, full) {
   if (lv?.drawn.highest_m - lv?.drawn.lowest_m > 1000) warnings.push(`the drawn levels span ${((lv.drawn.highest_m - lv.drawn.lowest_m) / 1000).toFixed(1)} km (${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m): some of them cannot be real levels`);
   const no = Object.entries(f.not_shown).map(([k, n]) => `${k} ${n}`); if (no.length) warnings.push(`not drawn: ${no.join(", ")}`);
   return { id: l.id, name: l.name, ...(l.path ? { path: l.path } : {}), state: !l.loaded ? "unloaded" : s ? "loaded" : "not found", modified: l.modified || null, auto: l.auto, version: f.version, units: UNIT_NAME[f.units] || "not stated", metres_per_unit: l.scale, coords: l.coords, offset: l.offset, rotation: l.rotation, ...(lv ? { levels: { mode: lv.mode, chosen: lv.set ? "set on the link" : "by BIMja", ...(lv.mode === "drawn" ? { base_m: r3(lv.base), base_from: lv.base_from } : { why: lv.why }), ...lv.drawn } } : {}),
-    extents_m: span(b), ...(part ? { extents_all_m: span(f.box) } : {}), ...(f.saved ? { cad_extents_m: span(f.saved) } : {}),
+    extents_m: span(b), ...(part ? { extents_all_m: span(f.box) } : {}), ...(f.saved ? { saved_extents_m: span(f.saved), saved_extents_note: "as written in the file when it was last saved; AutoCAD works them out again on opening, so these can be out of date" } : {}),
     entities: f.entities, lines: f.segments, nested: f.nested, not_shown: f.not_shown, warnings, ...(full && s ? { layers: s.layers.map((y) => ({ name: y.name, on: l.layers[y.name] ?? y.on, ...(y.frozen ? { frozen: true } : {}), lines: y.cols.length })) } : {}) };
 }
 

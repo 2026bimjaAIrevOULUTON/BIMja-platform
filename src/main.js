@@ -346,7 +346,7 @@ const NO_VIEW = new Set(["describe", "query", "schedule", "commands", "log", "pr
 let drawMs = 0; bus.schedule = (flush) => setTimeout(() => { const t = performance.now(); flush(); drawMs = performance.now() - t; }, document.hidden ? 1000 : Math.min(2000, 16 + drawMs * 4)); // redrawing takes a fifth of the time at most
 async function run(name, args = {}, opts = {}) {
   // Redraws are batched while an agent works; a command that reads the view, and anything a person does, sees it up to date.
-  const w = bus.prepare?.[name]; if (w) try { await w(args); } catch { /* the command says what is missing */ }
+  if (bus.prepare) try { for (const c of name === "script" ? args.commands || [] : [{ name, args }]) await bus.prepare[c?.name]?.(c.args); } catch { /* the command says what is missing */ }
   const h = bus.handlers.get(name); if (h && h.kind !== "write" && !NO_VIEW.has(name)) bus.flush();
   const r = bus.execute({ name, args, actor: opts.actor || "human", dry_run: opts.dry_run, apply: opts.apply, rev: opts.rev, session: opts.session, id: opts.id });
   if (!opts.actor || opts.actor === "human") bus.flush();
