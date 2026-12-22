@@ -29,9 +29,16 @@ try {
   assert.ok((await run("camera", { site: true, top: true })).ok); await p.waitForTimeout(1000); const far = await red(); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); assert.ok(far > 1000, `plan lines over the ground: ${far} red pixels`);
   assert.ok((await run("camera", { center: [0, 0], radius: 50, top: true })).ok); const near = await red(); assert.ok(near > 500, `close: ${near}`);
   assert.ok((await run("mass", { outline: [[-60000, -50000], [60000, -50000], [60000, 50000], [-60000, 50000]], height: 12000 })).ok); assert.ok((await run("camera", { center: [0, 0], radius: 50, top: true })).ok); const under = await red(); assert.ok(under < near / 10, `a building covers the lines under it: ${near} then ${under}`);
+  const pose = async () => { const r = await run("scene", { title: "check" }); assert.ok(r.ok, JSON.stringify(r.refusals)); return Object.values((await p.evaluate(() => window.bimja.run("save", {}, { actor: "human" }))).data.extra.present.scenes).at(-1).camera; };
+  // plan view also when fitting the model or some elements: the camera is straight above what it looks at
+  const id = (await run("mass", { outline: [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], height: 3000 })).changed[0];
+  for (const [args, above] of [[{ top: true }, true], [{ fit: [id], top: true }, true], [{ fit: [id] }, false]]) { assert.ok((await run("camera", args)).ok); const c = await pose(); assert.equal(Math.hypot(c.position[0] - c.target[0], c.position[2] - c.target[2]) < 0.01 * (c.position[1] - c.target[1]), above, JSON.stringify([args, c])); }
   for (const bad of [{ center: ["a", 1] }, { center: [0, 0], radius: -1 }]) assert.equal((await run("camera", bad)).refusals[0].code, "bad_arg");
 
   // off stays off: a confidential site is located without asking any map service
+  assert.ok((await run("map_context", { imagery: false }, "agent:t")).ok); assert.equal(await p.evaluate(() => localStorage.getItem("bimja.ground")), "off", "turned off by a command");
+  assert.ok((await run("map_context", { imagery: true }, "agent:t")).ok); assert.equal(await p.evaluate(() => localStorage.getItem("bimja.ground")), "off", "an agent does not turn it back on for later visits");
+  assert.ok((await run("map_context", { imagery: true })).ok); assert.equal(await p.evaluate(() => localStorage.getItem("bimja.ground")), null, "a person does");
   await p.evaluate(() => { const c = document.querySelector("#ctxImagery"); c.checked = false; c.onchange(); }); const q = await ctx.newPage(); await p.close(); asked.length = 0; await q.goto(APP); await q.waitForFunction(() => window.bimja && document.querySelector("#ctxKeySave")?.onclick);
   assert.ok(await q.evaluate(async () => (await window.bimja.run("geolocate", { lat: 10.5, lon: 20.5 }, { actor: "human" })).ok)); await q.waitForTimeout(1500); assert.deepEqual(asked.filter((u) => /openstreetmap|arcgis|overpass/.test(u)), []); assert.deepEqual(errors, []);
   assert.equal((await q.evaluate(() => window.bimja.run("camera", { site: true }, { actor: "human" }))).refusals[0].code, "bad_arg", "no site to frame");

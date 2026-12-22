@@ -1,7 +1,7 @@
 // Location and simulation twin: UTM + convergence against proj4, sun position and times against known values,
 // shadows against a hand calculation, OSM context parsing, and the georeferenced IFC validated by IfcOpenShell.
 import assert from "node:assert/strict";
-import { writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import proj4 from "proj4";
 import { toUtm, fromUtm, epsgOf, proj4Utm, latLonToLocal, localToLatLon } from "../src/geo/utm.js";
@@ -67,6 +67,8 @@ for (const s of ["IFCMAPCONVERSION(", "IFCPROJECTEDCRS('EPSG:32644'", "'UTM','44
 writeFileSync("dist-test/located.ifc", ifc); console.log(execFileSync("python3", ["ci/validate_ifc.py", "dist-test/located.ifc"], { encoding: "utf8" }).trim());
 const replay = Bus.replay(bus.log, () => installCore(new Bus())); assert.deepEqual(replay.extra.geo, bus.extra.geo, "replay gives the same location");
 console.log(`ok twin: UTM = proj4 (<0.1 mm), convergence, sun ±3 min, block shadow ${s0.ground_shadow_m2} vs ${exact.toFixed(0)} m², June roof ${f2.Roof.kwh_m2_day} kWh/m², OSM context parsed, located IFC valid, replay identical`);
+assert.equal(readFileSync("NOTICE", "utf8"), readFileSync("public/NOTICE.txt", "utf8"), "map credits: NOTICE and public/NOTICE.txt are identical");
+
 // geotechnical monitoring kinds
 { const { defaultSensor: ds } = await import("../src/twin/twin.js"); const g = ds("G1", "displacement", { max: 25 }); assert.deepEqual([g.unit, g.max], ["mm", 25]); assert.equal(ds("G2", "pore_pressure").unit, "kPa"); assert.equal(ds("G3", "vibration").unit, "mm/s"); }
 { const { defaultSensor: ds, simulate: sim } = await import("../src/twin/twin.js"); const g = ds("G1", "rainfall"); for (let t = 0; t < 400; t++) assert.ok(sim(g, t) >= 0, `rainfall ${sim(g, t)} at tick ${t}`); }

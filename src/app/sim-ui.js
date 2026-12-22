@@ -60,10 +60,11 @@ export function installSimUI({ bus, viewer, run, toast, rebuild }) {
     }
     if (sunOn) applySun(); return { imagery: nT, buildings: nB };
   }
-  bus.register("map_context", (a) => {
+  bus.register("map_context", (a, cmd) => {
     const imagery = a.imagery === "satellite" ? "satellite" : a.imagery !== false;
     if (imagery === "satellite" && !satKey) throw Object.assign(new Error("Satellite pictures need the person's own ArcGIS key: they enter it in the app under Location, context and climate, Map context. Never ask for it in a chat or put it in a command."), { code: "unavailable" });
     $("#ctxImagery").checked = !!imagery; $("#ctxSource").value = imagery === "satellite" ? "satellite" : "osm"; $("#ctxBuildings").checked = !!a.buildings; $("#ctxRadius").value = a.radius_m ?? 500; showKey(); // locating the project again keeps this choice
+    if (!imagery) stored("bimja.ground", "off"); else if (!cmd?.actor || cmd.actor === "human") stored("bimja.ground", ""); // off is kept whoever asks; only a person turns it back on for later visits
     mapContext(); return { requested: true, imagery, buildings: !!a.buildings };
   }, { kind: "view" });
   $("#ctxImagery").onchange = () => { stored("bimja.ground", $("#ctxImagery").checked ? "" : "off"); mapContext(); }; $("#ctxBuildings").onchange = () => mapContext();
