@@ -64,6 +64,10 @@ const ps = [0, 3000, 6000].map((y) => run("wall", wall(y), ag).proposal); for (c
 const p1 = run("set", { id: "W1", name: "A" }, ag).proposal; run("set", { id: "W1", name: "B" }); const r1 = run("apply_proposal", { id: p1 }); assert.equal(r1.ok, false); assert.equal(r1.refusals[0].code, "stale_rev"); assert.equal(bus.model.data.elements.W1.name, "B");
 // so is one that would now do something else
 const p2 = run("delete", { ids: ["W2"] }, ag).proposal; run("door", { wall: "W2", offset: 2500 }); assert.equal(run("apply_proposal", { id: p2 }).refusals[0].code, "stale_rev");
+// and one that keeps its ids and counts but would come out elsewhere
+{ const b = installCore(new Bus()); await b.scanReady; const go = (name, a, o = {}) => b.execute({ name, args: a, ...o }); for (const [start, end] of [[[0, 0], [6000, 0]], [[6000, 0], [6000, 4000]], [[6000, 4000], [0, 4000]], [[0, 4000], [0, 0]]]) go("wall", { start, end });
+  const f = go("floor", { from_walls: true }, ag), g = go("floor", { from_walls: true }, ag); assert.ok(f.proposal && g.proposal, JSON.stringify(f.refusals)); go("level", { name: "Roof", elevation: 9000 }); assert.ok(go("apply_proposal", { id: f.proposal }).ok, "an unrelated change does not matter");
+  go("move", { ids: b.model.elements.filter((e) => e.kind === "wall").map((e) => e.id), by: [20000, 0] }); const r = go("apply_proposal", { id: g.proposal }); assert.equal(r.refusals?.[0].code, "stale_rev"); assert.equal(b.model.elements.filter((e) => e.kind !== "wall").length, 1); }
 // nothing in the project is shared with a command's arguments, and an untouched element keeps its object
 const args = wall(9000), w1 = bus.model.data.elements.W1; run("wall", args); args.start[0] = 777; assert.ok(!JSON.stringify(bus.model.data).includes("777")); assert.equal(bus.model.data.elements.W1, w1);
 const snap = bus.snapshot(); run("wall", wall(12000), { dry_run: true }); assert.equal(run("wall", { start: [0, 0] }).ok, false); assert.equal(bus.snapshot(), snap, "dry runs and refusals leave the same bytes");

@@ -50,6 +50,23 @@ function diffParts(before, after) { const added = [], removed = [], modified = [
   for (const [k, n] of after) { const w = before.get(k); if (!w) added.push(k); else if (w.str !== n.str) modified.push(k); }
   for (const k of before.keys()) if (!after.has(k)) removed.push(k);
   return { added, removed, modified }; }
+// What a change does, as text, so that a waiting proposal can be compared with the same command run later: every element
+// it adds, edits or removes and every other value it changes, old and new. New elements are named by their order (their
+// ids, also part of their default names, move on when another change is applied first); the id counter and clock times are left out.
+const CLOCK = /"\d{4}-\d\d-\d\dT[\d:.]+Z"/g;
+function delta(was, now, path, out) {
+  if (JSON.stringify(was) === JSON.stringify(now)) return;
+  const list = Array.isArray(was) && Array.isArray(now), map = !list && was && now && typeof was === "object" && typeof now === "object" && !Array.isArray(was) && !Array.isArray(now);
+  if (list && now.length >= was.length && was.every((x, i) => JSON.stringify(x) === JSON.stringify(now[i]))) out.push([path, "+", now.slice(was.length)]);
+  else if (map) for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) delta(was[k], now[k], [...path, k], out);
+  else out.push([path, was ?? null, now ?? null]);
+}
+function effectOf(before, after, diff) {
+  const out = [diff.added.map((k) => parse(after.elements.get(k).str)), diff.modified.map((k) => [k, parse(after.elements.get(k).str)]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), [...diff.removed].sort()], rest = [];
+  for (const part of ["model", "extra"]) for (const k of new Set([...before[part].keys(), ...after[part].keys()])) { const w = before[part].get(k)?.str, n = after[part].get(k)?.str; if (w !== n && k !== "nextId") delta(parse(w), parse(n), [part, k], rest); }
+  const order = new Map(diff.added.map((k, i) => [k, `#${i}`]));
+  return JSON.stringify([...out, rest]).replace(CLOCK, '"now"').replace(/\b[A-Za-z]\w*\b/g, (id) => order.get(id) || id);
+}
 const changedIds = (d) => [...d.added, ...d.removed, ...d.modified];
 
 export class Bus {
@@ -115,11 +132,11 @@ export class Bus {
     if (cmd.read_only && !ids.length && !materialChange) { undoChange(); return { ok: true, rev: this.rev, changed: [], data }; }
 
     for (const id of ids) { const holder = this.lockedBy(id, cmd.actor); if (!holder) continue; undoChange(); return this.refuse(cmd, "locked", `${id} is being edited by ${holder}`, { holder }); }
-    if (cmd.dry_run) { undoChange(); return { ok: true, rev: this.rev, changed: ids, diff, dry_run: true, data }; }
+    if (cmd.dry_run) { const effect = input.compare ? effectOf(before, after, diff) : undefined; undoChange(); return { ok: true, rev: this.rev, changed: ids, diff, dry_run: true, data, ...(effect && { effect }) }; }
     const needsApproval = isAgent && materialChange && approvedCommands.get(this) !== cmd.id;
     if (isAgent && (this.paused || !cmd.apply || needsApproval)) {
-      undoChange();
-      const pid = `p${cmd.id}`; this.proposals.set(pid, { id: pid, cmd: { ...cmd, apply: true }, diff, expires: this.now() + PROPOSAL_TTL_MS, rev: this.rev, strict: materialChange });
+      const effect = effectOf(before, after, diff); undoChange();
+      const pid = `p${cmd.id}`; this.proposals.set(pid, { id: pid, cmd: { ...cmd, apply: true }, diff, expires: this.now() + PROPOSAL_TTL_MS, rev: this.rev, strict: materialChange, effect });
       this.emit({ type: "proposal", id: pid, cmd, diff });
       if (this.paused) return this.refuse(cmd, "paused", "agents are paused; the change was queued as a proposal", { proposal: pid, diff });
       return { ok: true, rev: this.rev, changed: [], diff, proposal: pid, note: needsApproval ? "Presentation/material changes require human apply_proposal, including headless sessions." : "proposed: a person applies it (apply_proposal), or send apply:true for headless runs" };
@@ -157,16 +174,14 @@ export class Bus {
   /**
    * The project moved on after a proposal was made (often because the person applied another one first). It may still be
    * applied when it would do exactly what the person was shown: nothing it edits or removes was touched since, and run
-   * now it adds, changes and removes the same. Material and presentation changes always need a fresh proposal.
+   * now it gives the same result, down to each value. Material and presentation changes always need a fresh proposal.
    */
   stillTrue(p) {
     if(p.strict)return false;
     const since=this.diffSince(p.rev),touched=new Set(changedIds(since)),own=[...p.diff.modified,...p.diff.removed];
     if(own.some((id)=>touched.has(id)))return false;
-    const now=this.execute({...p.cmd,id:uid(),rev:undefined,dry_run:true});
-    if(!now.ok)return false;
-    const same=(a,b)=>{const B=new Set(b);return a.length===b.length&&a.every((x)=>B.has(x));};
-    return now.diff.added.length===p.diff.added.length&&same(now.diff.modified,p.diff.modified)&&same(now.diff.removed,p.diff.removed);
+    const now=this.execute({...p.cmd,id:uid(),rev:undefined,dry_run:true,compare:true});
+    return now.ok&&now.effect===p.effect;
   }
   rejectProposal(pid, actor = "human") {
     if(String(actor).startsWith("agent"))throw Object.assign(new Error("only a person rejects proposals"),{code:"bad_arg"});
