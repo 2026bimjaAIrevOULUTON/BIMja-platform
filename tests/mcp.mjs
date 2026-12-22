@@ -1,7 +1,8 @@
 // MCP gate (headless): initialize, list tools (every registry command), call tools, refusals come back typed.
+import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process"; import assert from "assert/strict"; import readline from "node:readline";
 import { REGISTRY } from "../src/commands/registry.js";
-const p = spawn(process.execPath, [new URL("../mcp/bimja-mcp.mjs", import.meta.url).pathname, "--headless"], { stdio: ["pipe", "pipe", "inherit"] });
+const p = spawn(process.execPath, [fileURLToPath(new URL("../mcp/bimja-mcp.mjs", import.meta.url)), "--headless"], { stdio: ["pipe", "pipe", "inherit"] });
 const rl = readline.createInterface({ input: p.stdout }); const waiting = new Map(); let n = 0;
 rl.on("line", (l) => { const m = JSON.parse(l); waiting.get(m.id)?.(m); });
 const call = (method, params) => new Promise((r) => { const id = ++n; waiting.set(id, r); p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"); });

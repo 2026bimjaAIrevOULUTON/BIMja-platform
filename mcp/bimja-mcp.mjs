@@ -50,9 +50,10 @@ const NO_TAB = () => `BIMja is not connected. ${LAUNCH ? "It was opened in the b
 async function run(name, args) {
   const { dry_run, apply, rev, session, ...rest } = args || {};
   const cmd = { name, args: rest, dry_run, apply: apply ?? APPLY, rev, session: session || `mcp-${clientName}-${Date.now().toString(36)}`, actor: `agent:${clientName}` };
-  if (HEADLESS) { const r = bus.execute(cmd); try { return r.data?.then ? { ...r, data: await r.data } : r; } catch (e) { return { ok: false, rev: bus.rev, changed: [], refusals: [{ code: e.code || "bad_arg", message: e.message }] }; } }
+  if (HEADLESS) { try { for (const c of name === "script" ? rest.commands || [] : [{ name, args: rest }]) await bus.prepare?.[c?.name]?.(c.args); } catch { /* the command says what is missing */ } const r = bus.execute(cmd); try { return r.data?.then ? { ...r, data: await r.data } : r; } catch (e) { return { ok: false, rev: bus.rev, changed: [], refusals: [{ code: e.code || "bad_arg", message: e.message }] }; } }
   if (!await link.ensure({ launch: LAUNCH })) return { ok: false, rev: null, changed: [], refusals: [{ code: "unavailable", message: NO_TAB() }] };
-  return link.execute(cmd);
+  // A part of the app that is still loading (the DWG reader is about 10 MB) refuses without changing anything: wait for it instead of handing "try again" to the agent.
+  for (let i = 0; ; i++) { const r = await link.execute(cmd), no = r.refusals?.[0]; if (r.ok || i >= 20 || no?.code !== "unavailable" || !/\b(is|are) loading\b/.test(no.message || "")) return r; await new Promise((d) => setTimeout(d, 3000)); }
 }
 
 /** Long id lists are cut in replies: the count says it all, and the agent does not wait for (or pay for) thousands of ids. */

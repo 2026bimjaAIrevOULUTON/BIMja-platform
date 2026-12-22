@@ -35,6 +35,9 @@ try {
 
   // the key and satellite stay on after a reload, with nothing to set again
   asked.length = 0; await open(); await locate(); await info(/Esri World Imagery/); assert.equal(await p.locator("#ctxSource").inputValue(), "satellite"); assert.ok(!(await p.locator("#ctxKey").inputValue()), "the key is not shown");
+  // linked drawings that reach 3 km out get a wider, coarser picture under the sharp one, so that none of them hangs over a blank ground
+  asked.length = 0; await p.evaluate(() => { window.__bimjaBus.dwgReach = 3000; window.__bimjaBus.groundAgain(); }); await info(/Esri World Imagery/); for (let i = 0; i < 50 && !esri().some((u) => /\/tile\/1[5-6]\//.test(u)); i++) await p.waitForTimeout(100);
+  assert.ok(esri().some((u) => /\/tile\/1[5-6]\//.test(u)), "the wide picture is asked for (the sharp one is still held by the browser)"); await p.evaluate(() => { window.__bimjaBus.dwgReach = 0; });
 
   // plan lines over the ground, from close and from far
   const at = (await p.evaluate(() => window.bimja.run("save", {}, { actor: "human" }))).data.extra.geo.anchor;

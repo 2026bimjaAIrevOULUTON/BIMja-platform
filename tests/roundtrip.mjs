@@ -1,5 +1,6 @@
 // Round-trip gate: authored model -> IFC4 -> reopen with web-ifc -> the handover check scores identically,
 // classes and counts match, GlobalIds survive, and the export is byte-identical when repeated (determinism).
+import { fileURLToPath } from "node:url";
 import assert from "assert/strict"; import fs from "fs";
 import { Bus } from "../src/core/bus.js"; import { installCore } from "../src/core/handlers.js";
 import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
@@ -8,7 +9,7 @@ import { createApi, openModel } from "../src/ifc.js"; import { runCheck } from "
 const b = installCore(new Bus()); const r = b.execute({ name: "script", args: { commands: SAMPLE_HOUSE } }); assert.ok(r.ok, JSON.stringify(r));
 const ifc = exportIFC(b.model); assert.equal(ifc, exportIFC(b.model), "export is deterministic");
 fs.mkdirSync(new URL("../dist-test/", import.meta.url), { recursive: true }); fs.writeFileSync(new URL("../dist-test/sample-house.ifc", import.meta.url), ifc);
-const api = await createApi(new URL("../node_modules/web-ifc/", import.meta.url).pathname);
+const api = await createApi(fileURLToPath(new URL("../node_modules/web-ifc/", import.meta.url)));
 const m = openModel(api, new TextEncoder().encode(ifc));
 const before = runCheck(authoredRecords(b.model)), after = runCheck(m.index.elements);
 const count = (map) => { const c = {}; for (const e of map.values()) c[e.ifcClass] = (c[e.ifcClass] || 0) + 1; return c; };

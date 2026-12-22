@@ -316,7 +316,7 @@ bus.register("quantity", () => { need(); return state.qto; }, { kind: "read" });
 bus.register("select", (a) => { const e = typeof a.id === "string" && bus.model.data.elements[a.id] ? a.id : window.bimja.get(a.id)?.id; select(e ?? null, true); return { selected: e ?? null }; }, { kind: "view" });
 bus.register("isolate", (a) => { const ids = a.ids || []; viewer.highlight(ids, ids.length > 0); if (ids.length) viewer.fit(ids); return { isolated: ids.length }; }, { kind: "view" });
 bus.register("section", (a) => { const t = Math.max(0, Math.min(1, Number(a.height ?? 1))); $("#section").value = t; viewer.setSection(t); return { section: t }; }, { kind: "view" });
-bus.register("camera", (a) => {
+bus.register("camera", (a) => { viewer.chosen = true; // a view that was asked for is not replaced by the one kept across a reload
   // site: frame the imported site plan or survey (there may be no model yet); center and radius: look at a place; top: plan view, north up
   const bad = (m) => { throw Object.assign(new Error(m), { code: "bad_arg" }); }, t = viewer.controls.target, cam = viewer.camera, site = viewer.scene.getObjectByName("site");
   if (a.center && !(Array.isArray(a.center) && a.center.length > 1 && a.center.slice(0, 2).every(Number.isFinite))) bad("center is [x, y] in metres"); if (a.radius != null && !(a.radius > 0)) bad("radius is a length in metres above 0");
@@ -346,6 +346,7 @@ const NO_VIEW = new Set(["describe", "query", "schedule", "commands", "log", "pr
 let drawMs = 0; bus.schedule = (flush) => setTimeout(() => { const t = performance.now(); flush(); drawMs = performance.now() - t; }, document.hidden ? 1000 : Math.min(2000, 16 + drawMs * 4)); // redrawing takes a fifth of the time at most
 async function run(name, args = {}, opts = {}) {
   // Redraws are batched while an agent works; a command that reads the view, and anything a person does, sees it up to date.
+  if (bus.prepare) try { for (const c of name === "script" ? args.commands || [] : [{ name, args }]) await bus.prepare[c?.name]?.(c.args); } catch { /* the command says what is missing */ }
   const h = bus.handlers.get(name); if (h && h.kind !== "write" && !NO_VIEW.has(name)) bus.flush();
   const r = bus.execute({ name, args, actor: opts.actor || "human", dry_run: opts.dry_run, apply: opts.apply, rev: opts.rev, session: opts.session, id: opts.id });
   if (!opts.actor || opts.actor === "human") bus.flush();

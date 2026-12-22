@@ -31,8 +31,13 @@ export async function installRecover({ bus, toast }) {
   bus.on((ev) => { if (ev.type !== "applied") return; changes++; timer ||= setTimeout(() => keep(), Math.max(1500, cost * 20)); });
   addEventListener("pagehide", () => keep(true)); document.addEventListener("visibilitychange", () => { if (document.hidden) keep(true); });
 
+  // A reload keeps the view too: whatever is redrawn after it (the model, the ground, linked drawings) frames itself, and would lose the place the person was looking at.
+  const CAM = "bimja.cam", V = () => window.__bimjaViewer, seen = JSON.parse(sessionStorage.getItem(CAM) || "null"); sessionStorage.removeItem(CAM);
+  addEventListener("pagehide", () => { const v = V(); if (v && bus.rev) try { sessionStorage.setItem(CAM, JSON.stringify({ id, p: v.camera.position.toArray(), t: v.controls.target.toArray(), n: v.camera.near, f: v.camera.far })); } catch { /* full storage: the view is fitted as before */ } });
+  function look() { let mine = true; const stop = () => { mine = false; }, c = V()?.renderer?.domElement; c?.addEventListener("pointerdown", stop, { once: true }); c?.addEventListener("wheel", stop, { once: true, passive: true });
+    for (const ms of [0, 200, 600, 1500, 4000]) setTimeout(() => { const v = V(); if (!mine || !v || v.chosen) return; v.camera.position.fromArray(seen.p); v.controls.target.fromArray(seen.t); v.camera.near = seen.n; v.camera.far = seen.f; v.camera.lookAt(v.controls.target); v.camera.updateProjectionMatrix(); v.camera.updateMatrixWorld(true); v.controls.update?.(); v.touch?.(); }, ms); }
   if (old?.json && !bus.rev) {
-    if (how === "reload") { await restore(); say("Your project is back after the reload.", [["Start empty", async () => { kept = changes; await wrap((await table("readwrite")).delete(id)); sessionStorage.removeItem(TAB); sessionStorage.removeItem(LAST); location.reload(); }], ["OK"]]); setTimeout(() => { bar.hidden = true; }, 15000); }
+    if (how === "reload") { await restore(); if (seen?.id === before && seen.p?.every(Number.isFinite)) look(); say("Your project is back after the reload.", [["Start empty", async () => { kept = changes; await wrap((await table("readwrite")).delete(id)); sessionStorage.removeItem(TAB); sessionStorage.removeItem(LAST); location.reload(); }], ["OK"]]); setTimeout(() => { bar.hidden = true; }, 15000); }
     else say("Reopen the project you had in this tab?", [["Reopen", restore], ["No"]]);
   }
   table("readwrite").then(async (t) => { for (const r of await wrap(t.getAllKeys())) { const rec = await wrap(t.get(r)); if (rec && Date.now() - rec.at > DAYS * 864e5) t.delete(r); } }).catch(() => {});

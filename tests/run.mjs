@@ -1,8 +1,9 @@
 // Regression tests on the open sample models. Run: npm test
+import { fileURLToPath } from "node:url";
 import fs from "fs"; import assert from "assert/strict";
 import { createApi, openModel } from "../src/ifc.js";
 import { runCheck, quantities } from "../src/rules.js";
-const api = await createApi(new URL("../node_modules/web-ifc/", import.meta.url).pathname);
+const api = await createApi(fileURLToPath(new URL("../node_modules/web-ifc/", import.meta.url)));
 const cases = [
   { file: "AC20-FZK-Haus.ifc.txt", elements: 90, storeys: 2, doors: 5, minScore: 80 },
   { file: "Ifc4_SampleHouse.ifc.txt", elements: 62, storeys: 2, doors: 3, minScore: 80 },
