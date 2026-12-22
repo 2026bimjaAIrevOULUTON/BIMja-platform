@@ -102,6 +102,8 @@ assert.ok(!ok(run("dwg_links", { id })).links[0].warnings.some((w) => /not locat
   // more than half of the ends carry a "level", but most of them span hundreds of metres: not a site, so it lies flat, says why, and the person can still ask for the drawn levels
   t = open([...many(40, 0), ...many(20, -227), ...many(20, 0.6), ...many(18, 197), ln(0, -248836), ln(0, 496410)]); assert.equal(t.d.levels.mode, "flat"); assert.match(t.d.levels.why, /most of its levels span 424 m, more than a site does/); assert.equal(t.z(197), 0); assert.equal(t.z(496410), 0);
   assert.ok(t.d.warnings.some((w) => /drawn flat on the ground, because most of its levels span/.test(w)) && t.d.warnings.some((w) => /cannot be real levels/.test(w))); assert.equal(t.go("dwg_link_set", { id: t.d.id, levels: "drawn" }).levels.mode, "drawn");
+  // a large drawing: the levels are sampled evenly, so what was drawn first does not decide where the drawing stands
+  t = open([...many(2000, -33), ...many(78000, 220)]); near([t.d.levels.base_m, t.z(220)], [220, 0], 1e-9, "2.5 % of the lines at -33 m, drawn first"); assert.equal(t.z(-33), 0);
   // the person decides: flat, real, and the level that stands at zero; the answer always says which is in use
   t = open(many(100, 214)); let r = t.go("dwg_link_set", { id: t.d.id, levels: "flat" }); assert.deepEqual([r.levels.mode, r.levels.chosen], ["flat", "set on the link"]); assert.equal(t.z(214), 0);
   r = t.go("dwg_link_set", { id: t.d.id, levels: "drawn", base: 210 }); assert.deepEqual([r.levels.mode, r.levels.base_m, r.levels.base_from], ["drawn", 210, "set on the link"]); assert.equal(t.z(214), 4);
