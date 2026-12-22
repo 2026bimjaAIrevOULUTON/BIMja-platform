@@ -51,6 +51,7 @@ assert.equal(JSON.stringify(re.model.data), JSON.stringify(b.model.data), "repla
 { const p = mk(); ok(p.execute({ name: "wall", args: { start: [0, 0], end: [5000, 0] }, actor: "human" })); const sizes = [], heard = []; p.on?.((ev) => { if (ev.type === "applied" && ev.entry.name === "load_project") heard.push(ev.entry.args.project?.model ? "whole" : "cut"); });
   for (let i = 0; i < 4; i++) { const saved = p.execute({ name: "save" }).data; sizes.push(JSON.stringify(saved).length); assert.ok(p.execute({ name: "load_project", args: { project: saved }, actor: "human" }).ok); }
   assert.ok(sizes[3] - sizes[0] < 1200, `a save after three reopens is as small as the first: ${sizes}`); const last = p.log.at(-1); assert.equal(last.name, "load_project"); assert.deepEqual(Object.keys(last.args.project).sort(), ["elements", "format", "rev"]); assert.equal(last.args.project.elements, 1);
+  assert.throws(() => Bus.replay(p.log, mk), (e) => e.code === "not_replayable", "a log that opens a project it does not hold says so instead of replaying something else");
   if (heard.length) assert.deepEqual(heard, ["whole", "whole", "whole", "whole"]);
   // a file that grew this way under an older version still opens, and is small again once saved
   const fat = p.execute({ name: "save" }).data; let nest = fat; for (let i = 0; i < 3; i++) nest = { ...fat, log: [...fat.log, { id: `n${i}`, name: "load_project", args: { project: nest }, actor: "human", rev: 1, changed: [] }] };

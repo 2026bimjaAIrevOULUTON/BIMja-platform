@@ -239,6 +239,7 @@ export class Bus {
     const b = makeBus();
     for (const e of log) {
       if (e.name === "undo") b.undo(); else if (e.name === "redo") b.redo();
+      else if (e.name === "load_project" && !e.args?.project?.model) throw Object.assign(new Error("this log opens a project that it does not hold (a log keeps what was done, not the projects that were opened): replay the part after it on that project"), { code: "not_replayable" });
       else if(e.name!=="proposal_rejected") {
         if(e.approvedBy && !String(e.approvedBy).startsWith("agent"))approvedCommands.set(b,e.id);
         try { b.execute({id:e.id,name:e.name,args:e.args,actor:e.actor,session:e.session,apply:true}); }
