@@ -1,5 +1,9 @@
 import * as THREE from "three";
-export function snapshotViewer(viewer,{includeHidden=false}={}) {
+// Line work that belongs in a picture: the imported site plan and contours, not the grid, outlines or gizmos.
+const isSiteLine=o=>{if(!o.isLine&&!o.isPoints)return false;for(let p=o;p;p=p.parent)if(p.name==="site"||p.userData.siteLine)return true;return false;};
+export function hasSiteLines(scene){let found=false;scene.traverseVisible(o=>{found||=isSiteLine(o);});return found;}
+/** lines: copy the site's line work too. A path tracer and the offline package take surfaces only. */
+export function snapshotViewer(viewer,{includeHidden=false,lines=false}={}) {
   viewer.scene.updateMatrixWorld(true);
   const scene=new THREE.Scene();const bg=viewer.scene.background;scene.background=bg?.isTexture?bg:(bg?.clone()??null);
   scene.environment=viewer.scene.environment;
@@ -9,12 +13,13 @@ export function snapshotViewer(viewer,{includeHidden=false}={}) {
   const copyMaterial=m=>{if(!materialCache.has(m)){const copy=m.clone();if(m.clippingPlanes)copy.clippingPlanes=m.clippingPlanes.map(p=>p.clone());materials.push(copy);materialCache.set(m,copy);}return materialCache.get(m);};
   viewer.scene[includeHidden?"traverse":"traverseVisible"](o=>{
     if(o.isLight){const light=o.clone();o.getWorldPosition(light.position);if(o.target&&light.target){o.target.getWorldPosition(light.target.position);scene.add(light.target);}scene.add(light);return;}
-    if(!o.isMesh||o.userData.isSpace)return;
+    const line=lines&&isSiteLine(o);if(!line&&!o.isMesh||o.userData.isSpace)return;
     if(!geometryCache.has(o.geometry)){const copy=o.geometry.clone();geometryCache.set(o.geometry,copy);geometries.push(copy);}
     const geometry=geometryCache.get(o.geometry),material=Array.isArray(o.material)?o.material.map(copyMaterial):copyMaterial(o.material);
-    const mesh=new THREE.Mesh(geometry,material);mesh.matrixAutoUpdate=false;mesh.matrix.copy(o.matrixWorld);mesh.matrixWorld.copy(o.matrixWorld);
+    const mesh=line?new o.constructor(geometry,material):new THREE.Mesh(geometry,material);mesh.renderOrder=o.renderOrder;mesh.matrixAutoUpdate=false;mesh.matrix.copy(o.matrixWorld);mesh.matrixWorld.copy(o.matrixWorld);
     mesh.visible=o.visible;for(let parent=o.parent;parent;parent=parent.parent)mesh.visible=mesh.visible&&parent.visible;
     mesh.userData={bimjaId:String(o.userData.authoredId??o.userData.expressID??o.userData.bimjaId??o.uuid)};mesh.name=mesh.userData.bimjaId;mesh.castShadow=o.castShadow;mesh.receiveShadow=o.receiveShadow;scene.add(mesh);
+    if(line){mesh.userData.siteLine=true;return;}
     ids.push(String(o.userData.authoredId??o.userData.expressID??o.userData.bimjaId??o.uuid));
   });
   const camera=viewer.camera.clone();camera.updateMatrixWorld();
@@ -23,9 +28,9 @@ export function snapshotViewer(viewer,{includeHidden=false}={}) {
 export function resourceLedger(scene,width=1280,height=720) {
   const geometries=new Set(),textures=new Set(),materials=new Set();let geometryBytes=0,textureBytes=0,triangles=0;
   scene.traverseVisible(o=>{
-    if(!o.isMesh)return;
+    if(!o.isMesh&&!isSiteLine(o))return;
     const g=o.geometry;
-    triangles+=(g.index?.count ?? g.attributes.position?.count ?? 0)/3;
+    if(o.isMesh)triangles+=(g.index?.count ?? g.attributes.position?.count ?? 0)/3;
     if(!geometries.has(g)){geometries.add(g);for(const a of Object.values(g.attributes))geometryBytes+=a.array.byteLength;geometryBytes+=g.index?.array.byteLength||0;}
     for(const m of [].concat(o.material)){materials.add(m);for(const value of Object.values(m)){const src=value?.isTexture?(value.source||value.image||value):null;if(src&&!textures.has(src)){textures.add(src);textureBytes+=(value.image?.width||0)*(value.image?.height||0)*4*4/3;}}}
   });

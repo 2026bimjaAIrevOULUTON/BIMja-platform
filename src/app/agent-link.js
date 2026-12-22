@@ -93,7 +93,14 @@ export function installAgentLink({ bus, run, toast, link }) {
   const retryUrl = (url, n) => { if (n < 20) setTimeout(() => { if (!chat.connected) { open(url); } }, Math.min(1000 * 2 ** n, 8000)); };
   // A paired tab looks for the agent every few seconds, and at once when the person comes back to it.
   // The worker keeps the time: browsers slow a hidden tab's own timers to one a minute, and the agent would open a second tab.
-  const look = () => { if (!me.off && !me.connected && !sock && pairing()) { clearTimeout(timer); open(); } };
+  // Browsers also hold back a WebSocket for seconds after many failed ones, so an app on this computer first asks with a plain
+  // request whether anything answers on the port. The hosted app does not: there a request could raise a permission question.
+  const near = /^(localhost|127\.0\.0\.1)$/.test(location.hostname); let asking = false;
+  const look = async () => {
+    if (me.off || me.connected || sock || asking || !pairing()) return;
+    if (near) { asking = true; try { await fetch(`http://127.0.0.1:${pairing().port}/ping`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(4000) }); } catch { return again(); } finally { asking = false; } if (me.off || me.connected || sock || !pairing()) return; }
+    clearTimeout(timer); open();
+  };
   let clock = null; try { clock = new Worker(URL.createObjectURL(new Blob(["onmessage=()=>setTimeout(postMessage,2000,0)"]))); clock.onmessage = look; clock.onerror = () => { clock = null; }; } catch { /* its own timer does */ }
   function again() { clearTimeout(timer); if (me.off || me.connected || !pairing()) return; clock?.postMessage(0); timer = setTimeout(look, clock ? 5000 : 2000); }
   const now = () => { if (!document.hidden) look(); };
@@ -118,6 +125,6 @@ export function installAgentLink({ bus, run, toast, link }) {
   }
 
   if (link) arrive(link.url, link.pair);
-  else { const s = store(session, SESSION); if (s && /^ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+$/.test(s)) open(s); if (pairing()) open(); }
+  else { const s = store(session, SESSION); if (s && /^ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+$/.test(s)) open(s); if (pairing()) look(); }
   return me;
 }
