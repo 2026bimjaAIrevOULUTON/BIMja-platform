@@ -76,6 +76,7 @@ Pipes, ducts, busways and trays are `sweep` with a profile (section in mm) and a
 ## 9. Place: location, sun, site, city
 - `geolocate` (lat/lon/height/timezone/orient) sets UTM CRS and IfcMapConversion; `location` reads it back with a Maps link.
 - `sun {date, time}` (local standard time), `solar_study`, `live_data` (weather, air quality, earthquakes; network needed).
+- `wind_study {from_deg, vb, terrain, quality}`: wind tunnel on the model with design loads to IS 875 (Part 3): 2015. `quality:"code"` gives the code values at once; `quick` takes about 10 s to 30 s, `standard` a minute, `fine` several minutes. `directions: 8` finds the worst direction. Attached: `wind_tunnel {on:true}` shows it in the 3D view. Report `assumed`, `warnings` and `quality`, and say that it is for early design: an engineer checks the loads. See docs/WIND-TUNNEL.md.
 - Terrain: `survey_import {format:"csv|xyz|dxf|landxml|las|ply", data|base64}` → `site_grade {ffl (m), plinth (mm), margin, cut_slope:"H:V", fill_slope}` → `site_report`; `site_clear` to undo.
 - City context: `city_plan` turns OpenStreetMap XML/JSON around the site into layered commands (roads, kerbs, water, landscape, infill); attached: `map_context`, `basemap`, `overlay`, `layer_visibility`.
 

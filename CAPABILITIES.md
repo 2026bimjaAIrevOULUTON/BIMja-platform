@@ -50,6 +50,7 @@ The figures below come from the sample house. They are illustrative and not engi
 | Information management | `10-information-management.json` | `im_setup`, `im_naming`, `im_audit` | ISO 19650 standard, naming fix, audit with prioritised gaps |
 | Analytics (Power BI) | `11-analytics.json` | `analytics_export` | Zip of 13 star-schema CSV tables and a README of the relationships |
 | Place and sun | `12-place-and-sun.json` | `geolocate`, `sun`, `solar_study` | Project CRS (UTM 40N for Dubai), sun position, hourly solar study |
+| Wind tunnel | `17-wind-tunnel.json` | `wind_study` | Simulated wall pressures, base shear, storey and cladding loads beside IS 875 (Part 3): 2015 |
 | 4D logistics | `13-logistics.json` | `logistics_import`, `logistics_validate`, `logistics_state`, `logistics_export` | Equipment, routes, zones and material ledger screened; baked JSON for Blender or Unity |
 | Agent team | `14-agent-team.json` | `team_assemble`, `team`, `responsibility_matrix`, `delivery_status` | Role agents for the project type, RACI, delivery status |
 | Writing check | `15-writing-check.json` | `ste_check` | Plain-language findings per sentence (length, simpler words, passive voice, contractions, one instruction per step) and a score; `records: true` checks every RFI and NCR |

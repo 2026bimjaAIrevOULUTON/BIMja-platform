@@ -11,7 +11,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const M = 0.001;
 
-export function installSimUI({ bus, viewer, run, toast, rebuild }) {
+export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   const ctx = new THREE.Group(); ctx.name = "map-context"; viewer.scene.add(ctx);
   const tileGroup = new THREE.Group(), bldGroup = new THREE.Group(); ctx.add(tileGroup, bldGroup);
   const loader = new THREE.TextureLoader(); loader.setCrossOrigin("anonymous");
@@ -111,7 +111,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild }) {
   async function poll(kind) { const g = geo(); if (!g?.location) return; const loc = g.location;
     try { const r = await fetch(kind === "weather" ? weatherUrl(loc) : kind === "air" ? airUrl(loc) : quakesUrl()); if (!r.ok) throw new Error(`${LIVE_SOURCES[kind].name} ${r.status}`); const j = await r.json();
       const v = kind === "weather" ? normalizeWeather(j) : kind === "air" ? normalizeAir(j) : normalizeQuakes(j, loc, 1000); if (!v) throw new Error(`${LIVE_SOURCES[kind].name}: unexpected response`);
-      live[kind] = v; live.at[kind] = new Date().toLocaleTimeString(); renderLive(); } catch (e) { toast(e.message); } }
+      live[kind] = v; live.at[kind] = new Date().toLocaleTimeString(); renderLive(); if (kind === "weather" && $("#liveWeather").checked) wind?.(v); } catch (e) { toast(e.message); } }
   function setLive(kind, on) { clearInterval(timers[kind]); if (on) { poll(kind); timers[kind] = setInterval(() => poll(kind), LIVE_SOURCES[kind].every_s * 1000); } else { live[kind] = null; delete live.at[kind]; renderLive(); } }
   for (const [id, kind] of [["#liveWeather", "weather"], ["#liveAir", "air"], ["#liveQuakes", "quakes"]]) $(id).onchange = (e) => { if (!geo()?.location) { e.target.checked = false; return toast("Locate the project first"); } setLive(kind, e.target.checked); };
   bus.register("live_data", (a) => { if (!geo()?.location) throw Object.assign(new Error("locate the project first"), { code: "no_location" });

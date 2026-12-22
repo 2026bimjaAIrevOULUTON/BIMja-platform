@@ -1,13 +1,8 @@
 // North point for the 3D view, drawn like the one on a drawing sheet: it stays in the corner of the view, turns with the
 // camera, and says which north it shows.
+import { northOf } from "../geo/north.js";
 const RAD = Math.PI / 180;
-/** Which way north is in project axes: {deg: clockwise from project +y, label}. True north once located, grid north with only an anchor. */
-export function northOf(geo) {
-  const L = geo?.location, a = geo?.anchor;
-  if (L) return { deg: a ? (a.rotation_deg || 0) - (L.convergence_deg || 0) : L.orient_deg || 0, label: "True north" };
-  if (a) return { deg: a.rotation_deg || 0, label: "Grid north" };
-  return { deg: 0, label: "Project north" };
-}
+export { northOf };
 /** Clockwise angle on screen, from straight up, of a direction `deg` clockwise from project +y; (rx, rz) is the camera's right-hand axis in the viewer's Y-up frame. */
 export function screenAngle(deg, rx, rz) { const x = Math.sin(deg * RAD), y = Math.cos(deg * RAD); return Math.atan2(x * rx - y * rz, x * rz + y * rx) / RAD; }
 

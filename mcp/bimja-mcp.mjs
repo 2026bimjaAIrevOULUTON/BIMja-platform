@@ -50,7 +50,7 @@ const NO_TAB = () => `BIMja is not connected. ${LAUNCH ? "It was opened in the b
 async function run(name, args) {
   const { dry_run, apply, rev, session, ...rest } = args || {};
   const cmd = { name, args: rest, dry_run, apply: apply ?? APPLY, rev, session: session || `mcp-${clientName}-${Date.now().toString(36)}`, actor: `agent:${clientName}` };
-  if (HEADLESS) return bus.execute(cmd);
+  if (HEADLESS) { const r = bus.execute(cmd); try { return r.data?.then ? { ...r, data: await r.data } : r; } catch (e) { return { ok: false, rev: bus.rev, changed: [], refusals: [{ code: e.code || "bad_arg", message: e.message }] }; } }
   if (!await link.ensure({ launch: LAUNCH })) return { ok: false, rev: null, changed: [], refusals: [{ code: "unavailable", message: NO_TAB() }] };
   return link.execute(cmd);
 }
