@@ -3,7 +3,6 @@
 // discipline at the same time and every command is logged under that agent's name.
 import { STAGES, ROLES, PROJECT_TYPES, ownerOf } from "../agents/team.js";
 import { disciplineOf } from "../coord/model-clash.js";
-import { landmarkProject, landmarkStages } from "./landmarks.js";
 // data centre pilots: id -> project, stages, asset register
 // both pilots load on demand so the first page load stays inside the bundle budget
 const DCS = { dc_shadnagar: async () => { const m = await import("./datacentre.js"); return { project: m.dcProject, stages: m.dcStages, assets: m.DC_STAGES.assets }; },
@@ -45,7 +44,7 @@ export function installTeamUI({ bus, run, toast, sim }) {
 
   // ---------- run the delivery with the team ----------
   async function runDelivery(id) {
-    const DC = DCS[id] ? await DCS[id]() : null; const dc = !!DC; const lp = dc ? DC.project() : landmarkProject(id); const st = dc ? DC.stages() : landmarkStages(id); if (!lp) return; await window.__bimjaKernel;
+    const DC = DCS[id] ? await DCS[id]() : null; const dc = !!DC; const { landmarkProject, landmarkStages } = await import("./landmarks.js"); const lp = dc ? DC.project() : landmarkProject(id); const st = dc ? DC.stages() : landmarkStages(id); if (!lp) return; await window.__bimjaKernel;
     const gap = dc ? 60 : 30; // the pilot is ~1,900 commands: the team works faster so the build plays in minutes
     const status = (t) => ($("#runStatus").textContent = t);
     const as = (m, name, args) => run(name, args, { actor: m.actor, apply: true }); // team mode: the person has let the team apply; every step is attributed and undoable

@@ -3,7 +3,7 @@ import { readIfcGeoref } from "./geo/geo.js";
 import { installGeoTwin } from "./app/geotwin-ui.js";
 import { installTime } from "./app/time-ui.js";
 import { installCostUI } from "./app/cost-ui.js";
-import { landmarkProject, landmarkStages } from "./app/landmarks.js";
+const landmarks = () => import("./app/landmarks.js"); // the sample buildings, off the first load
 import { installDocsUI } from "./app/docs-ui.js";
 import { siteForIfc } from "./site/commands.js";
 import { installSiteUI } from "./app/site-ui.js";
@@ -254,7 +254,7 @@ window.__bimjaShowStage = (stage) => showTab(lastTab[stage] || STAGE_TABS[stage]
 showTab("model");
 $("#file").onchange = async (e) => { const f = e.target.files[0]; if (f) await loadBytes(await f.arrayBuffer(), f.name); e.target.value = ""; };
 async function buildLandmark(id) {
-  const lp = landmarkProject(id); if (!lp) return;
+  const { landmarkProject, landmarkStages } = await landmarks(); const lp = landmarkProject(id); if (!lp) return;
   if (state.model) { viewer.clear(); state.model = null; state.selected = null; $("#meta").textContent = "No model loaded."; $("#tree").innerHTML = ""; $("#props").hidden = true; }
   await kernelReady; await run("load_project", { project: lp.project });
   const r = await run("script", { commands: lp.landmark.commands });
@@ -270,7 +270,7 @@ async function buildLandmark(id) {
 }
 $("#sample").onchange = (e) => { const v = e.target.value; e.target.value = ""; if (!v) return; if (v.startsWith("landmark:")) buildLandmark(v.slice(9)); else { $("#credit").hidden = true; loadUrl(BASE + v); } };
 document.querySelectorAll("[data-landmark]").forEach((b) => (b.onclick = () => buildLandmark(b.dataset.landmark)));
-window.__bimjaBuildLandmark = buildLandmark; window.__bimjaLandmark = landmarkProject; window.__bimjaStages = landmarkStages;
+window.__bimjaBuildLandmark = buildLandmark; window.__bimjaLandmark = async (id) => (await landmarks()).landmarkProject(id); window.__bimjaStages = async (id) => (await landmarks()).landmarkStages(id);
 document.querySelectorAll("[data-sample]").forEach((b) => (b.onclick = () => loadUrl(BASE + b.dataset.sample)));
 let dragDepth = 0;
 addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; $("#drop").hidden = false; });

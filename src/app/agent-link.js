@@ -53,7 +53,7 @@ export function installAgentLink({ bus, run, toast, link }) {
   }
 
   // ---------- connections ----------
-  let sock = null, timer = null, tries = 0, handed = null, claim = false;
+  let sock = null, timer = null, handed = null, claim = false;
   const pairing = () => { try { const p = JSON.parse(store(local, PAIR)); return Number.isInteger(p?.port) && /^[\w-]{24,}$/.test(p.key) ? p : null; } catch { return null; } };
   /** `url` carries its own token (a link); without it the remembered pairing is used, and both sides prove they hold it. */
   function open(url) {
@@ -72,7 +72,7 @@ export function installAgentLink({ bus, run, toast, link }) {
         opened = true; actor = String(m.actor || actor).slice(0, 48);
         if (m.chat) { companion = true; store(session, SESSION, url); if (!me.connected) show(""); Object.assign(chat, { connected: true, chat: m.chat, send: (o) => { if (ws.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; } }); tell("bimja-agent-state", chat); return; }
         if (sock && sock !== ws) { sock.onclose = null; sock.close(); }
-        sock = ws; tries = 0; clearTimeout(timer); me.off = false; Object.assign(me, { connected: true, active: true, agents: [actor] });
+        sock = ws; clearTimeout(timer); me.off = false; Object.assign(me, { connected: true, active: true, agents: [actor] });
         if (m.pair) store(local, PAIR, JSON.stringify(m.pair)); else if (url) store(session, SESSION, url);
         post({ type: "took" }); if (claim) { claim = false; ws.send(JSON.stringify({ type: "use" })); } render(); toast(`${label(actor)} connected`); return;
       }
@@ -92,8 +92,11 @@ export function installAgentLink({ bus, run, toast, link }) {
   }
   const retryUrl = (url, n) => { if (n < 20) setTimeout(() => { if (!chat.connected) { open(url); } }, Math.min(1000 * 2 ** n, 8000)); };
   // A paired tab looks for the agent every few seconds, and at once when the person comes back to it.
-  function again() { clearTimeout(timer); if (me.off || me.connected || !pairing()) return; timer = setTimeout(() => { if (!me.connected && !sock) open(); }, tries++ < 20 ? 2000 : 10000); }
-  const now = () => { if (!me.off && !me.connected && !sock && pairing() && !document.hidden) { clearTimeout(timer); open(); } };
+  // The worker keeps the time: browsers slow a hidden tab's own timers to one a minute, and the agent would open a second tab.
+  const look = () => { if (!me.off && !me.connected && !sock && pairing()) { clearTimeout(timer); open(); } };
+  let clock = null; try { clock = new Worker(URL.createObjectURL(new Blob(["onmessage=()=>setTimeout(postMessage,2000,0)"]))); clock.onmessage = look; clock.onerror = () => { clock = null; }; } catch { /* its own timer does */ }
+  function again() { clearTimeout(timer); if (me.off || me.connected || !pairing()) return; clock?.postMessage(0); timer = setTimeout(look, clock ? 5000 : 2000); }
+  const now = () => { if (!document.hidden) look(); };
   addEventListener("focus", now); document.addEventListener("visibilitychange", now);
 
   // ---------- other BIMja tabs in this browser ----------

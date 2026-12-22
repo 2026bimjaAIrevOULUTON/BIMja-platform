@@ -50,22 +50,35 @@ function diffParts(before, after) { const added = [], removed = [], modified = [
   for (const [k, n] of after) { const w = before.get(k); if (!w) added.push(k); else if (w.str !== n.str) modified.push(k); }
   for (const k of before.keys()) if (!after.has(k)) removed.push(k);
   return { added, removed, modified }; }
-// What a change does, as text, so that a waiting proposal can be compared with the same command run later: every element
-// it adds, edits or removes and every other value it changes, old and new. New elements are named by their order (their
-// ids, also part of their default names, move on when another change is applied first); the id counter and clock times are left out.
-const CLOCK = /"\d{4}-\d\d-\d\dT[\d:.]+Z"/g;
+// What a change does, kept with a waiting proposal and compared with the same command run later: the elements it adds,
+// edits and removes, and every other value it changes. What only follows the order of approval does not count: ids, the
+// marks and numbers given to new things, counters and clock times.
+const CLOCK = /"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, NUMBERED = /"(?:number|seq)":(?:"[^"]*"|\d+)/g, NEW_ID = /"(?:id|mark|bimja_id)":"([^"]+)"/g, COUNTERS = new Set(["nextId", "next", "seq"]);
+const isMap = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 function delta(was, now, path, out) {
-  if (JSON.stringify(was) === JSON.stringify(now)) return;
-  const list = Array.isArray(was) && Array.isArray(now), map = !list && was && now && typeof was === "object" && typeof now === "object" && !Array.isArray(was) && !Array.isArray(now);
-  if (list && now.length >= was.length && was.every((x, i) => JSON.stringify(x) === JSON.stringify(now[i]))) out.push([path, "+", now.slice(was.length)]);
-  else if (map) for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) delta(was[k], now[k], [...path, k], out);
+  if (COUNTERS.has(path.at(-1)) || JSON.stringify(was) === JSON.stringify(now)) return;
+  if (isMap(now) && (was == null || isMap(was))) { for (const k of new Set([...Object.keys(was || {}), ...Object.keys(now)])) delta(was?.[k], now[k], [...path, k], out); }
+  else if (Array.isArray(now) && (was == null || (Array.isArray(was) && was.every((x, i) => JSON.stringify(x) === JSON.stringify(now[i]))))) { for (const x of now.slice(was?.length || 0)) out.push([path, "+", x]); }
   else out.push([path, was ?? null, now ?? null]);
 }
 function effectOf(before, after, diff) {
-  const out = [diff.added.map((k) => parse(after.elements.get(k).str)), diff.modified.map((k) => [k, parse(after.elements.get(k).str)]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), [...diff.removed].sort()], rest = [];
-  for (const part of ["model", "extra"]) for (const k of new Set([...before[part].keys(), ...after[part].keys()])) { const w = before[part].get(k)?.str, n = after[part].get(k)?.str; if (w !== n && k !== "nextId") delta(parse(w), parse(n), [part, k], rest); }
-  const order = new Map(diff.added.map((k, i) => [k, `#${i}`]));
-  return JSON.stringify([...out, rest]).replace(CLOCK, '"now"').replace(/\b[A-Za-z]\w*\b/g, (id) => order.get(id) || id);
+  const rest = [], had = new Set(), made = [...diff.added];
+  for (const part of ["model", "extra"]) for (const k of new Set([...before[part].keys(), ...after[part].keys()])) {
+    const w = before[part].get(k)?.str, n = after[part].get(k)?.str; if (w === n) continue;
+    delta(parse(w), parse(n), [part, k], rest); for (const m of (w || "").matchAll(NEW_ID)) had.add(m[1]);
+    for (const m of (n || "").matchAll(NEW_ID)) if (!had.has(m[1])) made.push(m[1]);
+  }
+  for (const k of diff.added) for (const m of after.elements.get(k).str.matchAll(NEW_ID)) made.push(m[1]);
+  const order = new Map([...new Set(made)].map((k, i) => [k, `#${i}`]));
+  const text = (x) => JSON.stringify(x).replace(CLOCK, '"now"').replace(NUMBERED, '"numbered":0').replace(/"([^"\\]+)"/g, (q, id) => (order.has(id) ? `"${order.get(id)}"` : q)).replace(/\b[A-Za-z][\w-]*/g, (id) => order.get(id) || id);
+  return { rest, keys: rest.map(text), elements: text([diff.added.map((k) => parse(after.elements.get(k).str)), diff.modified.map((k) => [k, parse(after.elements.get(k).str)]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), [...diff.removed].sort()]) };
+}
+/** The same change: nothing new in it, and what it no longer needs to do is already so in the project. */
+function sameEffect(shown, now, bus) {
+  const is = new Set(now.keys), was = new Set(shown.keys);
+  return now.elements === shown.elements && now.keys.every((k) => was.has(k)) && shown.rest.every(([path, op, value], i) => {
+    if (is.has(shown.keys[i])) return true;
+    let at = path[0] === "model" ? bus.model.data : bus.extra; for (const k of path.slice(1)) at = at?.[k]; if (op === "+") { const x = JSON.stringify(value); return Array.isArray(at) && at.some((y) => JSON.stringify(y) === x); } return JSON.stringify(at ?? null) === JSON.stringify(value); });
 }
 const changedIds = (d) => [...d.added, ...d.removed, ...d.modified];
 
@@ -174,14 +187,14 @@ export class Bus {
   /**
    * The project moved on after a proposal was made (often because the person applied another one first). It may still be
    * applied when it would do exactly what the person was shown: nothing it edits or removes was touched since, and run
-   * now it gives the same result, down to each value. Material and presentation changes always need a fresh proposal.
+   * now it gives the same result. Material and presentation changes always need a fresh proposal.
    */
   stillTrue(p) {
     if(p.strict)return false;
     const since=this.diffSince(p.rev),touched=new Set(changedIds(since)),own=[...p.diff.modified,...p.diff.removed];
     if(own.some((id)=>touched.has(id)))return false;
     const now=this.execute({...p.cmd,id:uid(),rev:undefined,dry_run:true,compare:true});
-    return now.ok&&now.effect===p.effect;
+    return now.ok&&sameEffect(p.effect,now.effect,this);
   }
   rejectProposal(pid, actor = "human") {
     if(String(actor).startsWith("agent"))throw Object.assign(new Error("only a person rejects proposals"),{code:"bad_arg"});

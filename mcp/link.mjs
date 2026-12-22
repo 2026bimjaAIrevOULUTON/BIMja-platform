@@ -63,7 +63,7 @@ async function startApp(app, explicit, log) {
  * Opens the link. `name()` is the agent's name. Returns { ensure, execute, status, url, close }.
  *   port 0: a private port and a one-time key (no pairing), for tests and side by side runs.
  */
-export async function openLink({ app, port = DEFAULT_PORT, name = () => "agent", log = () => {}, openBrowser = openInBrowser, answerMs = 120000, helloMs = 2500, launchMs = 45000 } = {}) {
+export async function openLink({ app, port = DEFAULT_PORT, name = () => "agent", log = () => {}, openBrowser = openInBrowser, answerMs = 120000, helloMs = 8000, launchMs = 45000 } = {}) {
   const explicit = !!app; app ||= LOCAL_APP;
   const origins = new Set([new URL(app).origin, new URL(HOSTED_APP).origin, "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8099"]);
   let paired = port !== 0; const key = paired ? pairingKey() : "";
@@ -176,7 +176,8 @@ export async function openLink({ app, port = DEFAULT_PORT, name = () => "agent",
       let l = await line(); if ((await l.info())?.connected) return { how: "already connected" };
       if (paired && await l.wait(helloMs)) return { how: "an open BIMja tab answered" };
       if (!launch) return null;
-      launching ||= (async () => { const base = await startApp(app, explicit, log); log("opening BIMja"); openBrowser(url(base), log); l = await line(); return (await l.wait(launchMs)) ? { how: "BIMja was opened" } : null; })().finally(() => { launching = null; });
+      launching ||= (async () => { const base = await startApp(app, explicit, log); l = await line(); if ((await l.info())?.connected) return { how: "an open BIMja tab answered" };
+        log("opening BIMja"); openBrowser(url(base), log); return (await l.wait(launchMs)) ? { how: "BIMja was opened" } : null; })().finally(() => { launching = null; });
       return launching;
     },
     async execute(cmd) { return (await line()).execute({ ...cmd, actor: actor() }); },
