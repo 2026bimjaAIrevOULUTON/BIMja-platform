@@ -71,6 +71,42 @@ The server only accepts connections from the hosted app, `localhost:5173`, `127.
 
 Use **absolute paths** in the configs below. Replace `C:\Users\<you>\Documents\BIMja-platform` with your clone path, and use forward slashes or doubled backslashes inside JSON.
 
+### Claude Code plugin (use BIMja from any folder)
+BIMja is also a Claude Code plugin, so the tools and the operating skill are there in every Claude Code chat, not only when Claude Code is started inside the repository. In Claude Code:
+
+```
+/plugin marketplace add 2026bimjaAIrevOULUTON/BIMja-platform
+/plugin install bimja@bimja
+```
+
+Restart Claude Code, then say "connect BIMja, my copy is at G:\BIMja-platform" (your own path). The plugin is small: it finds your copy of the repository (which needs `npm ci` run once), remembers where it is in `~/.bimja/home.json`, and starts that copy's MCP server. It looks in `BIMJA_HOME`, the remembered path, the folder Claude Code runs in, and `BIMja-platform` under your home or Documents folder. It only reads your copy. From the first command on, BIMja opens in the browser and the chat works in it.
+
+The chat needs no API key. It is your normal Claude Code use, on your Claude plan. Claude Code is the chat here; the claude.ai website cannot reach a program on your PC.
+
+If you start Claude Code inside the repository and also have the plugin, turn one of the two `bimja` servers off under `/mcp`.
+
+### Which chats can use BIMja on your PC, and the files to load
+BIMja runs on your own computer, so a chat can only drive it if the chat's program also runs on your computer. The two downloadable files in `plugin/download/` are small: they hold the launcher and the skill, and use your copy of this repository.
+
+| Chat | Works with BIMja on your PC? | What to load |
+|---|---|---|
+| Claude Code (terminal, VS Code) | Yes | The plugin: the two `/plugin` lines above |
+| Claude desktop app (Windows, macOS; on a PC where the app installs) | Yes | `plugin/download/bimja.mcpb`: Settings → Extensions → install the file, then pick your BIMja folder |
+| Codex, the ChatGPT coding agent (CLI, IDE, ChatGPT desktop app) | Yes | The `[mcp_servers.bimja]` lines under **Codex** below |
+| Cursor, VS Code with Copilot | Yes | The sections below |
+| claude.ai in the browser, Claude mobile | No | Their connectors are called from Anthropic's servers, which cannot reach a program on your PC. They need a public HTTPS address |
+| chatgpt.com in the browser, ChatGPT mobile | No | Same: custom connectors must be a public HTTPS address |
+
+`plugin/download/bimja-plugin.zip` is the Claude Code plugin folder as one file, for a place that takes a plugin as a zip. Its tools only work where the plugin runs on the same computer as your BIMja folder.
+
+Putting BIMja behind a public address so the browser chats can reach it is possible, but it opens a door from the internet to the models on your PC. Do not do it for a project under an NDA without a clear decision and proper sign-in. It is not set up here.
+
+**ChatGPT.** The ChatGPT desktop app takes a local MCP server (double-click `INSTALL-BIMJA-IN-CHATGPT.cmd`), and ChatGPT on the web can reach the PC through OpenAI's Secure MCP Tunnel when a workspace admin sets one up (`START-BIMJA-FOR-CHATGPT.cmd`). Both serve the platform and the rendering app through one file. Steps, what OpenAI's pages say about ordinary Chat, and what was and was not run: [CHATGPT.md](CHATGPT.md). Claude's own private tunnel for claude.ai is for Enterprise plans only.
+
+Usage: none of this needs an API key. Each chat counts against the plan of the service it belongs to (your Claude plan for Claude Code and the Claude app, your ChatGPT plan for Codex).
+
+After changing anything in `plugin/`, run `node scripts/pack-plugin.mjs` to rebuild the two files (a test fails otherwise).
+
 ### Claude Code
 The repository already contains `.mcp.json`. Start Claude Code in the repository folder and approve the `bimja` server when asked. It uses your local app when it is there. The config is:
 

@@ -166,6 +166,10 @@ bimja.select(r.issues[0].globalId);
 bimja.describe();                              // counts, storeys, issues, bounding box
 ```
 
+## Claude Code plugin
+
+Run BIMja from your Claude Code chat, in any folder. In Claude Code: `/plugin marketplace add 2026bimjaAIrevOULUTON/BIMja-platform`, then `/plugin install bimja@bimja`. It uses your copy of this repository (run `npm ci` in it once) and opens the app in your browser. Details: [docs/SETUP.md](docs/SETUP.md).
+
 ## Agent chat
 
 Talk to an AI agent inside the app and watch it work on your model, with no API key: it runs through Claude Code or Codex on your own computer, signed in to your own plan. `npm run agent` starts it. Setup, how it stays private, and what the providers' terms allow: [docs/AGENT-CHAT.md](docs/AGENT-CHAT.md).
