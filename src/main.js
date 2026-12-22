@@ -349,7 +349,7 @@ async function run(name, args = {}, opts = {}) {
   const h = bus.handlers.get(name); if (h && h.kind !== "write" && !NO_VIEW.has(name)) bus.flush();
   const r = bus.execute({ name, args, actor: opts.actor || "human", dry_run: opts.dry_run, apply: opts.apply, rev: opts.rev, session: opts.session, id: opts.id });
   if (!opts.actor || opts.actor === "human") bus.flush();
-  if (r.ok && r.data && typeof r.data.then === "function") { try { r.data = await r.data; } catch (e) { return { ok: false, rev: bus.rev, changed: [], refusals: [{ code: "bad_arg", message: e.message }] }; } }
+  if (r.ok && r.data && typeof r.data.then === "function") { try { r.data = await r.data; } catch (e) { return { ok: false, rev: bus.rev, changed: [], refusals: [{ code: typeof e.code === "string" ? e.code : "bad_arg", message: e.message }] }; } }
   return r;
 }
 let authoredDirty = true, drawn = null, kernelUp = false; kernelReady.then(() => { kernelUp = true; if (drawn) refreshAuthored(true); });
