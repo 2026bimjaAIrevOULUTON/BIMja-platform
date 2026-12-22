@@ -81,9 +81,10 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
     if (T.zoom === 18) { const near = await sharperTiles(g, Math.min(radius_m, 250), 19, satKey); if (live() && near.length && (await layTiles(near, y0 + 0.01, mine, 8)) && live()) tell(19); }
   }
 
+  const place = () => { const g = geo(); return g?.location ? JSON.stringify([g.anchor, g.location.lat, g.location.lon, g.location.orient_deg]) : ""; }; let standsOn = ""; // where the ground in view was drawn for
   async function mapContext({ imagery = wanted(), buildings = $("#ctxBuildings").checked, radius_m = +$("#ctxRadius").value || 500 } = {}) {
     const mine = ++round, credits = [], credit = (t) => { if (mine !== round) return; if (t === null) credits.length = 0; else if (t && !credits.includes(t)) credits.push(t); $("#mapAttribution").innerHTML = credits.map((c) => esc(c).replace(/^Powered by Esri/, 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>')).join(" · "); $("#mapAttribution").hidden = !credits.length; };
-    reading?.abort(); reading = null; clearGround(); bldGroup.clear(); $("#mapAttribution").hidden = true; say(""); const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };
+    standsOn = place(); reading?.abort(); reading = null; clearGround(); bldGroup.clear(); $("#mapAttribution").hidden = true; say(""); const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };
     const y0 = (floorY = Math.min(ground(), 0) - 0.06); let nB = 0; viewer.grid.visible = !imagery;
     const drawn = imagery ? drawGround(imagery === true ? "osm" : imagery, g, radius_m, y0, mine, credit) : null;
     if (buildings) {
@@ -96,7 +97,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
         credit("© OpenStreetMap contributors");
       } catch (e) { toast(`OSM buildings: ${e.message}`); }
     }
-    await drawn; if (mine === round && sunOn) applySun(); return { imagery: tileGroup.children.length, buildings: nB };
+    await drawn; if (mine !== round) return { imagery: 0, buildings: 0 }; dispatchEvent(new Event("bimja:map")); if (sunOn) applySun(); return { imagery: tileGroup.children.length, buildings: nB };
   }
   // coordinates under the cursor and the check against what stands around the site: off the first load, once a project is located
   let gis = null; const loadGis = () => (gis ||= import("./gis-ui.js").then((m) => m.installGisUI({ bus, viewer, groundY: () => floorY, credit: () => { const el = $("#mapAttribution"), t = "© OpenStreetMap contributors"; if (el.hidden) el.textContent = t; else if (!el.textContent.includes(t)) el.append(` · ${t}`); el.hidden = false; } }))).catch((e) => { gis = null; throw e; });
@@ -201,7 +202,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
     $("#simLegend").innerHTML = `<span style="background:linear-gradient(90deg,${[0, 0.25, 0.5, 0.75, 1].map((t) => "#" + heat(t).getHexString()).join(",")})"></span> 0 – ${hi.toFixed(1)} kWh/m² per day`; $("#simLegend").hidden = false; $("#simExposureOff").hidden = false;
   }
   $("#simExposureOff").onclick = () => { exposure = false; $("#simLegend").hidden = true; $("#simExposureOff").hidden = true; rebuild(); };
-  bus.onSettled((evs) => { renderLoc(); if (evs.some((ev) => ev.entry?.name === "geolocate") && $("#ctxImagery").checked) mapContext(); else if (sunOn && evs.some((ev) => !["sun", "solar_study"].includes(ev.entry?.name))) setTimeout(applySun, 50); });
+  bus.onSettled((evs) => { renderLoc(); if (place() !== standsOn && $("#ctxImagery").checked) mapContext(); /* located, opened from a file, brought back or undone */ else if (sunOn && evs.some((ev) => !["sun", "solar_study"].includes(ev.entry?.name))) setTimeout(applySun, 50); });
   $("#simDate").value ||= "2026-06-21"; $("#simTimeLabel").textContent = timeStr(); renderLoc();
   return { mapContext, applySun, renderLoc, setSun: (on) => { sunOn = on; $("#simSun").classList.toggle("on", on); return applySun(); } };
 }

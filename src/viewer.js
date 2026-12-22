@@ -1,4 +1,5 @@
 // three.js viewer: builds meshes from openModel() output, picking, isolate, x-ray, section, fit.
+import { withCredit } from "./app/credit.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
@@ -218,9 +219,9 @@ export class Viewer {
   }
   screenshot(maxWidth = 1600) {
     this.renderer.render(this.scene, this.camera); const c = this.renderer.domElement;
-    if (c.width <= maxWidth) return c.toDataURL("image/png");
+    if (c.width <= maxWidth) return withCredit(c).toDataURL("image/png");
     const k = maxWidth / c.width, o = document.createElement("canvas"); o.width = maxWidth; o.height = Math.round(c.height * k);
-    o.getContext("2d").drawImage(c, 0, 0, o.width, o.height); return o.toDataURL("image/png");
+    o.getContext("2d").drawImage(c, 0, 0, o.width, o.height); return withCredit(o).toDataURL("image/png");
   }
   /** Screen position of an element's centre (for agent ghost cursors), or null. */
   screenPos(id) {

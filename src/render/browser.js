@@ -1,3 +1,4 @@
+import { withCredit } from "../app/credit.js";
 import * as THREE from "three";
 import { renderState, number, cameraAt, fail, canonical } from "./state.js";
 import { makeManifest, timelineState } from "./manifest.js";
@@ -61,7 +62,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     const built=await scenery.apply(p.mode==="coordination"?{}:r.environment,p,box,r.environment.sun?.direction||null);
     if(built.stale)return; // a newer sync superseded this one while the sky loaded; it applies the current settings
     if(hemi)hemi.intensity=built.environment&&p.mode!=="coordination"?hemiIntensity*0.35:hemiIntensity;
-    viewer.grid.visible=!(p.mode!=="coordination"&&r.environment.ground);
+    onGround();
     if(built.background){viewer.scene.background=built.background;viewer.scene.backgroundBlurriness=0;}
     // The physical sky is in absolute units: scale its light and its look by sun height so noon is not washed out.
     {const d=r.environment.sun?.direction,el=d?Math.asin(Math.max(-1,Math.min(1,d[2]))):0.6,k=built.environment&&!r.environment.hdri?Math.max(0.18,Math.min(1,0.25/Math.max(0.05,Math.sin(Math.max(el,0.02)))*0.9)):1;
@@ -142,6 +143,13 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     for(const [key,t]of textures)if(!used.has(key)){t.dispose();textures.delete(key);}
     viewer.highlight(viewer._hl||[],viewer._ghost);
   }
+  /** A site with a map picture under it needs neither the grid nor the drawn lawn, which would lie on top of it. */
+  function onGround(){
+    const r=renderState(bus.extra);let map=false;viewer.scene.getObjectByName("map-context")?.traverse(o=>{map||=!!o.material?.map;});
+    for(const m of scenery.group.children)if(m.name==="ground")m.visible=!map;
+    viewer.grid.visible=!map&&!(r.profile.mode!=="coordination"&&r.environment.ground);
+  }
+  addEventListener("bimja:map",onGround);
   const safeSync=()=>sync().catch(e=>toast("Render settings: "+e.message));
   bus.onSettled(()=>{if(!busy)setTimeout(safeSync,0);});
   addEventListener("bimja:loaded",safeSync);
@@ -207,7 +215,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
       const renderer=viewer.renderer,oldSize=renderer.getSize(new THREE.Vector2()),pixelRatio=renderer.getPixelRatio(),alpha=renderer.getClearAlpha();
       const oldBackground=frozen.scene.background;
       try{renderer.setPixelRatio(1);renderer.setSize(width,height,false);if(a.transparent){frozen.scene.background=null;renderer.setClearAlpha(0);}
-        renderer.render(frozen.scene,frozen.camera);return {dataURL:renderer.domElement.toDataURL("image/png"),renderer:"webgl",ledger};
+        renderer.render(frozen.scene,frozen.camera);return {dataURL:withCredit(renderer.domElement).toDataURL("image/png"),renderer:"webgl",ledger};
       }finally{frozen.scene.background=oldBackground;renderer.setClearAlpha(alpha);renderer.setPixelRatio(pixelRatio);renderer.setSize(oldSize.x,oldSize.y,false);}
     }finally{q?.dispose();if(effects?.weightsUrl)URL.revokeObjectURL(effects.weightsUrl);frozen.dispose();}
   }
