@@ -44,7 +44,7 @@ code,kbd{font-family:var(--mono);font-size:11.5px}
 .btn.mini{min-height:22px;padding:1px 8px;font-size:12px;margin-left:6px}
 .btn.agents{border-color:var(--agent-line);color:#d9ccff;background:var(--agent-bg)}
 .btn.agents::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--agent)}
-select,input:not([type]),input[type=text],input[type=date],input[type=number]{color-scheme:dark;min-height:28px;background:var(--sunk);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:4px 8px;font:inherit;font-size:12.5px;min-width:0}
+select,input:not([type]),input[type=text],input[type=password],input[type=date],input[type=number]{color-scheme:dark;min-height:28px;background:var(--sunk);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:4px 8px;font:inherit;font-size:12.5px;min-width:0}
 select:hover,input:hover{border-color:var(--line-2)}
 input[type=range]{accent-color:var(--sel)}
 input[type=checkbox]{accent-color:var(--sel)}
@@ -212,6 +212,8 @@ th{color:var(--muted);font-weight:500}tr.click{cursor:pointer}tr.click:hover{bac
 /* simulation twin */
 #mapAttribution { position: absolute; left: 8px; bottom: 2px; font-size: 11px; color: #e8eaed; background: #0009; padding: 2px 6px; border-radius: 4px; z-index: 3; pointer-events: none; }
 #mapAttribution a { color: inherit; pointer-events: auto; }
+#geoCursor { position: absolute; left: 8px; top: 8px; font: 11px/1.4 ui-monospace, monospace; color: #e8eaed; background: #0009; padding: 3px 7px; border-radius: 4px; z-index: 3; pointer-events: none; white-space: pre; }
+#siteFitResult table { width: 100%; } #siteFitResult tr { cursor: pointer; } #siteFitResult .num { text-align: right; white-space: nowrap; }
 .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #9aa3ad); margin: 6px 0; }
 .legend span { display: inline-block; width: 120px; height: 10px; border-radius: 3px; }
 details.adv { margin-top: 12px; } details.adv summary { cursor: pointer; color: var(--muted, #9aa3ad); font-size: 12px; padding: 6px 0; }

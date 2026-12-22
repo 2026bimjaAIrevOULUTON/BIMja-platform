@@ -39,7 +39,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   const wanted = () => $("#ctxImagery").checked && $("#ctxSource").value;
   const showKey = () => { $("#ctxKeyRow").hidden = $("#ctxSource").value !== "satellite"; $("#ctxKey").placeholder = satKey ? "ArcGIS key saved in this browser" : "Your ArcGIS key, for sharp pictures"; };
   const say = (t) => { $("#ctxInfo").textContent = t; };
-  let round = 0, reading = null;
+  let round = 0, reading = null, floorY = 0; // floorY: height of the ground picture in the view
   const groundMat = (lift = 0) => new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 32 - lift }); // behind site lines a few cm above it, also from far away
   const addGround = (geom, mat) => { geom.computeVertexNormals(); const m = new THREE.Mesh(geom, mat); m.receiveShadow = true; m.userData.context = true; tileGroup.add(m); };
   const clearGround = () => { for (const m of tileGroup.children) { m.material.map?.dispose(); m.material.dispose(); m.geometry.dispose(); } tileGroup.clear(); };
@@ -84,7 +84,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   async function mapContext({ imagery = wanted(), buildings = $("#ctxBuildings").checked, radius_m = +$("#ctxRadius").value || 500 } = {}) {
     const mine = ++round, credits = [], credit = (t) => { if (mine !== round) return; if (t === null) credits.length = 0; else if (t && !credits.includes(t)) credits.push(t); $("#mapAttribution").innerHTML = credits.map((c) => esc(c).replace(/^Powered by Esri/, 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>')).join(" · "); $("#mapAttribution").hidden = !credits.length; };
     reading?.abort(); reading = null; clearGround(); bldGroup.clear(); $("#mapAttribution").hidden = true; say(""); const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };
-    const y0 = Math.min(ground(), 0) - 0.06; let nB = 0; viewer.grid.visible = !imagery;
+    const y0 = (floorY = Math.min(ground(), 0) - 0.06); let nB = 0; viewer.grid.visible = !imagery;
     const drawn = imagery ? drawGround(imagery === true ? "osm" : imagery, g, radius_m, y0, mine, credit) : null;
     if (buildings) {
       try { const b = new THREE.Box3().setFromObject(viewer.auth); const ex = b.isEmpty() ? null : [b.min.x, -b.max.z, b.max.x, -b.min.z];
@@ -98,6 +98,12 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
     }
     await drawn; if (mine === round && sunOn) applySun(); return { imagery: tileGroup.children.length, buildings: nB };
   }
+  // coordinates under the cursor and the check against what stands around the site: off the first load, once a project is located
+  let gis = null; const loadGis = () => (gis ||= import("./gis-ui.js").then((m) => m.installGisUI({ bus, viewer, groundY: () => floorY, credit: () => { const el = $("#mapAttribution"), t = "© OpenStreetMap contributors"; if (el.hidden) el.textContent = t; else if (!el.textContent.includes(t)) el.append(` · ${t}`); el.hidden = false; } }))).catch((e) => { gis = null; throw e; });
+  bus.onSettled(() => { if (!gis && geo()?.anchor) loadGis().catch(() => {}); });
+  bus.register("site_fit", (a) => loadGis().then((g) => g.fit(a)), { kind: "view" });
+  $("#siteFit").onclick = async () => { $("#siteFitResult").textContent = "Reading the existing buildings, roads and utilities…"; const r = await run("site_fit", { radius_m: +$("#ctxRadius").value || 500 }); if (!r.ok && /^Reading/.test($("#siteFitResult").textContent)) $("#siteFitResult").textContent = r.refusals[0].message; };
+  $("#siteFitOff").onclick = () => run("site_fit", { show: false });
   bus.register("map_context", (a, cmd) => {
     const imagery = a.imagery === false ? false : SOURCES.includes(a.imagery) ? a.imagery : $("#ctxSource").value;
     if (typeof a.imagery === "string" && !SOURCES.includes(a.imagery)) throw Object.assign(new Error(`imagery is true, false or one of ${SOURCES.join(", ")}`), { code: "bad_arg" });

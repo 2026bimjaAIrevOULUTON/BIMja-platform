@@ -336,6 +336,8 @@ addEventListener("error", function (e) {
       <div class="row"><label class="chk"><input type="checkbox" id="ctxImagery" checked> Online map</label><select id="ctxSource" title="Ground picture"><option value="satellite">Satellite</option><option value="sentinel">Satellite, newest (10 m)</option><option value="nasa">NASA daily, wide view</option><option value="osm">Street map</option></select><label class="chk"><input type="checkbox" id="ctxBuildings"> Neighbouring buildings</label><input id="ctxRadius" value="500" title="Radius, metres" style="width:60px"></div>
       <div class="row" id="ctxKeyRow" hidden><input id="ctxKey" type="password" autocomplete="off" aria-label="ArcGIS key" style="flex:1"><button class="btn" id="ctxKeySave">Save key</button><a class="note" href="https://location.arcgis.com" target="_blank" rel="noopener">Get a free key</a></div>
       <div class="note" id="ctxInfo" role="status"></div>
+      <div class="row"><button class="btn primary" id="siteFit">Check fit with the existing site</button><button class="btn ghost" id="siteFitOff">Clear</button></div>
+      <div id="siteFitResult" aria-live="polite"></div>
       <div class="note">The online map and neighbouring buildings send the site’s location, never the model, to the service you pick. Turn both off for confidential sites.</div>
       <h4 class="sec">City context (modelled, in layers)</h4>
       <div class="row"><input id="cityRadius" value="1100" title="Radius, metres" style="width:70px"><label class="chk"><input type="checkbox" id="cityServices" checked> Services</label><label class="chk"><input type="checkbox" id="cityInfill" checked> Infill massing</label><label class="chk"><input type="checkbox" id="cityFurniture" checked> Trees and furniture</label></div>
