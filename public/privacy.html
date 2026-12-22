@@ -21,6 +21,9 @@
   <p>BIMja runs in your browser. Your models, drawings and project files are processed on your device and are never uploaded by the app.</p>
   <p>So that a page reload does not lose your work, BIMja keeps a copy of the project open in each tab in this browser's own storage, for up to 14 days. It stays on your device. <b>Start empty</b>, shown after a reload, removes that tab's copy; clearing the site's data in your browser removes them all.</p>
 
+  <h2>Linked drawings</h2>
+  <p>When you link a DWG, BIMja reads it on your device and never changes or uploads it. Chrome and Edge let this browser keep a read-only link to the file, for up to a year, so that the drawing returns after a reload. A saved project holds the drawing's name, extents, coordinates and layer choices, and the paths of drawings it refers to, but not its linework. <b>Detach</b> removes the drawing from the project; clearing the site's data removes the browser's link too.</p>
+
   <h2>Online maps</h2>
   <p>When a project is located and the online map is on, your browser asks one map service for the ground around the site: for satellite pictures, Esri if you saved an ArcGIS key, otherwise the Earth Search catalogue (Element 84) and the Sentinel-2 open data on Amazon Web Services; for the daily wide view, NASA; for the street map, OpenStreetMap, which also stands in when a satellite picture does not load. Neighbouring buildings, the city builder, terrain, live weather and web map layers ask their own providers in the same way. Those services see your IP address and roughly where the site is, never the model. The online map is on by default; turn it off under Location, context and climate, and BIMja remembers that in this browser. An ArcGIS key you enter stays in this browser and is sent only to Esri.</p>
 

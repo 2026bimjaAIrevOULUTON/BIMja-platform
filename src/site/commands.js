@@ -42,7 +42,11 @@ export function siteSurfaces(site) {
   return v;
 }
 
+// Linked DWG files (dwg_link and friends) are a lazy chunk, loaded in the background right after start.
+let links = null; export const loadLinks = () => import("./dwg-links.js").then((m) => (links = m)); loadLinks().catch(() => {});
+
 export function installSite(bus) {
+  for (const n of ["dwg_link", "dwg_link_set", "dwg_unlink", "dwg_links"]) bus.register(n, (a) => (links || fail("linked drawings are loading: run the command again in a moment", "unavailable"))[n](bus, a), { kind: n === "dwg_links" ? "read" : "write" });
   const S = () => (bus.extra.site ||= { origin: null, points: [], sources: [] });
 
   bus.register("survey_import", (a) => {

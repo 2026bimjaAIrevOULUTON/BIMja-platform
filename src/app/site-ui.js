@@ -24,7 +24,7 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
   const ref = (site, v) => site.ffl ?? (Number.isFinite(v.tin.at(0, 0)) ? v.tin.at(0, 0) + 0.45 : (v.tin.box.z0 + v.tin.box.z1) / 2);
 
   function draw() {
-    group.children.slice().forEach((c) => { c.geometry?.dispose(); group.remove(c); });
+    group.children.slice().forEach((c) => { if (c.userData.keep) return; c.geometry?.dispose(); group.remove(c); });
     const site = bus.extra.site; const v = site?.points?.length ? siteSurfaces(site) : null; info(v);
     if (!v) { if (site?.plan) drawPlan(site.plan, () => 0.05); viewer.fit?.(); return; }
     const w = document.getElementById("welcome"); if (w) w.hidden = true; // the survey is now the thing on screen
@@ -99,6 +99,6 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
   }
   let last = null; // redraw when the site state changes (any applied command, undo or redo); every plan import bumps planRev
   bus.on((ev) => { if (ev.type !== "applied") return; const s = bus.extra.site; const key = s ? `${s.points?.length}|${s.points?.[0]}|${JSON.stringify(s.grading)}|${s.ffl}|${s.planRev}` : ""; if (key !== last) { last = key; setTimeout(draw); } });
-  draw();
+  draw(); import("./dwg-link-ui.js").then((m) => m.installDwgLinks({ bus, viewer, run, toast, group })).catch((e) => console.warn("linked drawings:", e.message));
   return { draw, terrainFromPin };
 }

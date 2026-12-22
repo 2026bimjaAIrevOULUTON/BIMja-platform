@@ -1,0 +1,98 @@
+// Linked DWG files: what an external reference is in CAD. The project keeps one record per link (name, version of the
+// file it last read, units, placement, layers switched off); the linework is read from the DWG each time and is held in
+// memory only, so a saved project carries no copy of it. Nothing here writes a DWG.
+// State: bus.extra.dwgLinks = { list: [record] }. Drawn linework: bus.dwgScenes, by the file's fingerprint.
+import { readDWGdb } from "./dwg.js";
+import { buildScene } from "./dwg-scene.js";
+import { UNIT_M } from "./siteplan.js";
+import { siteSurfaces } from "./commands.js";
+import { mapToLocal } from "../geo/geo.js";
+
+const fail = (m, code = "bad_arg") => { throw Object.assign(new Error(m), { code }); };
+const scenes = (bus) => (bus.dwgScenes ||= new Map());
+const list = (bus) => bus.extra.dwgLinks?.list || [];
+const find = (bus, id) => list(bus).find((l) => l.id === id) || fail(`no linked DWG ${id}`, "no_such_element");
+const UNIT_NAME = { 1: "inches", 2: "feet", 4: "millimetres", 5: "centimetres", 6: "metres", 7: "kilometres", 10: "yards", 21: "US survey feet" };
+const r3 = (v) => +v.toFixed(3);
+/** Fingerprint of a file's bytes (53 bits), to tell whether it changed. */
+function print(u8) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < u8.length; i++) { a = Math.imul(a ^ u8[i], 2654435761); b = Math.imul(b ^ u8[i], 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return `${(b >>> 0).toString(16).padStart(8, "0")}${(a >>> 0).toString(16).padStart(8, "0")}`; }
+
+/** Where a drawing is and what to frame, from a sample of its line ends. Typical positions, not the extents: one stray line at 0,0 must not decide where the drawing belongs. */
+export function frameOf(layers, b) {
+  const ends = layers.flatMap((l) => { const n = l.segs.length / 6, k = Math.max(1, Math.floor(n / 50)), out = []; for (let i = 0; i < n; i += k) for (const e of [0, 3]) out.push([l.segs[i * 6 + e], l.segs[i * 6 + e + 1]]); return out; });
+  const row = [0, 1].map((i) => ends.map((p) => p[i]).sort((x, y) => x - y)), q = (i, f, round = Math.floor) => row[i][round((ends.length - 1) * f)] ?? 0;
+  const lo = [q(0, 0.05), q(1, 0.05)], hi = [q(0, 0.95, Math.ceil), q(1, 0.95, Math.ceil)], span = [hi[0] - lo[0], hi[1] - lo[1]], middle = [q(0, 0.5), q(1, 0.5)];
+  if (!b || (!span[0] && !span[1])) return { middle, view: b }; // nearly everything on one spot: frame all of it
+  return { middle, view: [Math.max(b[0], lo[0] - span[0]), Math.max(b[1], lo[1] - span[1]), Math.min(b[2], hi[0] + span[0]), Math.min(b[3], hi[1] + span[1])] };
+}
+
+/** Read a DWG (Uint8Array) for linking: keeps its linework in memory and returns what the record needs. */
+export function readLink(bus, u8, { scale } = {}) {
+  const r = readDWGdb(u8); if (!r.ok) fail(r.error, r.code || "bad_arg");
+  const unit = scale ?? UNIT_M[r.units] ?? 1, s = buildScene(r.db, { xrefs: r.xrefs, unit, total: r.total }), hash = print(u8), keep = scenes(bus); keep.delete(hash); keep.set(hash, s);
+  const spare = [...keep.keys()].filter((h) => h !== hash && !list(bus).some((l) => l.file.hash === h)); for (const h of spare.slice(0, -2)) keep.delete(h); // the last two replaced versions stay for undo
+  const f = frameOf(s.layers, s.box);
+  return { hash, bytes: u8.length, version: r.version, units: r.units, entities: s.entities, segments: s.segments, box: s.box, view: f.view, middle: f.middle, nested: s.nested, not_shown: s.not_shown };
+}
+export const sceneOf = (bus, l) => scenes(bus).get(l.file.hash) || null;
+
+/** Drawing coordinates → map (or the drawing's own) metres. */
+const toMetres = (l) => { const c = Math.cos((l.rotation * Math.PI) / 180), s = Math.sin((l.rotation * Math.PI) / 180), k = l.scale; return (p) => { const x = p[0] * k, y = p[1] * k; return [x * c - y * s + l.offset[0], x * s + y * c + l.offset[1], (p[2] || 0) * k]; }; };
+/** Drawing coordinates → the model's metres, following the georeference as it is now. A level of 0 means that no level was drawn: it stays on the ground plane; real levels stand at their height above the project's zero. */
+export function placer(bus, l) {
+  const M = toMetres(l), geo = bus.extra.geo?.anchor, anchor = Number.isFinite(geo?.easting) ? geo : null, site = bus.extra.site, o = site?.origin || [0, 0], v = site?.points?.length ? siteSurfaces(site) : null;
+  const zmin = sceneOf(bus, l)?.zmin, zero = v ? site.ffl ?? (Number.isFinite(v.tin.at(0, 0)) ? v.tin.at(0, 0) + 0.45 : (v.tin.box.z0 + v.tin.box.z1) / 2) : anchor?.height || (l.coords === "map" && zmin ? zmin * l.scale : 0);
+  return (p) => { const q = M(p), z = q[2] ? q[2] - zero : 0; if (l.coords !== "map") return [q[0], q[1], z]; if (anchor) { const a = mapToLocal([q[0], q[1], 0], anchor); return [a[0], a[1], z]; } return [q[0] - o[0], q[1] - o[1], z]; };
+}
+
+function report(bus, l, full) {
+  const s = sceneOf(bus, l), f = l.file, M = toMetres(l), b = f.box, warnings = [];
+  if (!l.scale_given && !UNIT_NAME[f.units]) warnings.push("the DWG does not say its units: read as metres (set scale to change it)");
+  if (l.coords === "map" && !Number.isFinite(bus.extra.geo?.anchor?.easting)) warnings.push("the drawing has map coordinates but the project is not located yet: set the CRS and location so that it sits on the satellite ground");
+  else if (l.coords === "map") { const g = bus.extra.geo.anchor, m = M(f.middle), km = Math.hypot(m[0] - g.easting, m[1] - g.northing) / 1000; if (km > 20) warnings.push(`the drawing lies ${km.toFixed(0)} km from the project's location: check that both use the same coordinate system (${bus.extra.geo.crs || "none set"})`); }
+  if (f.nested.length) warnings.push(`${f.nested.length} DWG${f.nested.length > 1 ? "s" : ""} referred to inside this one ${f.nested.length > 1 ? "are" : "is"} not opened: link ${f.nested.map((n) => n.path.split(/[\\/]/).pop() || n.name).join(", ")} separately`);
+  const no = Object.entries(f.not_shown).map(([k, n]) => `${k} ${n}`); if (no.length) warnings.push(`not drawn: ${no.join(", ")}`);
+  return { id: l.id, name: l.name, ...(l.path ? { path: l.path } : {}), state: !l.loaded ? "unloaded" : s ? "loaded" : "not found", modified: l.modified || null, auto: l.auto, version: f.version, units: UNIT_NAME[f.units] || "not stated", metres_per_unit: l.scale, coords: l.coords, offset: l.offset, rotation: l.rotation,
+    extents_m: b ? [M([b[0], b[1]]), M([b[2], b[1]]), M([b[2], b[3]]), M([b[0], b[3]])].reduce((o, p) => [Math.min(o[0], r3(p[0])), Math.min(o[1], r3(p[1])), Math.max(o[2], r3(p[0])), Math.max(o[3], r3(p[1]))], [Infinity, Infinity, -Infinity, -Infinity]) : null,
+    entities: f.entities, lines: f.segments, nested: f.nested, not_shown: f.not_shown, warnings, ...(full && s ? { layers: s.layers.map((y) => ({ name: y.name, on: l.layers[y.name] ?? y.on, lines: y.cols.length })) } : {}) };
+}
+
+function place(a, l) {
+  if (a.scale != null) { if (!(+a.scale > 0)) fail("scale: metres per drawing unit, above 0"); l.scale = +a.scale; l.scale_given = true; }
+  if (a.coords != null) { if (!["map", "local"].includes(a.coords)) fail("coords: map or local"); l.coords = a.coords; }
+  if (a.offset != null) { if (!Array.isArray(a.offset) || a.offset.length < 2 || !a.offset.slice(0, 2).every(Number.isFinite)) fail("offset is [x, y] in metres"); l.offset = a.offset.slice(0, 2); }
+  if (a.rotation != null) { if (!Number.isFinite(+a.rotation)) fail("rotation in degrees"); l.rotation = +a.rotation; }
+  if (a.path != null) l.path = String(a.path).slice(0, 400);
+  if (a.auto != null) l.auto = !!a.auto;
+}
+
+export function dwg_link(bus, a) {
+  const old = a.id ? find(bus, a.id) : null;
+  if (!a.file) { // the log keeps what was read, not the file
+    if (a.base64 == null) fail("give the DWG as base64"); const bin = atob(a.base64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    a.file = readLink(bus, u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined) }); delete a.base64;
+  }
+  const f = a.file; if (!f.hash) fail("give the DWG as base64");
+  if (!f.segments) fail(old?.file.segments ? `${old.name} reads as empty now, so the version already shown stays (is it still being saved?)` : "nothing to show: the model space of this DWG is empty, or the file is damaged");
+  const L = (bus.extra.dwgLinks ||= { list: [] }).list, unit = UNIT_M[f.units] ?? 1;
+  const l = old || { id: (a.new_id ||= `X${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`), loaded: true, auto: true, layers: {}, offset: [0, 0], rotation: 0, scale: unit, coords: Math.max(Math.abs(f.middle[0]), Math.abs(f.middle[1])) * (a.scale ?? unit) > 20000 ? "map" : "local" };
+  l.name = String(a.name || l.name || "drawing.dwg").slice(0, 120); l.modified = a.modified || null; l.file = f; l.loaded = true; if (!l.scale_given) l.scale = unit; place(a, l);
+  if (!old) L.push(l);
+  const site = (bus.extra.site ||= { origin: null, points: [], sources: [] }); if (l.coords === "map" && !Number.isFinite(bus.extra.geo?.anchor?.easting) && !site.origin) site.origin = f.middle.map((v) => Math.round(v * l.scale)); // as survey_import does: the project gets one origin
+  return { reloaded: !!old, ...report(bus, l) };
+}
+export function dwg_link_set(bus, a) {
+  const l = find(bus, a.id); place(a, l); if (a.loaded != null) l.loaded = !!a.loaded;
+  if (a.layers != null) { if (typeof a.layers !== "object" || Array.isArray(a.layers)) fail("layers is {name: true or false}"); const s = sceneOf(bus, l); for (const [k, on] of Object.entries(a.layers)) { if (s && !s.layers.some((y) => y.name === k)) fail(`${l.name} has no drawn layer ${k}`, "no_such_element"); l.layers[k] = !!on; } }
+  return report(bus, l);
+}
+export function dwg_unlink(bus, a) { const l = find(bus, a.id); bus.extra.dwgLinks.list = list(bus).filter((x) => x !== l); return { detached: l.name }; }
+export function dwg_links(bus, a = {}) {
+  const L = a.id ? [find(bus, a.id)] : list(bus), links = L.map((l) => report(bus, l, true)); if (!a.find) return { links };
+  const q = String(a.find).toLowerCase(), max = a.limit || 200, hits = []; let total = 0; const has = (...s) => s.some((t) => String(t || "").toLowerCase().includes(q));
+  for (const l of L) { const s = l.loaded && sceneOf(bus, l); if (!s) continue; const M = toMetres(l), P = placer(bus, l), add = (what, p) => { if (++total <= max) hits.push({ link: l.name, ...what, [l.coords === "map" ? "map_m" : "drawing_m"]: M(p).map(r3), model_m: P(p).map(r3) }); };
+    for (const m of s.marks) if (has(m.block, m.layer, ...(m.values || []))) add({ kind: m.point ? "point" : "block", ...(m.block ? { block: m.block } : {}), ...(m.values ? { values: m.values } : {}), layer: m.layer }, m.at);
+    for (const t of s.labels) if (has(t.text)) add({ kind: "text", text: t.text, layer: t.layer }, t.at); }
+  return { links, found: hits, total, note: "A text's position is where the text is placed, not the point it describes. Blocks and points give the drawn position." };
+}
