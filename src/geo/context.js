@@ -4,22 +4,25 @@
 import { latLonToLocal } from "./utm.js";
 
 export const OSM_TILES = { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors", maxZoom: 19 };
+// Satellite imagery (keyless; attribution required). Esri serves tiles as z/y/x.
+export const SAT_TILES = { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attribution: "Imagery © Esri, Maxar, Earthstar Geographics and the GIS user community", maxZoom: 18 };
 export const lon2x = (lon, z) => ((lon + 180) / 360) * 2 ** z;
 export const lat2y = (lat, z) => ((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z;
 export const x2lon = (x, z) => (x / 2 ** z) * 360 - 180;
 export const y2lat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
 
 /** Tiles covering a radius (m) around the located origin; each tile with its four corners in local metres. */
-export function tilesAround(geo, radius_m = 400, zoom = null) {
+export function tilesAround(geo, radius_m = 400, zoom = null, source = "osm") {
+  const SRC = source === "satellite" ? SAT_TILES : OSM_TILES;
   const { lat, lon } = geo.location; const mpp = (156543.03392 * Math.cos((lat * Math.PI) / 180));
-  const z = zoom ?? Math.max(12, Math.min(18, Math.round(Math.log2(mpp / (radius_m / 600)))));
+  const z = zoom ?? Math.max(12, Math.min(18, Math.round(Math.log2(mpp / (radius_m / 600))) + (source === "satellite" ? 1 : 0)));
   const cx = lon2x(lon, z), cy = lat2y(lat, z); const span = radius_m / (mpp / 2 ** z) / 256;
   const out = [];
   for (let ty = Math.floor(cy - span); ty <= Math.floor(cy + span); ty++) for (let tx = Math.floor(cx - span); tx <= Math.floor(cx + span); tx++) {
     const corner = (x, y) => latLonToLocal(geo, y2lat(y, z), x2lon(x, z));
-    out.push({ z, x: tx, y: ty, url: OSM_TILES.url.replace("{z}", z).replace("{x}", tx).replace("{y}", ty), nw: corner(tx, ty), ne: corner(tx + 1, ty), se: corner(tx + 1, ty + 1), sw: corner(tx, ty + 1) });
+    out.push({ z, x: tx, y: ty, url: SRC.url.replace("{z}", z).replace("{x}", tx).replace("{y}", ty), nw: corner(tx, ty), ne: corner(tx + 1, ty), se: corner(tx + 1, ty + 1), sw: corner(tx, ty + 1) });
   }
-  return { zoom: z, tiles: out, attribution: OSM_TILES.attribution };
+  return { zoom: z, tiles: out, attribution: SRC.attribution };
 }
 
 /** Overpass QL for buildings within a radius of the location. */

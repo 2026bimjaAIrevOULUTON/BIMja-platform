@@ -138,7 +138,7 @@ export const REGISTRY = [
   c("select", "view", "Select an element by express ID, GlobalId or authored id", { kind: "view", args: { id: "string|number" }, ui_path: "#tree", needs: "viewer" }),
   c("isolate", "view", "Highlight and frame elements, ghost the rest", { kind: "view", args: { ids: "array" }, ui_path: "#rules", needs: "viewer" }),
   c("section", "view", "Horizontal section height 0..1 (1 = off)", { kind: "view", args: { height: "0..1" }, ui_path: "#section", needs: "viewer" }),
-  c("camera", "view", "Fit the view (to elements, or all)", { kind: "view", args: { fit: "ids?" }, ui_path: "#fit", needs: "viewer" }),
+  c("camera", "view", "Fit the view (to elements, or all)", { kind: "view", args: { fit: "ids?", site: "boolean? (fit the imported site plan)", center: "[x,y] m?", radius: "m?", top: "boolean? (plan view, north up)" }, ui_path: "#fit", needs: "viewer" }),
   c("render", "view", "PNG still; WebGL default, optional experimental WebGPU/path tracing", { kind: "view", args: { width: "number?", height: "number?", mode: "coordination|realtime|webgpu|quality?", samples: "number?", transparent: "boolean?", details: "boolean?" }, ui_path: "#shot", needs: "viewer" }),
 
   // coordination

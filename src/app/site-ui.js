@@ -20,7 +20,7 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
     cl: new THREE.LineBasicMaterial({ color: 0x3b3326 }), cp: new THREE.LineBasicMaterial({ color: 0xffffff }) };
   // site plan linework colours by class (boundary red, easements amber, roads grey, trees green, utilities blue)
   const PLAN_COL = { boundary: 0xe63346, setback: 0xff8a65, easement: 0xf2b134, buildable: 0xc8ff3d, road: 0x2b2b2b, road_proposed: 0x5adcff, building: 0x6b5b4b, tree: 0x2e7d32, utility: 0x1e88e5, utility_proposed: 0x42a5f5, corridor: 0x8d6e63, control: 0xffffff, other: 0x9e9e9e };
-  const planMats = {}; const planMat = (cls) => (planMats[cls] ||= new THREE.LineBasicMaterial({ color: PLAN_COL[cls] ?? 0x9e9e9e, depthTest: true }));
+  const planMats = {}; const planMat = (cls) => (planMats[cls] ||= new THREE.LineBasicMaterial({ color: PLAN_COL[cls] ?? 0x9e9e9e, depthTest: false, depthWrite: false, transparent: true }));
   const ref = (site, v) => site.ffl ?? (Number.isFinite(v.tin.at(0, 0)) ? v.tin.at(0, 0) + 0.45 : (v.tin.box.z0 + v.tin.box.z1) / 2);
 
   function draw() {
@@ -45,7 +45,7 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
     for (const f of plan.features) { if (f.type === "text" || f.type === "point" || f.type === "insert") continue;
       if (f.type === "circle") { const c = f.pts[0]; for (let k = 0; k < 12; k++) { const a0 = k * 0.5236, a1 = a0 + 0.5236; push(f.cls, [c[0] + f.r * Math.cos(a0), c[1] + f.r * Math.sin(a0)], [c[0] + f.r * Math.cos(a1), c[1] + f.r * Math.sin(a1)]); } continue; }
       for (let i = 0; i < f.pts.length - (f.closed ? 0 : 1); i++) push(f.cls, f.pts[i], f.pts[(i + 1) % f.pts.length]); }
-    for (const [cls, s] of Object.entries(segs)) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(s, 3)); const l = new THREE.LineSegments(g, planMat(cls)); l.userData = { site: true, planClass: cls }; l.renderOrder = 2; group.add(l); }
+    for (const [cls, s] of Object.entries(segs)) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(s, 3)); const l = new THREE.LineSegments(g, planMat(cls)); l.userData = { site: true, planClass: cls }; l.renderOrder = 999; group.add(l); }
   }
   function info(v) {
     const site = bus.extra.site;

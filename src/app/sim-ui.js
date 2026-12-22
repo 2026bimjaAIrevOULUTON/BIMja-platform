@@ -35,7 +35,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild }) {
   async function mapContext({ imagery = $("#ctxImagery").checked, buildings = $("#ctxBuildings").checked, radius_m = +$("#ctxRadius").value || 500 } = {}) {
     tileGroup.clear(); bldGroup.clear(); $("#mapAttribution").hidden = true; const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };
     const y0 = ground() - 0.06; let nT = 0, nB = 0;
-    if (imagery) { const T = tilesAround(g, radius_m); for (const t of T.tiles) {
+    if (imagery) { const T = tilesAround(g, radius_m, null, imagery === "satellite" ? "satellite" : "osm"); for (const t of T.tiles) {
       const geom = new THREE.BufferGeometry(); const P = [t.nw, t.ne, t.se, t.sw].map(([x, y]) => [x, y0, -y]);
       geom.setAttribute("position", new THREE.Float32BufferAttribute([...P[0], ...P[3], ...P[1], ...P[1], ...P[3], ...P[2]], 3)); geom.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0], 2)); geom.computeVertexNormals();
       const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }); loader.load(t.url, (tex) => { tex.colorSpace = THREE.SRGBColorSpace; mat.map = tex; mat.needsUpdate = true; }, undefined, () => {});
@@ -53,7 +53,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild }) {
     }
     if (sunOn) applySun(); return { imagery: nT, buildings: nB };
   }
-  bus.register("map_context", (a) => { mapContext({ imagery: a.imagery !== false, buildings: !!a.buildings, radius_m: a.radius_m ?? 500 }); return { requested: true, imagery: a.imagery !== false, buildings: !!a.buildings }; }, { kind: "view" });
+  bus.register("map_context", (a) => { mapContext({ imagery: a.imagery === "satellite" ? "satellite" : a.imagery !== false, buildings: !!a.buildings, radius_m: a.radius_m ?? 500 }); return { requested: true, imagery: a.imagery !== false, buildings: !!a.buildings }; }, { kind: "view" });
   for (const id of ["#ctxImagery", "#ctxBuildings"]) $(id).onchange = () => mapContext();
 
   // ---------- city context: OpenStreetMap -> layered commands ----------
