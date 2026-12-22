@@ -45,21 +45,24 @@ export function installGisUI({ bus, viewer, groundY, credit }) {
   }
   const clear = () => { for (const c of group.children) { c.geometry.dispose(); c.material.dispose(); } group.clear(); };
   const lines = (pairs, colour, y, order = 1) => { const g = new LineSegmentsGeometry().setPositions(pairs.flatMap(([a, b]) => [a[0], y, -a[1], b[0], y, -b[1]])), l = new LineSegments2(g, new LineMaterial({ color: colour, linewidth: 2.5, depthTest: order === 1 })); l.renderOrder = order; l.userData.context = true; group.add(l); };
-  let held = null; // the last answer, so that a second check after moving the design asks nobody
+  let turn = 0, held = null; // the last answer, so that a second check after moving the design asks nobody
 
+  const draw = (features, r, y) => {
+    for (const kind of Object.keys(KINDS)) { const pairs = features.filter((f) => f.kind === kind).flatMap((f) => f.rings.flatMap((r) => r.slice(0, f.area ? undefined : -1).map((p, i) => [p, r[(i + 1) % r.length]]))); if (pairs.length) lines(pairs, COLOURS[kind], y); }
+    const measured = Object.values(r.nearest); if (measured.length) lines(measured.map((n) => [n.from, n.to]), 0xc8ff3d, y + 0.02, 3);
+  };
   async function fit(a = {}) {
-    if (a.show === false) { clear(); $("#siteFitResult").textContent = ""; return { shown: false }; }
+    const mine = ++turn; if (a.show === false) { clear(); $("#siteFitResult").textContent = ""; return { shown: false }; }
     const g = geo(); if (!g?.location) throw fail("place the project on the earth first: geolocate {lat, lon}", "no_location");
     if (!$("#ctxImagery").checked) throw fail("The online map is off for this site, so nothing about it is sent out. Turn on Online map to check against OpenStreetMap.", "unavailable");
     const radius_m = Math.max(50, Math.min(2000, +(a.radius_m ?? $("#ctxRadius").value) || 500)), key = JSON.stringify([g.location, g.anchor, radius_m]);
-    if (held?.key !== key) { const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: existingQuery(g.location, radius_m) }) });
+    let found = held; if (found?.key !== key) { const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: existingQuery(g.location, radius_m) }) });
       if (!res.ok) throw fail(res.status === 429 || res.status === 504 ? "OpenStreetMap's query service is busy. Try again in a minute." : `OpenStreetMap's query service answered ${res.status}`, "unavailable");
-      const json = await res.json(); if (json.remark && !json.elements?.length) throw fail(`OpenStreetMap's query service: ${String(json.remark).slice(0, 120)}`, "unavailable"); held = { key, features: existingFeatures(json, g), at: json.osm3s?.timestamp_osm_base || null }; }
-    const { features, at } = held, D = design(), r = siteFit(features, D.parts, { within_m: radius_m * 2 }), y = groundY() + 0.03; clear();
-    for (const kind of Object.keys(KINDS)) { const pairs = features.filter((f) => f.kind === kind).flatMap((f) => f.pts.slice(0, f.area ? undefined : -1).map((p, i) => [p, f.pts[(i + 1) % f.pts.length]])); if (pairs.length) lines(pairs, COLOURS[kind], y); }
-    const measured = Object.values(r.nearest); if (measured.length) lines(measured.map((n) => [n.from, n.to]), 0xc8ff3d, y + 0.02, 3);
+      const json = await res.json(); if (/error|timed out/i.test(json.remark || "") || (json.remark && !json.elements?.length)) /* a list cut short would look complete */ throw fail(`OpenStreetMap's query service: ${String(json.remark).slice(0, 120)}`, "unavailable"); found = held = { key, features: existingFeatures(json, g), at: json.osm3s?.timestamp_osm_base || null }; }
+    const { features, at } = found, D = design(), r = siteFit(features, D.parts, { within_m: radius_m * 2 }), y = groundY() + 0.03;
+    if (mine === turn) { clear(); draw(features, r, y); } // cleared or asked again meanwhile: answer, but leave the screen alone
     const answer = { ...r, basis: D.parts.length ? D.basis : null, radius_m, mapped_until: at, accuracy: "OpenStreetMap, plan distances only: usually within a few metres, not complete, not a survey", ...(D.skipped || D.around ? { warning: [D.skipped && "The opened IFC file was moved to the view's centre, so it is not placed on the map and was left out of this check.", D.around && `${D.around} elements on the layers that Build city uses were taken as surroundings and left out.`].filter(Boolean).join(" ") } : {}) };
-    table(answer); credit(); return answer;
+    if (mine === turn) { table(answer); credit(); } return answer;
   }
   function table(r) {
     const label = (f) => `${esc(KINDS[f.kind])}${f.name || f.what ? `: ${esc([f.name, f.what].filter(Boolean).join(", "))}` : ""}`, row = (f, t) => `<tr data-at="${f.to.join(",")}" tabindex="0" title="Show it"><td>${label(f)}</td><td class="num">${t}</td></tr>`, total = Object.values(r.counts).reduce((a, b) => a + b, 0);

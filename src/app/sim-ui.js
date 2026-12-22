@@ -102,7 +102,7 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   let gis = null; const loadGis = () => (gis ||= import("./gis-ui.js").then((m) => m.installGisUI({ bus, viewer, groundY: () => floorY, credit: () => { const el = $("#mapAttribution"), t = "© OpenStreetMap contributors"; if (el.hidden) el.textContent = t; else if (!el.textContent.includes(t)) el.append(` · ${t}`); el.hidden = false; } }))).catch((e) => { gis = null; throw e; });
   bus.onSettled(() => { if (!gis && geo()?.anchor) loadGis().catch(() => {}); });
   bus.register("site_fit", (a) => loadGis().then((g) => g.fit(a)), { kind: "view" });
-  $("#siteFit").onclick = async () => { $("#siteFitResult").textContent = "Reading the existing buildings, roads and utilities…"; const r = await run("site_fit", { radius_m: +$("#ctxRadius").value || 500 }); if (!r.ok) $("#siteFitResult").textContent = r.refusals[0].message; };
+  $("#siteFit").onclick = async () => { $("#siteFitResult").textContent = "Reading the existing buildings, roads and utilities…"; const r = await run("site_fit", { radius_m: +$("#ctxRadius").value || 500 }); if (!r.ok && /^Reading/.test($("#siteFitResult").textContent)) $("#siteFitResult").textContent = r.refusals[0].message; };
   $("#siteFitOff").onclick = () => run("site_fit", { show: false });
   bus.register("map_context", (a, cmd) => {
     const imagery = a.imagery === false ? false : SOURCES.includes(a.imagery) ? a.imagery : $("#ctxSource").value;

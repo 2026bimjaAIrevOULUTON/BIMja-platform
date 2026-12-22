@@ -10,18 +10,27 @@ export const existingQuery = ({ lat, lon }, radius_m) => { const at = `(around:$
 const kindOf = (t) => (t.building ? "building" : t.highway ? "road" : t.railway ? "railway" : t.power ? "power" : t.natural === "water" || t.waterway ? "water" : t.aeroway ? "aeroway" : t.man_made === "pipeline" ? "pipeline" : null);
 const GONE = /^(abandoned|razed|demolished|proposed|construction|platform|no)$/;
 
-/** Overpass JSON -> [{id, kind, what, name, area, pts: [[x, y]] in project metres}]. */
+const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01, isRing = (l) => l.length > 3 && same(l[0], l.at(-1));
+/** Joins lines that share an end, as the pieces of one outline do: {rings: closed outlines, lines: what does not close}. */
+export function join(pieces) {
+  const rings = [], lines = [], left = pieces.filter((l) => l.length > 1).map((l) => l.slice());
+  while (left.length) { let l = left.pop(); for (let on = true; on && !isRing(l);) { on = false; for (let i = 0; i < left.length; i++) { const m = left[i], end = l.at(-1), add = same(end, m[0]) ? m : same(end, m.at(-1)) ? m.slice().reverse() : null; if (add) { l = l.concat(add.slice(1)); } else if (same(l[0], m.at(-1))) l = m.concat(l.slice(1)); else if (same(l[0], m[0])) l = m.slice().reverse().concat(l.slice(1)); else continue; left.splice(i, 1); on = true; break; } }
+    if (isRing(l)) rings.push(l.slice(0, -1)); else lines.push(l); }
+  return { rings, lines };
+}
+
+/** Overpass JSON -> [{id, kind, what, name, area, rings: [[[x, y]]] in project metres}]. An area may have several outlines and holes (a point inside an odd number of them is in it); a line has one, open. */
 export function existingFeatures(json, geo) {
-  const out = [], push = (id, tags, geometry) => {
-    const kind = kindOf(tags); if (!kind || !Array.isArray(geometry) || GONE.test(tags[{ road: "highway", building: "building", railway: "railway" }[kind]] || "")) return;
-    let pts = geometry.filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon)).map((p) => latLonToLocal(geo, p.lat, p.lon)); if (pts.length < 2) return;
-    const a = pts[0], b = pts.at(-1), closed = pts.length > 3 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01, area = closed && (["building", "water"].includes(kind) || tags.area === "yes" || /apron|terminal|hangar/.test(tags.aeroway || ""));
-    if (area) pts = pts.slice(0, -1);
+  const out = [], local = (g) => (Array.isArray(g) ? g : []).filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon)).map((p) => latLonToLocal(geo, p.lat, p.lon));
+  const push = (id, tags, outer, inner = []) => {
+    const kind = kindOf(tags); if (!kind || GONE.test(tags[{ road: "highway", building: "building", railway: "railway" }[kind]] || "")) return;
+    const solid = ["building", "water"].includes(kind) || tags.area === "yes" || /apron|terminal|hangar/.test(tags.aeroway || ""), { rings, lines } = solid ? join(outer) : { rings: [], lines: outer.filter((l) => l.length > 1) };
     const what = String(tags.highway || tags.railway || tags.power || tags.waterway || tags.aeroway || (tags.building && tags.building !== "yes" ? tags.building : "") || "").replace(/_/g, " ");
-    out.push({ id, kind, what: [what, tags.tunnel && tags.tunnel !== "no" ? "in tunnel" : "", tags.bridge && tags.bridge !== "no" ? "on bridge" : "", tags.voltage ? `${String(tags.voltage).slice(0, 20)} V` : ""].filter(Boolean).join(", ").slice(0, 80), name: String(tags.name || tags.ref || "").slice(0, 80), area, pts });
+    const f = { id, kind, what: [what, tags.tunnel && tags.tunnel !== "no" ? "in tunnel" : "", tags.bridge && tags.bridge !== "no" ? "on bridge" : "", tags.voltage ? `${String(tags.voltage).slice(0, 20)} V` : ""].filter(Boolean).join(", ").slice(0, 80), name: String(tags.name || tags.ref || "").slice(0, 80) };
+    if (rings.length) out.push({ ...f, area: true, rings: [...rings, ...join(inner).rings] }); for (const l of lines) out.push({ ...f, area: false, rings: [l] });
   };
-  for (const e of Array.isArray(json?.elements) ? json.elements : []) { if (!e?.tags) continue;
-    if (e.type === "way") push(`way/${e.id}`, e.tags, e.geometry); else if (e.type === "relation") for (const m of e.members || []) if (m.type === "way" && m.role === "outer") push(`relation/${e.id}`, e.tags, m.geometry); }
+  for (const e of Array.isArray(json?.elements) ? json.elements : []) { if (!e?.tags) continue; const of = (role) => (e.members || []).filter((m) => m.type === "way" && (m.role || "outer") === role).map((m) => local(m.geometry));
+    if (e.type === "way") push(`way/${e.id}`, e.tags, [local(e.geometry)]); else if (e.type === "relation") push(`relation/${e.id}`, e.tags, of("outer"), of("inner")); }
   return out;
 }
 
@@ -40,12 +49,12 @@ export function between(a, b, c, e) {
 
 /** One feature against the design: design is [{tris: [[p, p, p]]}] in plan metres. */
 function nearest(f, parts, limit) {
-  const fb = f.box, n = f.pts.length; let best = { d: limit, from: null, to: null };
+  const fb = f.box, within = (p) => f.rings.reduce((on, r) => on !== inside(p, r), false); let best = { d: limit, from: null, to: null };
   for (const { p, d } of parts.map((p) => ({ p, d: apart(p.box, fb) })).filter((x) => x.d < limit).sort((a, b) => a.d - b.d)) {
     if (d >= best.d) break;
     for (let t = 0; t < p.tris.length; t++) { const T = p.tris[t]; if (apart(p.boxes[t], fb) >= best.d) continue;
-      if (f.area && inside(T[0], f.pts)) return { d: 0, from: T[0], to: T[0] }; if (Math.abs(side(T[0], T[1], T[2])) > 1e-9 && inside(f.pts[0], T)) return { d: 0, from: f.pts[0], to: f.pts[0] };
-      for (let i = 0; i < n - (f.area ? 0 : 1); i++) { const a = f.pts[i], b = f.pts[(i + 1) % n]; if (apart(p.boxes[t], box([a, b])) >= best.d) continue; for (let k = 0; k < 3; k++) { const r = between(T[k], T[(k + 1) % 3], a, b); if (r.d < best.d) best = r; if (!r.d) return r; } } }
+      if (f.area && within(T[0])) return { d: 0, from: T[0], to: T[0] }; if (Math.abs(side(T[0], T[1], T[2])) > 1e-9) for (const [p0] of f.rings) if (inside(p0, T)) return { d: 0, from: p0, to: p0 };
+      for (const r of f.rings) for (let i = 0, n = r.length; i < n - (f.area ? 0 : 1); i++) { const a = r[i], b = r[(i + 1) % n]; if (apart(p.boxes[t], box([a, b])) >= best.d) continue; for (let k = 0; k < 3; k++) { const way = between(T[k], T[(k + 1) % 3], a, b); if (way.d < best.d) best = way; if (!way.d) return way; } } }
   }
   return best.from ? best : null;
 }
@@ -53,7 +62,7 @@ function nearest(f, parts, limit) {
 /** {crossed: [...], nearest: {kind: ...}, counts}: what the design covers or crosses in plan, and the nearest of each kind it does not. */
 export function siteFit(features, design, { within_m = 1000 } = {}) {
   const parts = design.map(({ tris }) => ({ tris, box: box(tris.flat()), boxes: tris.map(box) })).filter((p) => p.tris.length), counts = {}, crossed = [], near = {};
-  for (const f of features) { counts[f.kind] = (counts[f.kind] || 0) + 1; const r = nearest({ ...f, box: box(f.pts) }, parts, Math.min(within_m, near[f.kind]?.d ?? Infinity)); if (!r) continue;
+  for (const f of features) { counts[f.kind] = (counts[f.kind] || 0) + 1; const r = nearest({ ...f, box: box(f.rings.flat()) }, parts, Math.min(within_m, near[f.kind]?.d ?? Infinity)); if (!r) continue;
     const row = { id: f.id, kind: f.kind, what: f.what, name: f.name, d: r.d, distance_m: +r.d.toFixed(1), from: r.from.map((v) => +v.toFixed(2)), to: r.to.map((v) => +v.toFixed(2)) };
     if (r.d === 0) crossed.push(row); else near[f.kind] = row; }
   const clean = ({ d, ...row }) => row; return { crossed: crossed.map(clean), nearest: Object.fromEntries(Object.entries(near).map(([k, r]) => [k, clean(r)])), counts };
