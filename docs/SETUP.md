@@ -56,18 +56,26 @@ The MCP server is `mcp/bimja-mcp.mjs`. It runs in two modes.
 
 | Mode | Command | Use it for |
 |---|---|---|
-| **Attached** | `node mcp/bimja-mcp.mjs --open` (defaults to http://localhost:5173) | Working with a person watching. The server opens the BIMja tab and bridges to it over a token-protected `ws://127.0.0.1` socket. Agent changes appear as proposals that you approve on screen. All commands work, including ones that need the 3D view. |
+| **Attached** | `node mcp/bimja-mcp.mjs` (defaults to http://localhost:5173) | Working with a person watching. The first command finds the BIMja tab you already have open. If none is open, it starts the local app (when this clone has its dev dependencies, `npm ci`; otherwise it uses the hosted app) and opens it. Agent changes appear as proposals that you approve on screen. All commands work, including ones that need the 3D view. |
 | **Headless** | `node mcp/bimja-mcp.mjs --headless --apply` | Batch work with no browser: authoring, schedules, drawings, exports. Commands that need the 3D view (rendering, viewer screenshots, in-view clash display) return "unavailable". `--apply` applies agent writes directly. Leave it out to keep the propose-and-approve step. |
 
-For attached mode, start `npm run dev` first (step 1), so `http://localhost:5173` is serving. The server only accepts connections from `localhost:5173`, `127.0.0.1:5173` and `localhost:8099`, or from the URL given with `--app`.
+How attached mode connects:
+
+- The first time, BIMja opens with a one-time link that pairs that browser with this computer. After that, any open BIMja tab connects by itself within a few seconds of the agent starting, also after a reload. The pairing key is in `~/.bimja/link.json`; delete it to unpair every browser.
+- The bar at the top left of the view shows who is connected. There you choose whether changes **wait for Apply** or **apply directly** (material and presentation changes always wait), or disconnect.
+- One tab works with the agent at a time. Another tab shows **Use this tab**. Several agents can share the tab.
+- `bimja_connect` checks the connection or opens the app. `bimja_batch` runs many commands in one call. `--no-launch` never opens a browser. `--compact` lists three general tools instead of one per command, for clients that load every tool up front.
+- The link uses port 47615 on 127.0.0.1 (`--port` changes it; `--port 0` uses a private port and no pairing).
+
+The server only accepts connections from the hosted app, `localhost:5173`, `127.0.0.1:5173` and `localhost:8099`, or from the URL given with `--app`.
 
 Use **absolute paths** in the configs below. Replace `C:\Users\<you>\Documents\BIMja-platform` with your clone path, and use forward slashes or doubled backslashes inside JSON.
 
 ### Claude Code
-The repository already contains `.mcp.json`. Start Claude Code in the repository folder and approve the `bimja` server when asked. To point it at your local app, edit the args:
+The repository already contains `.mcp.json`. Start Claude Code in the repository folder and approve the `bimja` server when asked. It uses your local app when it is there. The config is:
 
 ```json
-{ "mcpServers": { "bimja": { "command": "node", "args": ["mcp/bimja-mcp.mjs", "--app", "http://localhost:5173", "--open"] } } }
+{ "mcpServers": { "bimja": { "command": "node", "args": ["mcp/bimja-mcp.mjs"] } } }
 ```
 
 ### Codex (CLI or IDE extension)
@@ -76,7 +84,7 @@ Add this to `%USERPROFILE%\.codex\config.toml`:
 ```toml
 [mcp_servers.bimja]
 command = "node"
-args = ["C:/Users/<you>/Documents/BIMja-platform/mcp/bimja-mcp.mjs", "--app", "http://localhost:5173", "--open"]
+args = ["C:/Users/<you>/Documents/BIMja-platform/mcp/bimja-mcp.mjs"]
 ```
 
 For headless batch runs, use `args = [".../mcp/bimja-mcp.mjs", "--headless", "--apply"]`.
@@ -84,7 +92,7 @@ For headless batch runs, use `args = [".../mcp/bimja-mcp.mjs", "--headless", "--
 Codex also picks up the operating skill from `.codex/skills/bimja`. It explains every command family and the drawing QA rule. Ask Codex to read `skills/bimja/SKILL.md` before it starts.
 
 ### Cursor
-The repository contains `.cursor/mcp.json`, which uses `${workspaceFolder}`. Open the folder in Cursor and enable the `bimja` server under Settings → MCP. Add `"--app", "http://localhost:5173"` to the args to use your local app.
+The repository contains `.cursor/mcp.json`, which uses `${workspaceFolder}`. Open the folder in Cursor and enable the `bimja` server under Settings → MCP. It uses your local app when it is there.
 
 ### VS Code with GitHub Copilot (agent mode)
 Create `.vscode/mcp.json` in the repository:
@@ -95,7 +103,7 @@ Create `.vscode/mcp.json` in the repository:
     "bimja": {
       "type": "stdio",
       "command": "node",
-      "args": ["${workspaceFolder}/mcp/bimja-mcp.mjs", "--app", "http://localhost:5173", "--open"]
+      "args": ["${workspaceFolder}/mcp/bimja-mcp.mjs"]
     }
   }
 }
@@ -111,7 +119,7 @@ Edit `%APPDATA%\Claude\claude_desktop_config.json`:
   "mcpServers": {
     "bimja": {
       "command": "node",
-      "args": ["C:/Users/<you>/Documents/BIMja-platform/mcp/bimja-mcp.mjs", "--app", "http://localhost:5173", "--open"]
+      "args": ["C:/Users/<you>/Documents/BIMja-platform/mcp/bimja-mcp.mjs"]
     }
   }
 }

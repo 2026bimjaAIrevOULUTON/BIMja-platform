@@ -151,7 +151,7 @@ export function installGeoTwin({ bus, viewer, run, toast, resolveElement, select
     ctx.fillStyle = "#cfd6df"; ctx.font = "11px Inter"; ctx.fillText(`${g.crs} · origin ${lat0.toFixed(6)}, ${lon0.toFixed(6)}`, 8, 14);
   }
   document.querySelector('button[data-tab="twin"]').addEventListener("click", () => setTimeout(drawMap, 30));
-  bus.on((ev) => { if (ev.type === "applied") { renderGeo(); renderSensors(); } });
+  bus.onSettled(() => { renderGeo(); renderSensors(); });
   renderGeo(); renderSensors();
   return { drawMap, alerts, latest, hist, stop: stopFeed, guidFor: (id) => ifcGuid(`${bus.model.data.name || "BIMja project"}/el/${id}`) };
 }

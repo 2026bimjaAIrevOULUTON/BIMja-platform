@@ -16,7 +16,6 @@ import { installFieldUI } from "./app/field-ui.js";
 import { installScanUI } from "./app/scan-ui.js";
 import { installSheetUI, installPdfUI } from "./app/sheet-ui.js";
 import { installOfflineUI } from "./app/offline-ui.js";
-import { installServerUI } from "./app/server-ui.js";
 import { DEFAULT_RULES, runCheck, quantities, toCSV } from "./rules.js";
 import { Viewer } from "./viewer.js";
 import { REGISTRY } from "./commands/registry.js";
@@ -262,7 +261,7 @@ async function buildLandmark(id) {
   if (!r.ok) return toast(`Could not build ${lp.landmark.name}: ${r.refusals?.[0]?.message || "error"}`);
   const st = await run("script", { commands: landmarkStages(id) }); // location, 5D rates, 4D programme, drawing set
   if (!st.ok) toast(`Stages: ${st.refusals?.[0]?.message || "error"}`);
-  $("#welcome").hidden = true; refreshAuthored(); viewer.fit(); setTimeout(() => viewer.fit(), 150);
+  $("#welcome").hidden = true; refreshAuthored(true); viewer.fit(); setTimeout(() => viewer.fit(), 150);
   const counts = {}; for (const e of Object.values(bus.model.data.elements)) counts[e.ifc_class || e.kind] = (counts[e.ifc_class || e.kind] || 0) + 1;
   $("#meta").innerHTML = `<b>${esc(lp.landmark.name)}</b> · authored · ${Object.keys(bus.model.data.elements).length} elements<br>${Object.entries(counts).map(([k, v]) => `${esc(k)} ${v}`).join(" · ")}<br><span class="note">Export IFC4 or GLB from Create; run Check, 4D or 5D on it like any model.</span>`;
   $("#credit").innerHTML = `<b>${esc(lp.landmark.name)}</b>${esc(lp.landmark.credit)} Built from ${lp.landmark.commands.length} BIMja commands.`; $("#credit").hidden = false;
@@ -339,13 +338,21 @@ for(const name of ["render","render_preview","render_capabilities","render_diagn
 bus.on(ev=>{if(ev.type==="applied"&&bus.extra.render)ensureRendering().catch(e=>toast(e.message));});
 document.querySelector("#renderWorkspace").onclick=()=>ensureRendering().then(ui=>ui.open()).catch(e=>toast(e.message));
 
+const NO_VIEW = new Set(["describe", "query", "schedule", "commands", "log", "proposals", "profiles", "save"]);
+let drawMs = 0; bus.schedule = (flush) => setTimeout(() => { const t = performance.now(); flush(); drawMs = performance.now() - t; }, document.hidden ? 1000 : Math.min(2000, 16 + drawMs * 4)); // redrawing takes a fifth of the time at most
 async function run(name, args = {}, opts = {}) {
+  // Redraws are batched while an agent works; a command that reads the view, and anything a person does, sees it up to date.
+  const h = bus.handlers.get(name); if (h && h.kind !== "write" && !NO_VIEW.has(name)) bus.flush();
   const r = bus.execute({ name, args, actor: opts.actor || "human", dry_run: opts.dry_run, apply: opts.apply, rev: opts.rev, session: opts.session, id: opts.id });
+  if (!opts.actor || opts.actor === "human") bus.flush();
   if (r.ok && r.data && typeof r.data.then === "function") { try { r.data = await r.data; } catch (e) { return { ok: false, rev: bus.rev, changed: [], refusals: [{ code: "bad_arg", message: e.message }] }; } }
   return r;
 }
-let authoredDirty = true;
-function refreshAuthored() {
+let authoredDirty = true, drawn = null, kernelUp = false; kernelReady.then(() => { kernelUp = true; if (drawn) refreshAuthored(true); });
+function refreshAuthored(force = false) {
+  const { levels, types, elements } = bus.model.data; const now = [levels, types, ...Object.values(elements)]; // an edited part is a new object
+  if (!force && kernelUp && drawn?.length === now.length && now.every((x, i) => x === drawn[i])) return;
+  drawn = now;
   const g = buildAuthored(bus.model); const hasAuth = g.children.length > 0;
   viewer.setAuthored(g);
   if (hasAuth) $("#welcome").hidden = true;
@@ -407,7 +414,7 @@ $("#clashModel").onclick = async () => { $("#cmSummary").textContent = "Intersec
   const d = r.data; $("#cmSummary").textContent = `${d.total} clashes over 0.01 m³ · ${d.pairs_tested} pairs tested · ${Object.entries(d.by_discipline_pair).map(([k, v]) => `${k} ${v}`).join(" · ") || "none"}`;
   $("#cmList").innerHTML = d.clashes.slice(0, 60).map((c, i) => `<div class="sheet-row" data-cm="${i}"><span class="grow"><b>${esc(c.a_name)}</b> × <b>${esc(c.b_name)}</b><br><span class="num">${c.a_discipline}/${c.b_discipline} · ${c.volume_m3} m³</span></span></div>`).join("");
   $("#cmList").onclick = (e) => { const row = e.target.closest("[data-cm]"); if (!row) return; const c = d.clashes[+row.dataset.cm]; selectAuthored(c.a, true); }; };
-const simUI = installSimUI({ bus, viewer, run, toast, rebuild: () => refreshAuthored() }); window.__bimjaSim = simUI;
+const simUI = installSimUI({ bus, viewer, run, toast, rebuild: () => refreshAuthored(true) }); window.__bimjaSim = simUI;
 const teamUI = installTeamUI({ bus, run, toast, sim: simUI }); window.__bimjaTeam = teamUI;
 installRevitUI({ bus, run, toast });
 installIMUI({ bus, run, toast, download, downloadBlob });
@@ -417,7 +424,7 @@ installScanUI({ bus, run, toast, viewer });
 installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
-installServerUI({ bus, toast });
+import("./app/server-ui.js").then((m) => m.installServerUI({ bus, toast })).catch((e) => console.warn("team server section unavailable:", e.message)); // off the first load
 { // Agent chat loads on first use (click, Ctrl/⌘+J, or the companion connecting), so it costs nothing on first load
   const fab = document.createElement("button"); fab.id = "agentChatBtn"; fab.className = "btn agents"; fab.title = "Chat with the agent (Ctrl/⌘+J)"; fab.textContent = "Agent";
   fab.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:60"; document.body.appendChild(fab);

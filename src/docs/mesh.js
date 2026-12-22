@@ -19,7 +19,8 @@ function pushPrism(T, poly, z0, z1) {
 }
 
 /** [{id, kind, cls, tris: number[] (x,y,z * 3 per triangle)}] */
-export function modelTriangles(model) {
+export function modelTriangles(model) { return model.indexed(() => triangles(model)); }
+function triangles(model) {
   const out = []; const elev = (lv) => model.level(lv).elevation;
   for (const w of model.elements.filter((e) => e.kind === "wall")) {
     const t = model.type("wall", w.type), H = model.wallHeight(w), z = elev(w.level);

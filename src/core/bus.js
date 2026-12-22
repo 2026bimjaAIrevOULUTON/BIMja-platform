@@ -5,12 +5,12 @@
 import { Model } from "../author/model.js";
 
 export const REFUSALS = ["stale_rev", "locked", "out_of_bounds", "would_overlap", "no_such_element", "bad_arg", "paused", "expired", "unknown_command", "not_implemented", "unavailable"];
-const LOCK_TTL_MS = 3000, PROPOSAL_TTL_MS = 10 * 60 * 1000;
+const LOCK_TTL_MS = 3000, PROPOSAL_TTL_MS = 2 * 60 * 60 * 1000;
 const approvedCommands = new WeakMap();
 function requiresMaterialApproval(before, after, modified) {
   if(before.render!==JSON.stringify(after.extra.render))return true;
   for(const key of modified){
-    const old=before.elements[key],next=after.model.data.elements[key];
+    const old=before.element(key),next=after.model.data.elements[key];
     if(!old||!next)continue;
     for(const field of ["material","materials","parameters","properties"])
       if(JSON.stringify(old[field])!==JSON.stringify(next[field]))return true;
@@ -27,13 +27,29 @@ function requiresMaterialApproval(before, after, modified) {
 const clone = (x) => JSON.parse(JSON.stringify(x));
 let seq = 0; const uid = () => `c${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-/** Diff between two element maps: what was added, removed or modified (ids). */
-export function diffElements(before, after) {
-  const added = [], removed = [], modified = [];
-  for (const id of Object.keys(after)) if (!(id in before)) added.push(id); else if (JSON.stringify(before[id]) !== JSON.stringify(after[id])) modified.push(id);
-  for (const id of Object.keys(before)) if (!(id in after)) removed.push(id);
-  return { added, removed, modified };
+// ---------- state in parts ----------
+// The project is kept as one JSON string per part (each element, each other model field, each extra domain). A command
+// then costs two passes over the model instead of eight, a change replaces only the parts it touched (so caches held
+// by untouched parts survive), and undo steps share the strings of everything that did not change.
+const partsOf = (o, prev) => { const ids = Object.keys(o || {}); const map = new Map();
+  for (const k of ids) { const ref = o[k]; let str = JSON.stringify(ref); const was = prev?.get(k); if (was && was.str === str) str = was.str; map.set(k, { str, ref }); } return map; };
+const parse = (str) => (str === undefined ? undefined : JSON.parse(str));
+/** The live object rebuilt from its parts, in the parts' order: an untouched part keeps its object, any other is parsed. */
+function build(want, live) { const out = {}; for (const [k, w] of want) { const n = live?.get(k); const v = n && n.str === w.str && n.ref === w.ref ? w.ref : parse(w.str); if (v !== undefined) out[k] = v; } return out; }
+function capture(bus, prev) { const { elements, ...rest } = bus.model.data;
+  return { elements: partsOf(elements, prev?.elements), model: partsOf(rest, prev?.model), extra: partsOf(bus.extra, prev?.extra), order: Object.keys(bus.model.data) }; }
+function put(bus, want, live) { const elements = build(want.elements, live.elements), rest = build(want.model, live.model); const data = {};
+  for (const k of want.order) if (k === "elements") data.elements = elements; else if (k in rest) data[k] = rest[k];
+  bus.model.data = data; bus.extra = build(want.extra, live.extra); }
+/** After a change: parts the command replaced or edited are re-read from their own JSON, so nothing in the project is shared with the arguments, the log or the result. */
+function settle(bus, before, after) {
+  const fresh = (obj, was, now) => { for (const [k, n] of now) { const w = was.get(k); if (w && w.str === n.str && w.ref === n.ref) continue; const v = parse(n.str); if (v === undefined) delete obj[k]; else obj[k] = v; n.ref = v; } };
+  fresh(bus.model.data.elements, before.elements, after.elements); fresh(bus.model.data, before.model, after.model); fresh(bus.extra, before.extra, after.extra);
 }
+function diffParts(before, after) { const added = [], removed = [], modified = [];
+  for (const [k, n] of after) { const w = before.get(k); if (!w) added.push(k); else if (w.str !== n.str) modified.push(k); }
+  for (const k of before.keys()) if (!after.has(k)) removed.push(k);
+  return { added, removed, modified }; }
 const changedIds = (d) => [...d.added, ...d.removed, ...d.modified];
 
 export class Bus {
@@ -44,17 +60,24 @@ export class Bus {
     this.locks = new Map(); // elementId -> {holder, until}
     this.paused = false; this.proposals = new Map();
     this.handlers = new Map(); this.listeners = new Set();
+    this.settled = new Set(); this.batch = []; this.due = false; this.schedule = (flush) => flush();
     this.extra = {}; // state owned by other domains (coordination, time, geo, cost), saved with the project
   }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  emit(ev) { for (const fn of this.listeners) try { fn(ev, this); } catch (e) { console.error(e); } }
+  emit(ev) { for (const fn of this.listeners) try { fn(ev, this); } catch (e) { console.error(e); }
+    if (ev.type === "applied" && this.settled.size) { this.batch.push(ev); if (!this.due) { this.due = true; this.schedule(() => this.flush()); } } }
+  /**
+   * For anything that redraws: fn gets the "applied" events since its last call, once per batch. The app decides when
+   * (this.schedule: soon, but once for a burst of commands); flush() runs it at once, for a command that reads the view.
+   */
+  onSettled(fn) { this.settled.add(fn); return () => this.settled.delete(fn); }
+  flush() { this.due = false; if (!this.batch.length) return; const evs = this.batch; this.batch = []; for (const fn of this.settled) try { fn(evs, this); } catch (e) { console.error(e); } }
 
   /** Register a command handler. kind: "write" changes project state; "read" doesn't; "view" acts on the viewer only. */
   register(name, run, { kind = "write" } = {}) { this.handlers.set(name, { run, kind }); return this; }
   has(name) { return this.handlers.has(name); }
 
   snapshot() { return JSON.stringify({ model: this.model.data, extra: this.extra }); }
-  restore(s) { const o = JSON.parse(s); this.model.data = o.model; this.extra = o.extra; }
 
   lock(ids, holder) { const until = this.now() + LOCK_TTL_MS; for (const id of ids) this.locks.set(id, { holder, until }); this.emit({ type: "lock", ids, holder }); }
   lockedBy(id, actor) { const l = this.locks.get(id); if (!l) return null; if (l.until < this.now()) { this.locks.delete(id); return null; } return l.holder !== actor ? l.holder : null; }
@@ -81,28 +104,28 @@ export class Bus {
     if (cmd.rev != null && cmd.rev !== this.rev) return this.refuse(cmd, "stale_rev", `model is at rev ${this.rev}, command was made at rev ${cmd.rev}`, { diff: this.diffSince(cmd.rev) });
 
     // dry run on the live state, then roll back
-    const before = this.snapshot(); const elsBefore = clone(this.model.data.elements);
-    const materialBefore=isAgent?{elements:elsBefore,render:JSON.stringify(this.extra.render),types:clone(this.model.data.types||{})}:null;
+    const before = capture(this, this._last); const rollback = () => put(this, before, capture(this, before));
+    const materialBefore=isAgent?{element:(id)=>parse(before.elements.get(id)?.str),render:before.extra.get("render")?.str,types:parse(before.model.get("types")?.str)||{}}:null;
     let data;
     try { data = h.run(cmd.args, cmd, this); }
-    catch (e) { this.restore(before); return this.refuse(cmd, e.code || "bad_arg", e.message); }
-    const diff = diffElements(elsBefore, this.model.data.elements); const ids = changedIds(diff);
-    const after = this.snapshot();
+    catch (e) { rollback(); return this.refuse(cmd, e.code || "bad_arg", e.message); }
+    const after = capture(this, before); const diff = diffParts(before.elements, after.elements); const ids = changedIds(diff);
     const materialChange=isAgent&&requiresMaterialApproval(materialBefore,this,diff.modified);
-    this.restore(before);
-    if (cmd.read_only && !ids.length && !materialChange) return { ok: true, rev: this.rev, changed: [], data };
+    const undoChange = () => put(this, before, after);
+    if (cmd.read_only && !ids.length && !materialChange) { undoChange(); return { ok: true, rev: this.rev, changed: [], data }; }
 
-    for (const id of ids) { const holder = this.lockedBy(id, cmd.actor); if (holder) return this.refuse(cmd, "locked", `${id} is being edited by ${holder}`, { holder }); }
-    if (cmd.dry_run) return { ok: true, rev: this.rev, changed: ids, diff, dry_run: true, data };
+    for (const id of ids) { const holder = this.lockedBy(id, cmd.actor); if (!holder) continue; undoChange(); return this.refuse(cmd, "locked", `${id} is being edited by ${holder}`, { holder }); }
+    if (cmd.dry_run) { undoChange(); return { ok: true, rev: this.rev, changed: ids, diff, dry_run: true, data }; }
     const needsApproval = isAgent && materialChange && approvedCommands.get(this) !== cmd.id;
     if (isAgent && (this.paused || !cmd.apply || needsApproval)) {
-      const pid = `p${cmd.id}`; this.proposals.set(pid, { id: pid, cmd: { ...cmd, apply: true }, diff, expires: this.now() + PROPOSAL_TTL_MS, rev: this.rev });
+      undoChange();
+      const pid = `p${cmd.id}`; this.proposals.set(pid, { id: pid, cmd: { ...cmd, apply: true }, diff, expires: this.now() + PROPOSAL_TTL_MS, rev: this.rev, strict: materialChange });
       this.emit({ type: "proposal", id: pid, cmd, diff });
       if (this.paused) return this.refuse(cmd, "paused", "agents are paused; the change was queued as a proposal", { proposal: pid, diff });
       return { ok: true, rev: this.rev, changed: [], diff, proposal: pid, note: needsApproval ? "Presentation/material changes require human apply_proposal, including headless sessions." : "proposed: a person applies it (apply_proposal), or send apply:true for headless runs" };
     }
     // commit
-    this.restore(after);
+    settle(this, before, after); this._last = after;
     this.rev++; this.history.push(diff);
     this.undoStack.push({ session: cmd.session, before, actor: cmd.actor }); this.redoStack = [];
     const entry = { id: cmd.id, name: cmd.name, args: cmd.args, actor: cmd.actor, session: cmd.session, rev: this.rev, changed: ids };
@@ -118,11 +141,11 @@ export class Bus {
     const p=this.proposals.get(pid);
     if(!p)return this.refuse({name:"apply_proposal"},"no_such_element","no proposal "+pid);
     if(p.expires<this.now()){this.proposals.delete(pid);return this.refuse({name:"apply_proposal"},"expired","proposal expired");}
-    if(p.rev!==this.rev)return this.refuse({name:"apply_proposal"},"stale_rev","project changed; generate a fresh proposal");
+    if(p.rev!==this.rev&&!this.stillTrue(p))return this.refuse({name:"apply_proposal"},"stale_rev","The project changed since this was proposed, and the change would no longer be the one shown. Ask the agent to propose it again.");
     const commandId=p.cmd.id+":applied";
     approvedCommands.set(this,commandId);
     try {
-      const r=this.execute({...p.cmd,id:commandId,rev:p.rev,apply:true});
+      const r=this.execute({...p.cmd,id:commandId,rev:this.rev,apply:true});
       if(r.ok && !r.proposal){
         this.proposals.delete(pid);
         const entry=this.log.at(-1);
@@ -130,6 +153,20 @@ export class Bus {
       }
       return r;
     } finally { approvedCommands.delete(this); }
+  }
+  /**
+   * The project moved on after a proposal was made (often because the person applied another one first). It may still be
+   * applied when it would do exactly what the person was shown: nothing it edits or removes was touched since, and run
+   * now it adds, changes and removes the same. Material and presentation changes always need a fresh proposal.
+   */
+  stillTrue(p) {
+    if(p.strict)return false;
+    const since=this.diffSince(p.rev),touched=new Set(changedIds(since)),own=[...p.diff.modified,...p.diff.removed];
+    if(own.some((id)=>touched.has(id)))return false;
+    const now=this.execute({...p.cmd,id:uid(),rev:undefined,dry_run:true});
+    if(!now.ok)return false;
+    const same=(a,b)=>{const B=new Set(b);return a.length===b.length&&a.every((x)=>B.has(x));};
+    return now.diff.added.length===p.diff.added.length&&same(now.diff.modified,p.diff.modified)&&same(now.diff.removed,p.diff.removed);
   }
   rejectProposal(pid, actor = "human") {
     if(String(actor).startsWith("agent"))throw Object.assign(new Error("only a person rejects proposals"),{code:"bad_arg"});
@@ -145,20 +182,19 @@ export class Bus {
   /** Undo the last session (an agent's whole run undoes as one step). */
   undo() {
     if (!this.undoStack.length) return false;
-    const session = this.undoStack[this.undoStack.length - 1].session; const cur = this.snapshot();
+    const session = this.undoStack[this.undoStack.length - 1].session; const cur = capture(this, this._last);
     let first;
     const actors = new Set();
     do { first = this.undoStack.pop(); actors.add(first.actor); } while (session != null && this.undoStack.length && this.undoStack[this.undoStack.length - 1].session === session);
     this.redoStack.push({ session, after: cur, before: first.before, actors: [...actors] });
-    const elsBefore = clone(this.model.data.elements); this.restore(first.before);
-    const diff = diffElements(elsBefore, this.model.data.elements); this.rev++; this.history.push(diff);
+    put(this, first.before, cur); const diff = diffParts(cur.elements, first.before.elements); this.rev++; this.history.push(diff);
     this.log.push({ id: uid(), name: "undo", args: {}, actor: "human", session, rev: this.rev, changed: changedIds(diff) });
     this.emit({ type: "applied", entry: this.log[this.log.length - 1], result: { diff } }); return true;
   }
   redo() {
     const r = this.redoStack.pop(); if (!r) return false;
-    const elsBefore = clone(this.model.data.elements); this.undoStack.push({ session: r.session, before: r.before, actor: r.actors?.[0] }); this.restore(r.after);
-    const diff = diffElements(elsBefore, this.model.data.elements); this.rev++; this.history.push(diff);
+    const cur = capture(this, this._last); this.undoStack.push({ session: r.session, before: r.before, actor: r.actors?.[0] });
+    put(this, r.after, cur); const diff = diffParts(cur.elements, r.after.elements); this.rev++; this.history.push(diff);
     this.log.push({ id: uid(), name: "redo", args: {}, actor: "human", session: r.session, rev: this.rev, changed: changedIds(diff) });
     this.emit({ type: "applied", entry: this.log[this.log.length - 1], result: { diff } }); return true;
   }
@@ -175,6 +211,12 @@ export class Bus {
       }
     }
     return b;
+  }
+  /** Opens a saved project as it was (a reload, a shared project): its revision and log continue, and undo starts afresh. */
+  adopt(snap) {
+    const r = this.execute({ name: "load_project", args: { project: snap }, actor: "human", apply: true }); if (!r.ok) return r;
+    this.undoStack = []; this.redoStack = []; this.rev = snap.rev || 0; this.log = snap.log || []; this.history = Array.from({ length: this.rev }, () => ({ added: [], removed: [], modified: [] }));
+    this.emit({ type: "applied", entry: { name: "load_project", args: {} } }); return r;
   }
   saveProject() { return { format: "bimja-project", version: 1, rev: this.rev, model: clone(this.model.data), extra: clone(this.extra), log: clone(this.log) }; }
 }

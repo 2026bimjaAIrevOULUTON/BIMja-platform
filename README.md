@@ -151,10 +151,10 @@ Hand over asset information the operator can use, and keep the model live.
 Add BIMja to any MCP client (Claude Code, Claude Desktop, Codex, Cursor, VS Code):
 
 ```json
-{ "mcpServers": { "bimja": { "command": "node", "args": ["mcp/bimja-mcp.mjs", "--open"] } } }
+{ "mcpServers": { "bimja": { "command": "node", "args": ["mcp/bimja-mcp.mjs"] } } }
 ```
 
-The agent then shares your browser tab. Its changes arrive as proposals you apply or reject, and you can pause all agents at once with **Agents: on** in the top bar. Use `--headless` instead of `--open` for batch runs without a browser. Full guide: [BOOTSTRAP.md](BOOTSTRAP.md). Agents should read the operating skill in [`skills/bimja/SKILL.md`](skills/bimja/SKILL.md); every capability has a runnable example in [CAPABILITIES.md](CAPABILITIES.md).
+The agent connects to the BIMja tab you have open, or opens BIMja when none is, and then shares that tab. Its changes arrive as proposals you apply or reject, and you can pause all agents at once with **Agents: on** in the top bar. Add `--headless` for batch runs without a browser. Full guide: [BOOTSTRAP.md](BOOTSTRAP.md). Agents should read the operating skill in [`skills/bimja/SKILL.md`](skills/bimja/SKILL.md); every capability has a runnable example in [CAPABILITIES.md](CAPABILITIES.md).
 
 In the browser console, the same commands are on `window.bimja`:
 

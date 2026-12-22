@@ -34,9 +34,15 @@ export class Viewer {
       const hit = this.ray.intersectObjects(this.meshes(), false).find((h) => h.object.visible && this._inSection(h.point));
       this.onPick(hit ? hit.object.userData.expressID : null);
     });
-    let last = performance.now();
+    let last = performance.now(), drew = 0, cost = 0; const was = new THREE.Matrix4(), wasP = new THREE.Matrix4();
+    this.touch = () => { drew = 0; }; for (const t of ["pointerdown", "keydown", "wheel", "input", "change", "click"]) addEventListener(t, this.touch, { capture: true, passive: true });
     const loop = (now = performance.now()) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      if (!this.renderLocked) { if (this.walk) this._walkStep(dt); else if (this._fly) this._flyStep(now); else this.controls.update(); this.renderer.render(this.scene, this.camera); } };
+      if (!this.renderLocked) { if (this.walk) this._walkStep(dt); else if (this._fly) this._flyStep(now); else this.controls.update();
+        // A view that is slow to draw and has not moved is drawn now and then, not on every frame: the page (and an agent working in it) gets the time.
+        this.camera.updateMatrixWorld(); const still = !this.walk && !this._fly && was.equals(this.camera.matrixWorld) && wasP.equals(this.camera.projectionMatrix);
+        if (still && cost > 20 && now - drew < Math.min(1000, cost * 10)) return;
+        was.copy(this.camera.matrixWorld); wasP.copy(this.camera.projectionMatrix);
+        const t = performance.now(); this.renderer.render(this.scene, this.camera); drew = performance.now(); cost = drew - t; } };
     loop(); this.resize();
   }
   meshes() { return [...this.root.children, ...this.auth.children, ...[...this.fed.values()].flatMap((g) => g.visible ? g.children : [])]; }
@@ -109,7 +115,7 @@ export class Viewer {
     const look = new THREE.Vector3(Math.cos(w.pitch) * -Math.sin(w.yaw), Math.sin(w.pitch), Math.cos(w.pitch) * -Math.cos(w.yaw));
     this.camera.lookAt(this.camera.position.clone().add(look));
   }
-  resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.touch?.(); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   load(model, classOf) {
     this.clear();
@@ -147,7 +153,7 @@ export class Viewer {
   /** Frame any object (e.g. the site terrain). */
   fitObject(obj) { const b = new THREE.Box3().setFromObject(obj); if (b.isEmpty()) return; const c = b.getCenter(new THREE.Vector3()); const r = b.getSize(new THREE.Vector3()).length() / 2; this.controls.target.copy(c); this.camera.position.copy(c).add(new THREE.Vector3(1, 0.9, 1.1).normalize().multiplyScalar(r * 2)); this.camera.near = r / 200; this.camera.far = r * 60; this.camera.lookAt(c); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(true); }
   fit(ids) {
-    const b = this.box(ids); if (b.isEmpty()) return;
+    const b = this.box(ids); if (b.isEmpty()) { const site = !ids && this.scene.getObjectByName("site"); if (site?.children.length) this.fitObject(site); return; } // no model yet: frame the survey or CAD plan
     const c = b.getCenter(new THREE.Vector3());
     let r = b.getSize(new THREE.Vector3()).length() / 2 || 1;
     if (ids && this.modelBox) r = Math.max(r, this.modelBox.getSize(new THREE.Vector3()).length() * 0.18); // keep context around small elements
@@ -157,7 +163,7 @@ export class Viewer {
     this.camera.near = r / 100; this.camera.far = r * 50; this.camera.lookAt(c); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(true);
     if (!ids) { this.grid.position.set(c.x, b.min.y - 0.01, c.z); this.modelBox = b; }
   }
-  highlight(ids = [], ghost = false) {
+  highlight(ids = [], ghost = false) { this.touch?.();
     this.ghost ||= new THREE.MeshStandardMaterial({ color: 0x8090a0, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [this.section] });
     this._hl = ids; this._ghost = ghost;
     this.meshes().forEach((m) => (m.material = ghost && ids.length ? this.ghost : m.userData.baseMat));

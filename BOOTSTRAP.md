@@ -17,10 +17,10 @@ npm ci --omit=dev        # installs the pinned versions from package-lock.json; 
 
 **Attached mode** (recommended): you and the agent share the tab you have open.
 ```json
-{ "mcpServers": { "bimja": { "command": "node", "args": ["mcp/bimja-mcp.mjs", "--open"] } } }
+{ "mcpServers": { "bimja": { "command": "node", "args": ["mcp/bimja-mcp.mjs"] } } }
 ```
-1. The server prints a link with a one-time token in the `#fragment`, and opens it with `--open`.
-2. Open that link in your browser. The tab shows "🤖 <agent> connected".
+1. Ask the agent for anything in BIMja. The first command finds the BIMja tab you already have open. If none is open, it starts the local app (when this clone has its dev dependencies, `npm ci`; otherwise it uses the hosted app) and opens it.
+2. The bar at the top left of the view shows that the agent is connected. After this first time, an open BIMja tab connects by itself.
 3. Chrome may ask to allow access to devices on your local network. Choose **Allow**: the server listens on 127.0.0.1 only.
 
 **Headless mode**: no browser. Authoring, schedules and scripts run in Node.
