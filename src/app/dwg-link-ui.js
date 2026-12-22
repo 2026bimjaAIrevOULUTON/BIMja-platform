@@ -82,7 +82,8 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   /** Reads a DWG off the page's thread. Falls back to reading here when a worker cannot be had. */
   async function parse(u8, opt) {
     if (worker !== false) try {
-      if (!worker) { worker = new Worker(new URL("../site/dwg-worker.js", import.meta.url), { type: "module" }); worker.onmessage = (e) => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); w?.(e.data); }; worker.onerror = () => { worker = false; for (const w of waiting.values()) w(null); waiting.clear(); }; }
+      if (!worker) { try { worker = new Worker(new URL("../site/dwg-worker.js", import.meta.url), { type: "module" }); } catch { worker = false; throw new Error("no worker"); /* blocked by the page's policy: read here */ }
+        worker.onmessage = (e) => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); w?.(e.data); }; worker.onerror = () => { worker = false; for (const w of waiting.values()) w(null); waiting.clear(); }; }
       const id = ++asked, copy = u8.slice().buffer, r = await new Promise((res) => { waiting.set(id, res); worker.postMessage({ id, bytes: copy, ...opt }, [copy]); });
       if (r?.ok) return { file: r.file, scene: r.scene }; if (r) throw Object.assign(new Error(r.error), { code: r.code });
     } catch (e) { if (e.code || worker !== false) throw e; }
