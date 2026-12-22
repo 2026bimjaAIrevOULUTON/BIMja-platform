@@ -264,7 +264,7 @@ Numbering: 5000 + 100 × discipline for services, 5500 coordinated, 5600 isometr
   - air quality (CAMS) from Open-Meteo, every hour;
   - USGS earthquakes within 1,000 km, every 5 min.
 
-  A wind arrow is drawn over the model. `solar_study {cloud_cover}` scales clear-sky irradiance by the forecast cloud cover (Kasten–Czeplak).
+  Turning weather and wind on opens the wind tunnel (docs/WIND-TUNNEL.md) with the live direction. `solar_study {cloud_cover}` scales clear-sky irradiance by the forecast cloud cover (Kasten–Czeplak).
 - **Performance.** Atomic scripts now take one snapshot instead of one per command: a 3,000-element script went from 12.4 s to 0.6 s, and the 7,743-command Taj city from 219 s to 7 s headless. Rollback and one-step undo are unchanged and tested.
 - **Gods-eye-view.** Not replicated:
   - the photorealistic Google 3D globe (needs a key);

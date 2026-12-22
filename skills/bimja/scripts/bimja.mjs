@@ -34,7 +34,7 @@ const expand = (c) => { if (c.name !== "@drawings") return [c]; const reg = run(
 const steps = [...cmds];
 for (let i = 0; i < steps.length; i++) {
   if (steps[i].name === "@drawings") { steps.splice(i, 1, ...expand(steps[i])); if (i >= steps.length) break; } // expanded when reached, so it sees the sheets made so far
-  const c = steps[i]; const r = run(c.name, c.args || {}); const d = r.data;
+  const c = steps[i]; let r = run(c.name, c.args || {}); if (r.data?.then) try { r = { ...r, data: await r.data }; } catch (e) { r = { ok: false, refusals: [{ code: e.code || "bad_arg", message: e.message }] }; } const d = r.data;
   const summary = { step: i, name: c.name, ok: r.ok, ...(r.ok ? {} : { refusals: r.refusals }) };
   if (r.ok && d && typeof d === "object") {
     const tag = d.number?.shown || d.filename || `${i}-${c.name}`;

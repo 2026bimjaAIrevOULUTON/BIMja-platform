@@ -1,0 +1,23 @@
+{
+ "about": "Wind tunnel on the house: air flow, wall pressures and design loads to IS 875 (Part 3), then the code values alone for four directions.",
+ "commands": [
+  {
+   "name": "wind_study",
+   "args": {
+    "from_deg": 270,
+    "quality": "quick",
+    "vb": 47,
+    "terrain": 3
+   }
+  },
+  {
+   "name": "wind_study",
+   "args": {
+    "directions": 4,
+    "quality": "code",
+    "vb": 47,
+    "terrain": 3
+   }
+  }
+ ]
+}

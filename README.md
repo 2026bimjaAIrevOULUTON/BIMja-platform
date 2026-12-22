@@ -79,7 +79,7 @@ Put the project in its real place, on real ground.
 4. Press **Grade platform** to form the building platform with cut and fill slopes.
 5. Pick a date and press **Sun and shadows**, **Play day** or **Run solar study**.
 
-**Commands:** `geolocate`, `city_plan`, `survey_import`, `site_plan_import`, `site_grade`, `sun`, `solar_study`.
+**Commands:** `geolocate`, `city_plan`, `survey_import`, `site_plan_import`, `site_grade`, `sun`, `solar_study`, `wind_study`.
 
 ### 3. Design
 

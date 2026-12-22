@@ -1,0 +1,17 @@
+/* Wind tunnel: a docked panel on the left of the 3D view (the agent chat docks on the right). */
+#windPanel{position:absolute;left:12px;top:12px;bottom:72px;width:min(336px,calc(100% - 24px));z-index:5;display:flex;flex-direction:column;background:#111114f5;border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:0 10px 40px #0009;font-size:12.5px}
+#windPanel[hidden]{display:none}
+.wt-head{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line)}.wt-head b{flex:1;font-size:14px}
+.wt-body{overflow:auto;padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.wt-dir{display:flex;align-items:center;gap:12px}.wt-dir svg{width:84px;height:84px;flex:none;cursor:grab;touch-action:none}.wt-dir circle{fill:var(--sunk);stroke:var(--line-2)}.wt-dir text{stroke:none;fill:var(--muted);font-size:9px;text-anchor:middle;dominant-baseline:central}.wt-dir .wt-arrow{fill:none;stroke:var(--low);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.wt-dir div{display:flex;flex-direction:column;gap:6px;min-width:0;align-items:flex-start}.wt-dir label{display:flex;gap:6px;align-items:center;color:var(--muted)}.wt-dir input{width:64px}
+.wt-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.wt-row select{flex:1;min-width:0}
+.wt-seg{display:flex;background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);padding:2px;gap:2px}.wt-seg button{flex:1;border:0;background:none;color:var(--muted);font:inherit;padding:5px 6px;border-radius:6px;cursor:pointer}.wt-seg button.on{background:var(--raised);color:var(--text)}.wt-seg button:disabled{opacity:.45;cursor:default}
+.wt-bar{height:4px;border-radius:2px;background:var(--sunk);overflow:hidden}.wt-bar i{display:block;height:100%;background:var(--low);width:0}
+.wt-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px}.wt-tiles div{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:7px 10px;color:var(--muted);font-size:11.5px;line-height:1.35}.wt-tiles b{display:block;font-size:17px;color:var(--text);font-variant-numeric:tabular-nums;font-weight:650}
+.wt-scale i{display:block;height:8px;border-radius:4px}.wt-scale span{display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;margin-top:3px}
+.wt-body table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.wt-body th{font-weight:500;color:var(--muted);text-align:right;padding:3px 0 3px 6px;font-size:11.5px;vertical-align:bottom}.wt-body td{text-align:right;padding:3px 0 3px 6px;border-top:1px solid var(--line)}.wt-body th:first-child,.wt-body td:first-child{text-align:left;padding-left:0}
+.wt-body h5{margin:6px 0 0;font-size:12.5px}.wt-warn{background:#2a2210;border:1px solid #5a4a1c;border-radius:var(--r);padding:7px 10px;color:#f0dca6}.wt-warn div+div{margin-top:5px}
+.wt-body details{border-top:1px solid var(--line);padding-top:8px}.wt-body summary{cursor:pointer;font-weight:600}.wt-form{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;margin-top:8px}.wt-form select,.wt-form input:not([type=checkbox]){width:150px}
+body.presenting #windPanel{display:none}
+@media (max-width:760px){#windPanel{top:auto;height:52%;bottom:64px}}

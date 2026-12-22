@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-237 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+239 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -191,6 +191,8 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 |---|---|---|---|
 | `sun` | The sun at the project's real location for a date and local standard time: azimuth, elevation, direction in project axes, clear-sky DNI, sunrise/sunset | `date`: YYYY-MM-DD?; `time`: HH:MM?; `timezone`: hours?<br>e.g. `{"date":"2026-12-21","time":"09:00"}` | read |
 | `solar_study` | Simulate a day of sun on the model at its real location: shadows from its own geometry, sun hours and kWh/m² per facade and element, ground in shadow | `date`: YYYY-MM-DD?; `from`: HH:MM?; `to`: HH:MM?; `step_min`: 5-240?; `res`: 128-1024?; `cloud_cover`: [24 hourly %] from the live forecast?; `full`: boolean?<br>e.g. `{"date":"2026-12-21","step_min":30}` | read |
+| `wind_study` | Wind tunnel on the model: simulated air speeds and wall pressures, design wind speed and loads to IS 875 (Part 3): 2015 (base shear, overturning, storey and cladding loads) beside the code's own coefficients. For early design, not a certified wind tunnel test | `from_deg`: bearing the wind comes from?; `directions`: 1\|4\|8?; `quality`: code\|quick\|standard\|fine?; `vb`: basic wind speed m/s?; `terrain`: 1-4?; `life`: 50\|100\|25\|5 years?; `cpi`: 0.2\|0.5\|0.7?; `k3`: 1-1.36?; `k4`: 1-1.3?; `cyclonic`: boolean?; `ids`: [element id]?; `ground_m`: m?<br>e.g. `{"from_deg":270,"quality":"quick","vb":47,"terrain":2}` | read |
+| `wind_tunnel` | Open, run, change or close the wind tunnel in the 3D view: moving air, wall pressures, speed slices; returns progress and, once done, the loads *(needs viewer)* | `on`: boolean?; `run`: boolean?; `from_deg`: deg?; `quality`: quick\|standard\|fine?; `vb`: m/s?; `terrain`: 1-4?; `speed`: design\|live?; `show`: {air,pressure,people,section: boolean}?<br>e.g. `{"on":true,"from_deg":270}` | view |
 | `live_data` | Live data at the located site, polled from public keyless sources: weather and wind (Open-Meteo), air quality (Open-Meteo CAMS), earthquakes (USGS); returns the latest readings *(needs viewer)* | `weather`: boolean?; `air`: boolean?; `quakes`: boolean?<br>e.g. `{"weather":true,"air":true,"quakes":true}` | view |
 
 ## brief

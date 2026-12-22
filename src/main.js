@@ -407,7 +407,10 @@ $("#clashModel").onclick = async () => { $("#cmSummary").textContent = "Intersec
   const d = r.data; $("#cmSummary").textContent = `${d.total} clashes over 0.01 m³ · ${d.pairs_tested} pairs tested · ${Object.entries(d.by_discipline_pair).map(([k, v]) => `${k} ${v}`).join(" · ") || "none"}`;
   $("#cmList").innerHTML = d.clashes.slice(0, 60).map((c, i) => `<div class="sheet-row" data-cm="${i}"><span class="grow"><b>${esc(c.a_name)}</b> × <b>${esc(c.b_name)}</b><br><span class="num">${c.a_discipline}/${c.b_discipline} · ${c.volume_m3} m³</span></span></div>`).join("");
   $("#cmList").onclick = (e) => { const row = e.target.closest("[data-cm]"); if (!row) return; const c = d.clashes[+row.dataset.cm]; selectAuthored(c.a, true); }; };
-const simUI = installSimUI({ bus, viewer, run, toast, rebuild: () => refreshAuthored(true) }); window.__bimjaSim = simUI;
+let windUI = null; const loadWind = () => (windUI ||= import("./app/wind-ui.js").then((m) => m.installWindUI({ bus, viewer, toast, download }))).catch((e) => { windUI = null; throw e; }); // the wind tunnel, off the first load
+$("#windBtn").onclick = () => loadWind().then((w) => w.toggle()).catch((e) => toast(e.message));
+bus.register("wind_tunnel", (a) => loadWind().then((w) => w.command(a)), { kind: "view" });
+const simUI = installSimUI({ bus, viewer, run, toast, rebuild: () => refreshAuthored(true), wind: (now) => loadWind().then((w) => w.live(now)).catch((e) => toast(e.message)) }); window.__bimjaSim = simUI;
 const teamUI = installTeamUI({ bus, run, toast, sim: simUI }); window.__bimjaTeam = teamUI;
 installRevitUI({ bus, run, toast });
 installIMUI({ bus, run, toast, download, downloadBlob });
