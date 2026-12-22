@@ -61,7 +61,7 @@ say(`Navisworks tools: ${cfg.navisworks ? "included (they act on the model open 
 say(`Tunnel ID:     ${cfg.tunnelId || "(missing)"}`);
 say(`tunnel-client: ${tunnel || "(not found)"}`);
 say(`Settings kept in ${FILE} (no key in it).`);
-if (!tunnel) say(`\nOpenAI's tunnel-client was not found. Download the Windows release from https://github.com/openai/tunnel-client/releases, unzip it into ${join(homedir(), ".bimja", "tunnel-client")} and start this again.`);
+if (!tunnel) say(`\nOpenAI's tunnel-client was not found. Download it from the link on https://platform.openai.com/settings/organization/tunnels (or the latest release at https://github.com/openai/tunnel-client/releases), unzip it into ${join(homedir(), ".bimja", "tunnel-client")} and start this again.`);
 if (!cfg.tunnelId) say("\nNo tunnel ID yet. A workspace admin creates one at https://platform.openai.com/settings/organization/tunnels and links it to the ChatGPT workspace.");
 if (has("--check") || !tunnel || !cfg.tunnelId) { rl.close(); process.exit(has("--check") ? 0 : 1); }
 
@@ -74,16 +74,14 @@ rl.close();
 if (!key) { say("No key given. Not connected."); process.exit(1); }
 
 say("\nStarting the tunnel. Leave this window open while you use ChatGPT; close it to disconnect.\n");
-const env = { ...process.env, CONTROL_PLANE_API_KEY: key, CONTROL_PLANE_TUNNEL_ID: cfg.tunnelId, MCP_COMMAND: mcpCommand, BIMJA_CHATGPT_CONFIG: FILE };
-const child = spawn(tunnel, ["run", "--control-plane.tunnel-id", cfg.tunnelId, "--mcp.command", mcpCommand], { env, stdio: "inherit" });
-const started = Date.now();
+// OpenAI's documented order: make the profile, check it, run it. The key travels only in this window's environment.
+const env = { ...process.env, CONTROL_PLANE_API_KEY: key, BIMJA_CHATGPT_CONFIG: FILE }, PROFILE = cfg.profile || "bimja";
+const step = (args) => spawnSync(tunnel, args, { env, stdio: "inherit" });
+const made = step(["init", "--sample", "sample_mcp_stdio_local", "--profile", PROFILE, "--tunnel-id", cfg.tunnelId, "--mcp-command", mcpCommand]);
+if (made.error) { say(`Could not start tunnel-client: ${made.error.message}`); process.exit(1); }
+if (made.status) say("(tunnel-client init reported a problem; if the profile already exists this is expected. Going on to the check.)");
+const check = step(["doctor", "--profile", PROFILE, "--explain"]);
+if (check.status) { say('\nThe check failed, so the tunnel was not started. "Tunnels access required" or a 401/403 above means the account or key lacks the Tunnels Read and Use permission; an owner of the OpenAI organisation grants it (it can take 30 minutes to arrive).'); process.exit(check.status); }
+const child = spawn(tunnel, ["run", "--profile", PROFILE], { env, stdio: "inherit" });
 child.on("error", (e) => { say(`Could not start tunnel-client: ${e.message}`); process.exit(1); });
-child.on("exit", (code) => {
-  if (code && Date.now() - started < 15000) {
-    say("\nThe tunnel program stopped at once. If it asks for a profile, make one with these two commands and start this again:");
-    say(`  "${tunnel}" init --sample sample_mcp_stdio_local --profile bimja --tunnel-id ${cfg.tunnelId} --mcp-command ${JSON.stringify(mcpCommand)}`);
-    say(`  "${tunnel}" doctor --profile bimja --explain`);
-    say(`Then run it with:  "${tunnel}" run --profile bimja   (with CONTROL_PLANE_API_KEY set in that window)`);
-  }
-  process.exit(code ?? 0);
-});
+child.on("exit", (code) => process.exit(code ?? 0));

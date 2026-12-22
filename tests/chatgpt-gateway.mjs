@@ -38,6 +38,17 @@ const env = { ...process.env, BIMJA_CHATGPT_CONFIG: cfgFile, CONTROL_PLANE_API_K
 const s = spawnSync(process.execPath, [join(REPO, "plugin", "chatgpt", "start.mjs"), "--check"], { env, encoding: "utf8", input: "\n\n\n" });
 assert.equal(s.status, 0, s.stdout + s.stderr); assert.match(s.stdout, /Tunnel ID:\s+tunnel_0123456789abcdef/); assert.match(s.stdout, /Navisworks tools: left out/);
 assert.ok(!readFileSync(cfgFile, "utf8").includes("sk-test"), "the key is never written to the settings file");
+// the tunnel start: profile made, checked and run in OpenAI's documented order, the key only in the environment
+if (process.platform !== "win32") {
+  const fake = join(tmp, "tunnel-client"), rec = join(tmp, "calls.txt");
+  writeFileSync(fake, `#!/usr/bin/env node\nrequire("fs").appendFileSync(${JSON.stringify(rec)}, JSON.stringify({ a: process.argv.slice(2), k: !!process.env.CONTROL_PLANE_API_KEY }) + "\\n");\n`, { mode: 0o755 });
+  const t = spawnSync(process.execPath, [join(REPO, "plugin", "chatgpt", "start.mjs")], { env: { ...env, BIMJA_TUNNEL_CLIENT: fake }, encoding: "utf8", input: "yes\n" });
+  assert.equal(t.status, 0, t.stdout + t.stderr);
+  const calls = readFileSync(rec, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(calls.map((c) => c.a[0]), ["init", "doctor", "run"]); assert.ok(calls.every((c) => c.k), "the key is in the environment");
+  assert.ok(calls[0].a.includes("tunnel_0123456789abcdef") && calls[0].a.some((x) => x.includes("gateway.mjs")) && !JSON.stringify(calls).includes("sk-test"), "the key is never an argument");
+  assert.deepEqual(calls[2].a, ["run", "--profile", "bimja"]);
+}
 // the local install: the entry replaces an earlier one, other settings stay, and it can be taken out again
 const toml = join(tmp, "config.toml"); writeFileSync(toml, 'model = "x"\n\n[mcp_servers.bimja]\ncommand = "old"\n[mcp_servers.bimja.env]\nA = "1"\n\n[features]\nx = true\n');
 const ienv = { ...process.env, BIMJA_CODEX_CONFIG: toml, BIMJA_CHATGPT_CONFIG: join(tmp, "s.json") }, INST = join(REPO, "plugin", "chatgpt", "install-local.mjs");
