@@ -42,7 +42,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   say(`Config file:   ${TOML}${old.includes(MARK) ? " (BIMja entry will be replaced)" : ""}`);
   if (has("--check")) process.exit(0);
   if (need) { say('\nInstalling the platform\'s packages ("npm ci") ...'); const r = spawnSync("npm", ["ci"], { cwd: REPO, stdio: "inherit", shell: process.platform === "win32" }); if (r.status !== 0) { say('\n"npm ci" failed. Fix that first, then start this again. Nothing was changed.'); process.exit(1); } }
-  if (val("--render")) { let s = {}; try { s = JSON.parse(readFileSync(SETTINGS, "utf8")); } catch { /* new */ } mkdirSync(dirname(SETTINGS), { recursive: true }); writeFileSync(SETTINGS, JSON.stringify({ ...s, platform: s.platform || REPO, render }, null, 1)); }
+  { let s = {}; try { s = JSON.parse(readFileSync(SETTINGS, "utf8")); } catch { /* new */ } mkdirSync(dirname(SETTINGS), { recursive: true }); // the installed plugin copy finds the apps through this file
+    writeFileSync(SETTINGS, JSON.stringify({ ...s, platform: REPO, ...(render ? { render } : {}) }, null, 1)); }
   mkdirSync(dirname(TOML), { recursive: true }); if (old) copyFileSync(TOML, TOML + ".bimja-backup");
   writeFileSync(TOML, (without(old) ? without(old) + "\n\n" : "") + entry(process.execPath, GATE));
   say(`\nDone. The entry "bimja" is in ${TOML}${old ? " (the earlier file is kept as config.toml.bimja-backup)" : ""}.`);

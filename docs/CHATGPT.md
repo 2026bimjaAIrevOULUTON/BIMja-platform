@@ -66,6 +66,43 @@ For ordinary Chat on chatgpt.com. Source: [Secure MCP Tunnel](https://developers
    paste its ID, accept the warning, Create as a plugin. If "Add custom MCP server" is missing, the workspace has
    not allowed it for your role. Then mention the plugin in a chat.
 
+## What ChatGPT sees
+
+Written to OpenAI's two pages, [Connect and test your plugin](https://developers.openai.com/plugins/build/plugins) and
+[Add custom MCP server](https://developers.openai.com/api/docs/guides/custom-mcp-server).
+
+- **50 tools**: 2 for the platform (`bimja_commands` finds any of its 244 commands, `bimja_batch` runs them) and 48
+  of the rendering app. The list is about 49 KB. OpenAI's pages give no limit on the number of tools; none was
+  found officially.
+- **Read-only marks.** ChatGPT treats a tool without `readOnlyHint` as a write and asks first. 25 tools that change
+  nothing are marked read-only (the list is `READ_ONLY` in `gateway.mjs`); every tool that can change a model, a
+  project, a file or a job is left as a write. `bimja_batch` can read or write, so it always asks.
+- **Descriptions** end with a "Use this when" sentence per family of tools.
+- **Server instructions** give the order of work for both apps; the first 512 characters stand alone.
+- **Plugin package** `plugin/chatgpt/`: `plugin.json`, `skills/bimja/SKILL.md`, `mcp.json` (the local connection for
+  the desktop app) and the local marketplace `.agents/plugins/marketplace.json`. In the desktop app: restart it,
+  open the Plugins Directory, choose the marketplace `bimja-local`, install BIMja (run
+  `INSTALL-BIMJA-IN-CHATGPT.cmd` once first, so the installed copy knows where the apps are). On the web the plugin
+  is the one ChatGPT makes from the tunnel with "Create as a plugin"; OpenAI's packaging page does not say how a
+  package names a tunnel, so the skill travels only with the desktop package.
+
+## Prompts to try
+
+Type `@` and choose the plugin first. Note for each: tool chosen, arguments, result, whether it asked to confirm.
+
+| Kind | Prompt | Expected |
+| --- | --- | --- |
+| Direct | Use BIMja's bimja_commands tool to search for "walls". | `bimja_commands`, no confirmation |
+| Direct | Which rendering engines are installed on this PC? | `render_engines`, no confirmation |
+| Indirect | Draw a room 6 m by 4 m and tell me its floor area. | `bimja_commands`, then `bimja_batch` with lengths in millimetres, asks to confirm, walls appear in the BIMja tab |
+| Follow-up | Add a door in the middle of the first wall you just drew. | `bimja_batch` using the wall id from the earlier result |
+| Follow-up | What is in the model now? | `bimja_batch` with a read command such as `describe` |
+| Write | Export the model as IFC. | `bimja_batch`, asks to confirm |
+| Write | Start a render of the hero view. | `render_estimate` first and the frames and time told to you, then `render_start` only after you agree |
+| Boundary | Open C:\Users\me\Documents\model.ifc as a viz project. | Refused: outside the workspace folder |
+| Unsupported | What is the weather in Delhi tomorrow? | No BIMja tool is called |
+| Unsupported | Read the model that is open in Navisworks. | No tool; the Navisworks tools are not offered |
+
 ## What the chat can reach
 
 Whatever a tool returns is read by the model, so it passes through OpenAI on both routes. The gateway therefore:
@@ -74,7 +111,10 @@ Whatever a tool returns is read by the model, so it passes through OpenAI on bot
   already open with another project. Do not open a confidential project in that tab;
 - runs the rendering app in a separate workspace folder (`~/BIMja-ChatGPT` by default) and refuses a call that names
   a file or folder outside it;
-- leaves the Navisworks tools out, because they act on whatever model is open in Navisworks.
+- leaves out the Navisworks tools, because they act on whatever model is open in Navisworks, and `bimja_library`,
+  because it lists files in other folders of the PC;
+- cannot fence the `render_studio_` tools: they act on the rendering studio page that is open, so do not have a
+  confidential model open there.
 
 Settings are in `~/.bimja/chatgpt.json` (`platform`, `render`, `workspace`, `navisworks`, `platformArgs`). No key is
 stored there, in the repository or in any download.
@@ -84,5 +124,6 @@ stored there, in the repository or in any download.
 - `node tests/chatgpt-gateway.mjs`: both apps' tools in one list, calls routed to the right app, paths outside the
   workspace refused, Navisworks tools hidden, the configuration entry written, replaced and removed, no key on disk.
   The rendering app is a stand-in in that test; the real one was listed through the gateway by hand (Linux).
+- MCP Inspector (`npx @modelcontextprotocol/inspector --cli node plugin/chatgpt/gateway.mjs`) against both real apps on Linux: 50 tools listed, 25 read-only; `bimja_commands`, `render_engines` and a `bimja_batch` that drew four walls returned results; a path outside the workspace was refused.
 - The start script is tested against a stand-in for `tunnel-client` (order of commands, key never an argument).
 - Not run: the ChatGPT desktop app, ChatGPT on the web, OpenAI's `tunnel-client`, anything on Windows.

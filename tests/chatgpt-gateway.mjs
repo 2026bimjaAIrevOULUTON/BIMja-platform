@@ -8,7 +8,12 @@ const REPO = fileURLToPath(new URL("..", import.meta.url)), GATE = join(REPO, "p
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), "bimja-chatgpt-"))), work = join(tmp, "work"), cfgFile = join(tmp, "chatgpt.json");
 writeFileSync(cfgFile, JSON.stringify({ platform: REPO, render: join(REPO, "tests", "fixtures", "fake-render-mcp"), workspace: work, platformArgs: ["--compact", "--headless"], tunnelId: "tunnel_0123456789abcdef" }));
 
-const { outside } = await import("../plugin/chatgpt/gateway.mjs");
+const { outside, READ_ONLY } = await import("../plugin/chatgpt/gateway.mjs");
+for (const n of READ_ONLY) assert.ok(!/(_start|_run|_set_|_update|_install|_cancel|_convert|_compile|_launch|_show|batch|_jobs|sketch)/.test(n), `${n} changes something and must not be marked read-only`);
+// the plugin package: manifest, skill and the MCP connection, and the local marketplace that points at it
+const pj = (f) => JSON.parse(readFileSync(join(REPO, f), "utf8")); const man = pj("plugin/chatgpt/plugin.json");
+assert.match(man.name, /^[a-z0-9-]+$/); assert.ok(man.version && man.description); assert.deepEqual(pj("plugin/chatgpt/mcp.json").mcpServers.bimja.args, ["${PLUGIN_ROOT}/gateway.mjs"]);
+assert.match(readFileSync(join(REPO, "plugin/chatgpt/skills/bimja/SKILL.md"), "utf8"), /^---\nname: bimja\ndescription: /); assert.equal(pj(".agents/plugins/marketplace.json").plugins[0].source.path, "./plugin/chatgpt");
 for (const p of ["C:\\Users\\me\\secret.ifc", "/etc/passwd", "..\\other\\model.frag", "projects/../../x", "~/x", "\\\\server\\share\\a"]) assert.equal(outside(p, work), true, `${p} is outside`);
 for (const p of ["projects/campus", "model.ifc", join(work, "projects", "a"), "https://example.com/a.glb", "concrete", "a..b"]) assert.equal(outside(p, work), false, `${p} is allowed`);
 
@@ -20,7 +25,12 @@ const tool = async (name, a) => (await call("tools/call", { name, arguments: a }
 try {
   const init = await call("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "chatgpt" }, capabilities: {} });
   assert.match(init.result.instructions, /workspace folder/);
-  const names = (await call("tools/list", {})).result.tools.map((t) => t.name);
+  const head = init.result.instructions.slice(0, 512); assert.ok(init.result.instructions.indexOf("\n") <= 512 && /bimja_commands/.test(head) && /render_estimate/.test(head) && /workspace folder/.test(head), "the first 512 characters of the instructions stand alone");
+  const listed = (await call("tools/list", {})).result.tools, names = listed.map((t) => t.name);
+  for (const t of listed) { assert.equal(typeof t.annotations?.readOnlyHint, "boolean", `${t.name} says whether it only reads`); assert.ok(t.description.length > 20 && t.description.length < 4000, `${t.name} is described`); }
+  const ro = (n) => listed.find((t) => t.name === n).annotations.readOnlyHint;
+  assert.equal(ro("bimja_commands"), true); assert.equal(ro("bimja_batch"), false, "a tool that can change the model is never marked read-only"); assert.equal(ro("render_engines"), true);
+  assert.match(listed.find((t) => t.name === "bimja_batch").description, /Use this when/);
   assert.ok(names.includes("bimja_commands") && names.includes("bimja_batch"), "the platform's tools are listed");
   assert.ok(names.includes("render_engines") && names.includes("viz_project"), "the rendering app's tools are listed");
   assert.ok(!names.some((x) => x.startsWith("navisworks_")), "Navisworks tools are left out unless asked for");

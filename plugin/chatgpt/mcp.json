@@ -1,0 +1,11 @@
+{
+ "mcpServers": {
+  "bimja": {
+   "command": "node",
+   "args": [
+    "${PLUGIN_ROOT}/gateway.mjs"
+   ],
+   "cwd": "${PLUGIN_ROOT}"
+  }
+ }
+}
