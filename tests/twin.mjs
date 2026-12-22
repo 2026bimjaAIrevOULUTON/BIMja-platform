@@ -58,6 +58,7 @@ const blds = osmBuildings(fixture, geo, { exclude: [0, 0, 20, 10] });
 assert.deepEqual(blds.map((b) => [b.id, b.height_m]), [["w1", 12.5], ["w2", 9.6], ["r5.0", 30]], "buildings parsed, own footprint and non-buildings skipped");
 assert.ok(Math.abs(blds[0].outline[0][0] - 100) < 0.01 && Math.abs(blds[0].outline[0][1] - 100) < 0.01, "footprint lands where it was");
 const tiles = tilesAround(geo, 500); assert.ok(tiles.tiles.length >= 4 && tiles.tiles.length <= 100 && tiles.tiles.every((t) => t.url.startsWith("https://tile.openstreetmap.org/")), `${tiles.tiles.length} tiles`);
+{ const sat = tilesAround(geo, 500, null, { satelliteKey: "k&1" }); assert.ok(sat.tiles.every((t) => t.url === `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${t.z}/${t.y}/${t.x}?token=k%261`), "satellite: Esri's z/y/x order, always with the key"); assert.ok(sat.zoom <= 18 && sat.attribution.startsWith("Powered by Esri")); assert.ok(tilesAround(geo, 500, null, { satelliteKey: "" }).tiles.every((t) => t.url.includes("openstreetmap")), "no key, no Esri request"); }
 assert.ok(overpassQuery(geo, 500).includes("around:500,27.175,78.0421"));
 
 // 6. the georeferenced IFC: IfcMapConversion + UTM CRS + true north, schema-valid

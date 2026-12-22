@@ -32,29 +32,43 @@ export function installSimUI({ bus, viewer, run, toast, rebuild }) {
   $("#locInfoBtn").onclick = async () => { const r = await run("location", {}); if (r.ok) renderLoc(); };
 
   // ---------- map context ----------
-  async function mapContext({ imagery = $("#ctxImagery").checked, buildings = $("#ctxBuildings").checked, radius_m = +$("#ctxRadius").value || 500 } = {}) {
-    tileGroup.clear(); bldGroup.clear(); $("#mapAttribution").hidden = true; const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };
-    const y0 = ground() - 0.06; let nT = 0, nB = 0;
-    if (imagery) { const T = tilesAround(g, radius_m, null, imagery === "satellite" ? "satellite" : "osm"); for (const t of T.tiles) {
+  const KEY = "bimja.esri", stored = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* storage blocked: this visit only */ } return null; };
+  let satKey = stored(KEY) || ""; if (stored("bimja.ground") === "off") $("#ctxImagery").checked = false; // a person who turned the online map off keeps it off
+  const wanted = () => $("#ctxImagery").checked && ($("#ctxSource").value === "satellite" ? "satellite" : true);
+  const showKey = () => { $("#ctxKeyRow").hidden = $("#ctxSource").value !== "satellite"; $("#ctxKey").placeholder = satKey ? "ArcGIS key saved in this browser" : "Your ArcGIS key"; };
+  let round = 0;
+  async function mapContext({ imagery = wanted(), buildings = $("#ctxBuildings").checked, radius_m = +$("#ctxRadius").value || 500 } = {}) {
+    const mine = ++round, credits = [], credit = (t) => { if (mine !== round) return; if (t && !credits.includes(t)) credits.push(t); $("#mapAttribution").innerHTML = credits.map((c) => esc(c).replace(/^Powered by Esri/, 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>')).join(" · "); $("#mapAttribution").hidden = !credits.length; };
+    for (const m of tileGroup.children) { m.material.map?.dispose(); m.material.dispose(); m.geometry.dispose(); } tileGroup.clear(); bldGroup.clear(); $("#mapAttribution").hidden = true; if (imagery === "satellite" && !satKey) imagery = false; const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };
+    const y0 = Math.min(ground(), 0) - 0.06; let nT = 0, nB = 0;
+    if (imagery) { const T = tilesAround(g, radius_m, null, { satelliteKey: imagery === "satellite" ? satKey : null }); let failed = 0; for (const t of T.tiles) {
       const geom = new THREE.BufferGeometry(); const P = [t.nw, t.ne, t.se, t.sw].map(([x, y]) => [x, y0, -y]);
       geom.setAttribute("position", new THREE.Float32BufferAttribute([...P[0], ...P[3], ...P[1], ...P[1], ...P[3], ...P[2]], 3)); geom.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0], 2)); geom.computeVertexNormals();
-      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }); loader.load(t.url, (tex) => { tex.colorSpace = THREE.SRGBColorSpace; mat.map = tex; mat.needsUpdate = true; }, undefined, () => {});
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 32 }); /* behind site lines a few cm above it, also from far away */ loader.load(t.url, (tex) => { tex.colorSpace = THREE.SRGBColorSpace; mat.map = tex; mat.needsUpdate = true; }, undefined, () => { if (mine === round && !failed++) toast(imagery === "satellite" ? "The satellite pictures did not load. Check your ArcGIS key and your connection." : "The map did not load. Check your connection."); });
       const m = new THREE.Mesh(geom, mat); m.receiveShadow = true; m.userData.context = true; tileGroup.add(m); nT++; }
-      $("#mapAttribution").textContent = T.attribution; $("#mapAttribution").hidden = false; viewer.grid.visible = false; }
+      credit(T.attribution); viewer.grid.visible = false; }
     else viewer.grid.visible = true;
     if (buildings) {
       try { const b = new THREE.Box3().setFromObject(viewer.auth); const ex = b.isEmpty() ? null : [b.min.x, -b.max.z, b.max.x, -b.min.z];
         const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: overpassQuery(g, radius_m) }) }); if (!res.ok) throw new Error(`Overpass ${res.status}`);
-        const list = osmBuildings(await res.json(), g, { exclude: ex }); const mat = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, roughness: 0.9, transparent: true, opacity: 0.92 });
+        const found = await res.json(); if (mine !== round) return { imagery: nT, buildings: 0 }; // asked again meanwhile
+        const list = osmBuildings(found, g, { exclude: ex }); const mat = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, roughness: 0.9, transparent: true, opacity: 0.92 });
         for (const bd of list) { const sh = new THREE.Shape(bd.outline.map(([x, y]) => new THREE.Vector2(x, y))); const geom = new THREE.ExtrudeGeometry(sh, { depth: bd.height_m - bd.min_height_m, bevelEnabled: false });
           geom.rotateX(-Math.PI / 2); const m = new THREE.Mesh(geom, mat); m.position.y = y0 + bd.min_height_m; m.castShadow = m.receiveShadow = true; m.userData.context = true; bldGroup.add(m); nB++; }
-        $("#mapAttribution").textContent = "© OpenStreetMap contributors"; $("#mapAttribution").hidden = false;
+        credit("© OpenStreetMap contributors");
       } catch (e) { toast(`OSM buildings: ${e.message}`); }
     }
     if (sunOn) applySun(); return { imagery: nT, buildings: nB };
   }
-  bus.register("map_context", (a) => { mapContext({ imagery: a.imagery === "satellite" ? "satellite" : a.imagery !== false, buildings: !!a.buildings, radius_m: a.radius_m ?? 500 }); return { requested: true, imagery: a.imagery !== false, buildings: !!a.buildings }; }, { kind: "view" });
-  for (const id of ["#ctxImagery", "#ctxBuildings"]) $(id).onchange = () => mapContext();
+  bus.register("map_context", (a) => {
+    const imagery = a.imagery === "satellite" ? "satellite" : a.imagery !== false;
+    if (imagery === "satellite" && !satKey) throw Object.assign(new Error("Satellite pictures need the person's own ArcGIS key: they enter it in the app under Location, context and climate, Map context. Never ask for it in a chat or put it in a command."), { code: "unavailable" });
+    $("#ctxImagery").checked = !!imagery; $("#ctxSource").value = imagery === "satellite" ? "satellite" : "osm"; $("#ctxBuildings").checked = !!a.buildings; $("#ctxRadius").value = a.radius_m ?? 500; showKey(); // locating the project again keeps this choice
+    mapContext(); return { requested: true, imagery, buildings: !!a.buildings };
+  }, { kind: "view" });
+  $("#ctxImagery").onchange = () => { stored("bimja.ground", $("#ctxImagery").checked ? "" : "off"); mapContext(); }; $("#ctxBuildings").onchange = () => mapContext();
+  $("#ctxSource").onchange = () => { showKey(); if (!$("#ctxImagery").checked) return; if ($("#ctxSource").value === "satellite" && !satKey) $("#ctxKey").focus(); mapContext(); };
+  $("#ctxKeySave").onclick = () => { satKey = $("#ctxKey").value.trim(); stored(KEY, satKey); $("#ctxKey").value = ""; showKey(); toast(satKey ? "Key saved in this browser only" : "Key removed"); mapContext(); }; showKey();
 
   // ---------- city context: OpenStreetMap -> layered commands ----------
   const BUNDLED = [{ file: "context/agra-taj-mahal.osm", minlat: 27.163, minlon: 78.029, maxlat: 27.187, maxlon: 78.056 }];
