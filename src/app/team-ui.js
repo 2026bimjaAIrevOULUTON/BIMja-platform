@@ -79,7 +79,7 @@ export function installTeamUI({ bus, run, toast, sim }) {
     // stage 2 + 3 in parallel: Surveyor locates and reads the context while the design team models
     status(`Surveyor locating the site · Architect leading ${queues.size} designers in parallel…`);
     const geo = st.find((x) => x.name === "geolocate");
-    const surveyor = (async () => { await as(M("surveyor"), "geolocate", geo.args); await sim.mapContext({ imagery: true, radius_m: id === "burj" ? 900 : dc ? 700 : 500 }); })();
+    const surveyor = (async () => { await as(M("surveyor"), "geolocate", geo.args); await sim.mapContext({ imagery: "osm", radius_m: id === "burj" ? 900 : dc ? 700 : 500 }); })();
     for (const t of types) await exec(ownerFor(t), t);
     for (const f of fams) await exec(M("architect"), f);
     await Promise.all([surveyor, ...[...queues].map(([m, list]) => lane(m, list, gap))]);

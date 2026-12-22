@@ -2,7 +2,7 @@
 // buildings) under it, put the real sun in the sky for any date and time with shadows, play a day, and run the
 // solar study (sun hours, kWh/m², ground shadow) with an exposure heatmap on the model.
 import * as THREE from "three";
-import { tilesAround, overpassQuery, osmBuildings } from "../geo/context.js";
+import { tilesAround, sharperTiles, nasaDay, NASA_TILES, overpassQuery, osmBuildings } from "../geo/context.js";
 import { parseOSM, cityLayers } from "../geo/osm-city.js";
 import { installNorthUI } from "./north-ui.js";
 import { LIVE_SOURCES, weatherUrl, airUrl, quakesUrl, normalizeWeather, normalizeAir, normalizeQuakes } from "../twin/live.js";
@@ -35,41 +35,78 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   // ---------- map context ----------
   const KEY = "bimja.esri", stored = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* storage blocked: this visit only */ } return null; };
   let satKey = stored(KEY) || ""; if (stored("bimja.ground") === "off") $("#ctxImagery").checked = false; // a person who turned the online map off keeps it off
-  const wanted = () => $("#ctxImagery").checked && ($("#ctxSource").value === "satellite" ? "satellite" : true);
-  const showKey = () => { $("#ctxKeyRow").hidden = $("#ctxSource").value !== "satellite"; $("#ctxKey").placeholder = satKey ? "ArcGIS key saved in this browser" : "Your ArcGIS key"; };
-  let round = 0;
+  const SOURCES = ["satellite", "sentinel", "nasa", "osm"], chosen = stored("bimja.source"); if (SOURCES.includes(chosen)) $("#ctxSource").value = chosen;
+  const wanted = () => $("#ctxImagery").checked && $("#ctxSource").value;
+  const showKey = () => { $("#ctxKeyRow").hidden = $("#ctxSource").value !== "satellite"; $("#ctxKey").placeholder = satKey ? "ArcGIS key saved in this browser" : "Your ArcGIS key, for sharp pictures"; };
+  const say = (t) => { $("#ctxInfo").textContent = t; };
+  let round = 0, reading = null;
+  const groundMat = (lift = 0) => new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 32 - lift }); // behind site lines a few cm above it, also from far away
+  const addGround = (geom, mat) => { geom.computeVertexNormals(); const m = new THREE.Mesh(geom, mat); m.receiveShadow = true; m.userData.context = true; tileGroup.add(m); };
+  const clearGround = () => { for (const m of tileGroup.children) { m.material.map?.dispose(); m.material.dispose(); m.geometry.dispose(); } tileGroup.clear(); };
+  /** Lays tiles down; resolves with how many arrived. */
+  const layTiles = (tiles, y, mine, lift = 0) => Promise.all(tiles.map((t) => new Promise((done) => {
+    const geom = new THREE.BufferGeometry(); const P = [t.nw, t.ne, t.se, t.sw].map(([x, n]) => [x, y, -n]);
+    geom.setAttribute("position", new THREE.Float32BufferAttribute([...P[0], ...P[3], ...P[1], ...P[1], ...P[3], ...P[2]], 3)); geom.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0], 2));
+    const mat = groundMat(lift); if (lift) mat.visible = false; addGround(geom, mat);
+    loader.load(t.url, (tex) => { if (mine !== round) { tex.dispose(); return done(0); } tex.colorSpace = THREE.SRGBColorSpace; mat.map = tex; mat.visible = true; mat.needsUpdate = true; done(1); }, undefined, () => done(0));
+  }))).then((n) => n.reduce((a, b) => a + b, 0));
+
+  /** Draws one ground picture and says what it is: source, date and size of a pixel. A source that gives nothing hands over to the next, so the ground is never blank without a reason. */
+  async function drawGround(source, g, radius_m, y0, mine, credit) {
+    const live = () => mine === round, next = async (to, why) => { if (!live()) return; toast(why); clearGround(); await drawGround(to, g, radius_m, y0, mine, credit); };
+    if (source === "satellite" && !satKey) source = "sentinel";
+    if (source === "sentinel") {
+      say("Looking for the latest clear satellite picture…"); reading = new AbortController(); const { signal } = reading, slow = setTimeout(() => reading?.signal === signal && reading.abort(), 60000);
+      try {
+        const S = await import("../geo/sentinel.js"), pic = await S.latestPicture(g, Math.min(5000, Math.max(1500, radius_m)), { signal }); if (!live()) return;
+        const c = document.createElement("canvas"); c.width = pic.width; c.height = pic.height; c.getContext("2d").putImageData(new ImageData(pic.rgba, pic.width, pic.height), 0, 0);
+        const D = S.drape(pic, g), n = D.cells + 1, index = []; for (let j = 0; j < D.cells; j++) for (let i = 0; i < D.cells; i++) { const a = j * n + i; index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+        const geom = new THREE.BufferGeometry(); geom.setAttribute("position", new THREE.Float32BufferAttribute(D.positions.flatMap(([x, y]) => [x, y0, -y]), 3)); geom.setAttribute("uv", new THREE.Float32BufferAttribute(D.uvs.flat(), 2)); geom.setIndex(index);
+        const mat = groundMat(); mat.map = new THREE.CanvasTexture(c); mat.map.colorSpace = THREE.SRGBColorSpace; addGround(geom, mat);
+        credit(`Satellite ${pic.date}, 10 m per pixel`); credit(pic.attribution);
+        say(`Sentinel-2, taken ${pic.date}, 10 m per pixel${pic.hidden_pct > 2 ? `, ${pic.hidden_pct}% under cloud or shadow` : ""}. It shows roads, fields and large buildings, not small ones. ${satKey ? "" : "Add a free ArcGIS key for sharp pictures. "}Not survey accurate.`);
+      } catch (e) { if (live()) await next("osm", `Satellite picture: ${signal.aborted ? "it took too long" : e.message}. Showing the street map.`); } finally { clearTimeout(slow); }
+      return;
+    }
+    if (source === "nasa") {
+      for (const ago of [1, 2, 3]) { const date = nasaDay(ago), T = tilesAround(g, Math.max(NASA_TILES.minRadius, radius_m), null, { nasaDate: date }); say("Reading NASA’s picture…"); const n = await layTiles(T.tiles, y0, mine); if (!live()) return; if (!n) { clearGround(); continue; }
+        credit(`${date}, 250 m per pixel`); credit(T.attribution); say(`NASA, taken ${date}, 250 m per pixel. The newest daily picture of the region: weather, smoke, floods. Far too coarse to see a building.`); return; }
+      return next("osm", "NASA’s picture did not load. Showing the street map.");
+    }
+    const sat = source === "satellite", T = tilesAround(g, radius_m, null, { satelliteKey: sat ? satKey : null }); say(sat ? "Reading Esri’s satellite pictures…" : "Reading the street map…"); credit(T.attribution);
+    const n = await layTiles(T.tiles, y0, mine); if (!live()) return;
+    if (!n) { credit(null); if (sat) return next("sentinel", "Esri’s pictures did not load. Check your ArcGIS key. Showing the latest open satellite picture."); say("The street map did not load. Check your connection."); return toast("The map did not load. Check your connection."); }
+    if (!sat) return say("OpenStreetMap: a drawn street map, not a photograph. Not survey accurate.");
+    const px = (z) => ((156543.03392 * Math.cos((g.location.lat * Math.PI) / 180)) / 2 ** z).toFixed(1), tell = (z) => say(`Esri World Imagery, shown at up to ${px(z)} m per pixel. Not live: Esri mixes dates, often one to several years old. Not survey accurate.`); tell(T.zoom);
+    if (T.zoom === 18) { const near = await sharperTiles(g, Math.min(radius_m, 250), 19, satKey); if (live() && near.length && (await layTiles(near, y0 + 0.01, mine, 8)) && live()) tell(19); }
+  }
+
   async function mapContext({ imagery = wanted(), buildings = $("#ctxBuildings").checked, radius_m = +$("#ctxRadius").value || 500 } = {}) {
-    const mine = ++round, credits = [], credit = (t) => { if (mine !== round) return; if (t && !credits.includes(t)) credits.push(t); $("#mapAttribution").innerHTML = credits.map((c) => esc(c).replace(/^Powered by Esri/, 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>')).join(" · "); $("#mapAttribution").hidden = !credits.length; };
-    for (const m of tileGroup.children) { m.material.map?.dispose(); m.material.dispose(); m.geometry.dispose(); } tileGroup.clear(); bldGroup.clear(); $("#mapAttribution").hidden = true; if (imagery === "satellite" && !satKey) imagery = false; const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };
-    const y0 = Math.min(ground(), 0) - 0.06; let nT = 0, nB = 0;
-    if (imagery) { const T = tilesAround(g, radius_m, null, { satelliteKey: imagery === "satellite" ? satKey : null }); let failed = 0; for (const t of T.tiles) {
-      const geom = new THREE.BufferGeometry(); const P = [t.nw, t.ne, t.se, t.sw].map(([x, y]) => [x, y0, -y]);
-      geom.setAttribute("position", new THREE.Float32BufferAttribute([...P[0], ...P[3], ...P[1], ...P[1], ...P[3], ...P[2]], 3)); geom.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0], 2)); geom.computeVertexNormals();
-      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 32 }); /* behind site lines a few cm above it, also from far away */ loader.load(t.url, (tex) => { tex.colorSpace = THREE.SRGBColorSpace; mat.map = tex; mat.needsUpdate = true; }, undefined, () => { if (mine === round && !failed++) toast(imagery === "satellite" ? "The satellite pictures did not load. Check your ArcGIS key and your connection." : "The map did not load. Check your connection."); });
-      const m = new THREE.Mesh(geom, mat); m.receiveShadow = true; m.userData.context = true; tileGroup.add(m); nT++; }
-      credit(T.attribution); viewer.grid.visible = false; }
-    else viewer.grid.visible = true;
+    const mine = ++round, credits = [], credit = (t) => { if (mine !== round) return; if (t === null) credits.length = 0; else if (t && !credits.includes(t)) credits.push(t); $("#mapAttribution").innerHTML = credits.map((c) => esc(c).replace(/^Powered by Esri/, 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>')).join(" · "); $("#mapAttribution").hidden = !credits.length; };
+    reading?.abort(); reading = null; clearGround(); bldGroup.clear(); $("#mapAttribution").hidden = true; say(""); const g = geo(); if (!g?.location) return { imagery: 0, buildings: 0 };
+    const y0 = Math.min(ground(), 0) - 0.06; let nB = 0; viewer.grid.visible = !imagery;
+    const drawn = imagery ? drawGround(imagery === true ? "osm" : imagery, g, radius_m, y0, mine, credit) : null;
     if (buildings) {
       try { const b = new THREE.Box3().setFromObject(viewer.auth); const ex = b.isEmpty() ? null : [b.min.x, -b.max.z, b.max.x, -b.min.z];
         const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: overpassQuery(g, radius_m) }) }); if (!res.ok) throw new Error(`Overpass ${res.status}`);
-        const found = await res.json(); if (mine !== round) return { imagery: nT, buildings: 0 }; // asked again meanwhile
+        const found = await res.json(); if (mine !== round) return { imagery: 0, buildings: 0 }; // asked again meanwhile
         const list = osmBuildings(found, g, { exclude: ex }); const mat = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, roughness: 0.9, transparent: true, opacity: 0.92 });
         for (const bd of list) { const sh = new THREE.Shape(bd.outline.map(([x, y]) => new THREE.Vector2(x, y))); const geom = new THREE.ExtrudeGeometry(sh, { depth: bd.height_m - bd.min_height_m, bevelEnabled: false });
           geom.rotateX(-Math.PI / 2); const m = new THREE.Mesh(geom, mat); m.position.y = y0 + bd.min_height_m; m.castShadow = m.receiveShadow = true; m.userData.context = true; bldGroup.add(m); nB++; }
         credit("© OpenStreetMap contributors");
       } catch (e) { toast(`OSM buildings: ${e.message}`); }
     }
-    if (sunOn) applySun(); return { imagery: nT, buildings: nB };
+    await drawn; if (mine === round && sunOn) applySun(); return { imagery: tileGroup.children.length, buildings: nB };
   }
   bus.register("map_context", (a, cmd) => {
-    const imagery = a.imagery === "satellite" ? "satellite" : a.imagery !== false;
-    if (imagery === "satellite" && !satKey) throw Object.assign(new Error("Satellite pictures need the person's own ArcGIS key: they enter it in the app under Location, context and climate, Map context. Never ask for it in a chat or put it in a command."), { code: "unavailable" });
-    $("#ctxImagery").checked = !!imagery; $("#ctxSource").value = imagery === "satellite" ? "satellite" : "osm"; $("#ctxBuildings").checked = !!a.buildings; $("#ctxRadius").value = a.radius_m ?? 500; showKey(); // locating the project again keeps this choice
+    const imagery = a.imagery === false ? false : SOURCES.includes(a.imagery) ? a.imagery : $("#ctxSource").value;
+    if (typeof a.imagery === "string" && !SOURCES.includes(a.imagery)) throw Object.assign(new Error(`imagery is true, false or one of ${SOURCES.join(", ")}`), { code: "bad_arg" });
+    $("#ctxImagery").checked = !!imagery; if (imagery) $("#ctxSource").value = imagery; $("#ctxBuildings").checked = !!a.buildings; $("#ctxRadius").value = a.radius_m ?? 500; showKey(); // locating the project again keeps this choice
     if (!imagery) stored("bimja.ground", "off"); else if (!cmd?.actor || cmd.actor === "human") stored("bimja.ground", ""); // off is kept whoever asks; only a person turns it back on for later visits
-    mapContext(); return { requested: true, imagery, buildings: !!a.buildings };
+    mapContext(); return { requested: true, imagery, buildings: !!a.buildings, ...(imagery === "satellite" ? { sharp: !!satKey } : {}) };
   }, { kind: "view" });
   $("#ctxImagery").onchange = () => { stored("bimja.ground", $("#ctxImagery").checked ? "" : "off"); mapContext(); }; $("#ctxBuildings").onchange = () => mapContext();
-  $("#ctxSource").onchange = () => { showKey(); if (!$("#ctxImagery").checked) return; if ($("#ctxSource").value === "satellite" && !satKey) $("#ctxKey").focus(); mapContext(); };
+  $("#ctxSource").onchange = () => { const v = $("#ctxSource").value; stored("bimja.source", v); showKey(); if (!$("#ctxImagery").checked) return; mapContext(); if (v === "nasa" && geo()?.location) run("camera", { center: [0, 0], radius: 40000, top: true }); };
   $("#ctxKeySave").onclick = () => { satKey = $("#ctxKey").value.trim(); stored(KEY, satKey); $("#ctxKey").value = ""; showKey(); toast(satKey ? "Key saved in this browser only" : "Key removed"); mapContext(); }; showKey();
 
   // ---------- city context: OpenStreetMap -> layered commands ----------
