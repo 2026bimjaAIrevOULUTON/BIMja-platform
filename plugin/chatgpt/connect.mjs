@@ -51,9 +51,10 @@ function connect({ tunnelId, key }) {
     const check = await step(["doctor", "--profile", PROFILE, "--explain"]);
     if (check.code) { note(check.out.split(/\r?\n/).slice(-8).join("\n")); secret = ""; return set("failed", "The check failed, so nothing was connected. A 401 or 403 means the key lacks the Tunnels permission (Read and Use)."); }
     child = spawn(tunnel, ["run", "--profile", PROFILE], { env, windowsHide: true }); const mine = child;
-    child.stdout.on("data", note); child.stderr.on("data", note);
+    // Whole lines only: a chunk can end in the middle of the key, and a half key would pass the blanking.
+    for (const stream of [child.stdout, child.stderr]) { let held = ""; stream.on("data", (d) => { held += d; const cut = held.lastIndexOf("\n"); if (cut >= 0) { note(held.slice(0, cut)); held = held.slice(cut + 1); } }); stream.on("end", () => { if (held) note(held); held = ""; }); }
     child.on("error", (e) => note(e.message));
-    child.on("close", (code) => { if (child === mine) child = null; secret = ""; set(state === "stopping" ? "idle" : code ? "failed" : "idle", state === "stopping" ? "Disconnected." : `The tunnel stopped (exit ${code}).`); });
+    child.on("close", (code) => { if (child === mine) child = null; setImmediate(() => { if (!child) secret = ""; }); set(state === "stopping" ? "idle" : code ? "failed" : "idle", state === "stopping" ? "Disconnected." : `The tunnel stopped (exit ${code}).`); });
     set("running", "Tunnel running. Leave the start window open.");
   })();
 }
