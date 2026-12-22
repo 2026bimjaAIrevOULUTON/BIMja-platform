@@ -5,8 +5,8 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
-import { landmarkProject } from "../src/app/landmarks.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
+import { study } from "./fixtures/mass-studies.js";
 import { unzip } from "../src/coord/zip.js";
 
 mkdirSync("dist-test", { recursive: true });
@@ -57,11 +57,11 @@ assert.equal(usPlan.shown, "A-101"); assert.ok(us.run("drawing", { sheet: usPlan
 const ind = house("is-nbc"); ind.run("sheets_auto", {}); const inPlan = ind.run("register", {}).data.sheets.find((s) => s.kind === "plan");
 assert.ok(ind.run("drawing", { sheet: inPlan.id, format: "svg" }).data.svg.includes("Area statement"), "IS/NBC plans carry an area statement");
 
-// landmarks get drawings too (masses: cut + hidden lines)
+// free-form solids get drawings too (masses: cut + hidden lines)
 await (await import("../src/author/kernel.js")).loadKernel();
-const L = installCore(new Bus()); const lp = landmarkProject("taj");
-L.execute({ name: "load_project", args: { project: lp.project }, actor: "human" }); assert.ok(L.execute({ name: "script", args: { commands: lp.landmark.commands }, actor: "human", apply: true }).ok, "Taj builds");
-L.execute({ name: "drawing_setup", args: { project_code: "TAJ" }, actor: "human" }); assert.equal(L.execute({ name: "sheets_auto", args: {}, actor: "human" }).data.sheets, 8); // the Taj defines three plan levels; plus isometric
+const L = installCore(new Bus()); const lp = study("pavilion");
+L.execute({ name: "load_project", args: { project: lp.project }, actor: "human" }); assert.ok(L.execute({ name: "script", args: { commands: lp.commands }, actor: "human", apply: true }).ok, "the pavilion builds");
+L.execute({ name: "drawing_setup", args: { project_code: "PAV" }, actor: "human" }); assert.equal(L.execute({ name: "sheets_auto", args: {}, actor: "human" }).data.sheets, 7); // two plan levels; plus isometric
 const t0 = performance.now(); const el = L.execute({ name: "drawing", args: { sheet: L.extra.docs.sheets.find((s) => s.kind === "elevations").id, format: "svg" }, actor: "human" }).data;
-assert.ok((el.svg.match(/<line /g) || []).length > 800, "Taj elevations have the dome, chhatris and minarets"); assert.ok(el.svg.includes("Credit: Taj Mahal"));
-console.log(`ok docs: ISO 19650 naming + S/A revisions, US NCS A-101, IS/NBC area statement, deterministic publish, Taj elevations ${Math.round(performance.now() - t0)} ms`);
+assert.ok((el.svg.match(/<line /g) || []).length > 200, "elevations have the dome and corner towers"); assert.ok(el.svg.includes("Credit: Test study"));
+console.log(`ok docs: ISO 19650 naming + S/A revisions, US NCS A-101, IS/NBC area statement, deterministic publish, pavilion elevations ${Math.round(performance.now() - t0)} ms`);

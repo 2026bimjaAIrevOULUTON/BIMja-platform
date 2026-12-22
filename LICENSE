@@ -47,7 +47,7 @@ Software and, where that person works for an organisation, that organisation.
    terms allow on GitHub itself and grants nothing more under this licence.
 
 4. Third-party components and data
-   Third-party software, fonts, data and sample models listed in NOTICE stay
+   Third-party software, fonts, data and test models listed in NOTICE stay
    under their own licences and terms, and nothing in this licence restricts
    the rights you have under them. This includes the render worker in
    tools/render/, which is licensed separately under GPL-3.0-or-later (see

@@ -39,7 +39,7 @@ The figures below come from the sample house. They are illustrative and not engi
 | Modelling and geometry | `01-modelling.json` | `family`, `place`, `mass`, `sweep`, `query`, `export_ifc` | IFC4 with a placed parametric family, canopy and kerb |
 | Structure, stairs, pitched roof and presentation | `16-structure-and-presentation.json` | `column`, `beam`, `stair`, `pitched_roof`, `copy`, `rotate`, `schedule {kind: "column"}`, `scene`, `scenes`, `export_ifc` | IFC4 with IfcColumn, IfcBeam, IfcStair and IfcRoof; a column schedule; three presentation scenes saved in the project |
 | Coordination | `02-coordination.json` | `mass` (discipline S), `federation`, `clash_model`, `export_ifc {discipline}` | One IFC per discipline; 3 column/wall clashes with locations and volumes |
-| Construction documentation | `tests/cd.mjs` (G+2 frame building in `src/app/cd-sample.js`) | `drawing_setup`, `drawing_pack {pack: "construction" \| "submission"}`, `standards_check`, `drawing` | Cover, general notes, plans, RCPs, sections, stairs, schedules, details, foundation, framing, column schedule, BBS, SLD, risers, per-line isometrics, spools; UP 2026 submission set; zero standards errors |
+| Construction documentation | `tests/cd.mjs` (G+2 frame building in `tests/fixtures/cd-house.js`) | `drawing_setup`, `drawing_pack {pack: "construction" \| "submission"}`, `standards_check`, `drawing` | Cover, general notes, plans, RCPs, sections, stairs, schedules, details, foundation, framing, column schedule, BBS, SLD, risers, per-line isometrics, spools; UP 2026 submission set; zero standards errors |
 | Drawings | `03-drawings.json` | `drawing_setup`, `sheets_auto`, `register`, `@drawings`, `publish` | ISO 19650 numbered PDF and DXF sheets (plan, elevations, sections, schedules), published S2 |
 | 4D and 5D | `04-4d-5d.json` | `auto_sequence`, `timeline`, `cost`, `estimate` | Linked sequence; estimate from model quantities (INR 766,751) |
 | Project controls | `05-project-controls.json` | `calendar`, `schedule_baseline`, `progress`, `cpm`, `schedule_check`, `evm`, `delay_risk`, `controls_report` | Critical path on working time, DCMA 14-point (10/14), SPI 0.53 / CPI 0.96, P80 finish, HTML and Excel dashboard |
@@ -66,7 +66,7 @@ These capabilities have commands but no runnable example here, because they need
 | Revit | `revit_*` (17 commands) through the BIMja Bridge add-in | `revit/README.md`, `tests/revit.mjs` |
 | Rendering and 4D video | `render_profile`, `material_assign`, `camera_path`, `render_4d`, `render_manifest` | `docs/RENDERING.md`, `tests/render.mjs` |
 | City context, live sensors | `city_plan`, `sensor`, `feed`, `live_data` | `tests/city.mjs`, `tests/mqtt.mjs` |
-| Large projects | the data-centre pilot (about 1,900 commands, 34 drafted sheets) | `tests/datacentre.mjs` |
+| Large projects | a data hall (710 elements, 10 drafted sheets) | `tests/data-hall.mjs` |
 | Team server | accounts, roles, audit, live updates, Power BI keys | `docs/SERVER.md`, `tests/server.mjs` |
 
 ## How agents work with these capabilities

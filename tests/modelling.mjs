@@ -5,7 +5,7 @@ import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { solidOf } from "../src/author/solids.js";
 import { exportIFC } from "../src/author/ifc-export.js";
-import { SAMPLE_HOUSE, SAMPLE_FRAME } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE, SAMPLE_FRAME } from "./fixtures/house.js";
 
 const bus = installCore(new Bus()); const ex = (name, args = {}) => bus.execute({ name, args, actor: "human", apply: true });
 const ok = (r, what) => { assert.ok(r.ok, `${what}: ${JSON.stringify(r.refusals || r.error)}`); return r.data; };

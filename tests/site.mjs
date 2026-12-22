@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { parseSurvey, parseLAS, parsePLY } from "../src/site/survey.js";
 import { buildTIN, heightGrid, grade } from "../src/site/terrain.js";
 import { terrariumZ } from "../src/app/site-ui.js";
@@ -15,7 +15,7 @@ const mk = () => { const b = installCore(new Bus()); return { b, run: (n, a, act
 const { b, run } = mk(); assert.ok(run("script", { commands: SAMPLE_HOUSE }).ok);
 // samples
 for (const [f, fmt, min] of [["sample-site.csv", "csv", 900], ["sample-site.dxf", "dxf", 700], ["sample-site.xml", "landxml", 590]]) {
-  const r = run("survey_import", { format: fmt, name: f, data: readFileSync(`public/survey/${f}`, "utf8") }); assert.ok(r.ok, `${fmt}: ${JSON.stringify(r.refusals)}`);
+  const r = run("survey_import", { format: fmt, name: f, data: readFileSync(`tests/fixtures/${f}`, "utf8") }); assert.ok(r.ok, `${fmt}: ${JSON.stringify(r.refusals)}`);
   assert.ok(r.data.points >= min && r.data.extent_m[0] > 100 && r.data.levels_m[0] > 500, `${fmt}: ${JSON.stringify(r.data)}`);
 }
 assert.ok(!JSON.stringify(b.log).includes("Easting,Northing"), "the log keeps parsed levels, not the raw file");
@@ -47,7 +47,7 @@ const flat = []; for (let x = -40; x <= 40; x += 2) for (let y = -40; y <= 40; y
 const g = grade(heightGrid(buildTIN(flat), { cell: 0.25 }), { pad: [[-10, -10], [10, -10], [10, 10], [-10, 10]], pad_z: 9, cut_slope: 1, fill_slope: 2 });
 const exact = (1 / 3) * (400 + 484 + Math.sqrt(400 * 484)); assert.ok(Math.abs(g.cut_m3 - exact) / exact < 0.02 && g.fill_m3 < 1e-6, `cut ${g.cut_m3} vs exact ${exact}`);
 // grading the sample site under the house, then IFC with terrain
-run("survey_import", { format: "csv", data: readFileSync("public/survey/sample-site.csv", "utf8") });
+run("survey_import", { format: "csv", data: readFileSync("tests/fixtures/sample-site.csv", "utf8") });
 const gr = run("site_grade", { margin: 2000, cut_slope: 1, fill_slope: 2 }); assert.ok(gr.ok, JSON.stringify(gr.refusals)); assert.ok(gr.data.cut_m3 + gr.data.fill_m3 > 1 && Math.abs(gr.data.ffl_m - gr.data.ground_at_building_m - 0.45) < 1e-6);
 assert.ok(run("site_grade", { pad: [[0, 0], [1000, 0], [1000, 1000]], ffl: 600 }).ok, "explicit pad");
 run("site_grade", {});

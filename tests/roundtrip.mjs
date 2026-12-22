@@ -3,7 +3,7 @@
 import { fileURLToPath } from "node:url";
 import assert from "assert/strict"; import fs from "fs";
 import { Bus } from "../src/core/bus.js"; import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { exportIFC } from "../src/author/ifc-export.js"; import { authoredRecords } from "../src/author/records.js";
 import { createApi, openModel } from "../src/ifc.js"; import { runCheck } from "../src/rules.js";
 const b = installCore(new Bus()); const r = b.execute({ name: "script", args: { commands: SAMPLE_HOUSE } }); assert.ok(r.ok, JSON.stringify(r));

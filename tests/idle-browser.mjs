@@ -17,7 +17,9 @@ const browser = await chromium.launch(); try {
   await quiet("empty app"); await current("empty app");
   const run = (name, args) => p.evaluate(async ([n, a]) => { const r = await bimja.run(n, a, { apply: true }); if (!r.ok) throw Error(JSON.stringify(r.refusals)); }, [name, args]);
   const look = () => p.evaluate(() => __bimjaViewer.renderer.domElement.toDataURL()); let was = await look();
-  const changed = async (what, ms = 1500) => { await p.waitForTimeout(ms); await current(what); const now = await look(); assert.ok(now !== was, `${what}: nothing changed on screen`); was = now; };
+  // a slow machine takes longer over the glide that follows a drag: wait until 0.7 s pass without a drawing (the exact last one comes 0.3 s after the glide)
+  const settled = async (what) => { for (let k = 0, f = (await drawn())[0]; k < 30; k++) { await p.waitForTimeout(700); const g = (await drawn())[0]; if (g === f) return; f = g; } assert.fail(`${what}: still drawing after 20 s`); };
+  const changed = async (what, ms = 1500) => { await p.waitForTimeout(ms); await settled(what); await current(what); const now = await look(); assert.ok(now !== was, `${what}: nothing changed on screen`); was = now; };
   await run("script", { commands: [{ name: "wall", args: { start: [0, 0], end: [8000, 0] } }, { name: "wall", args: { start: [8000, 0], end: [8000, 5000] } }] }); await changed("walls by command");
   const b = await p.locator("#canvas canvas").boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
   await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 120, y + 30, { steps: 8 }); await p.mouse.up(); await changed("orbit"); await p.mouse.wheel(0, 300); await changed("zoom");
@@ -26,8 +28,8 @@ const browser = await chromium.launch(); try {
   await p.evaluate(() => { __bimjaViewer.auth.children[0].material.color.set("#ff0000"); }); await changed("a colour changed without telling the view");
   await p.evaluate(() => { __bimjaViewer.grid.visible = false; }); await changed("the grid hidden without telling the view");
   await p.click("#northPoint"); await p.waitForTimeout(800); assert.equal(Math.abs(Number(await p.locator("#northPoint").getAttribute("data-angle"))), 0, "the north point follows the camera"); was = "";
-  await p.click("#walkBtn"); await changed("walk"); await p.keyboard.down("w"); const at = () => p.evaluate(() => __bimjaViewer.camera.position.toArray()), from = await at(); await p.waitForTimeout(500); await p.keyboard.up("w"); const to = await at(); assert.ok(Math.hypot(...to.map((v, i) => v - from[i])) > 0.2, "W walks"); await current("walk forward");
-  await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 500, y, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(800); await current("look around"); await quiet("standing still");
+  await p.click("#walkBtn"); await changed("walk"); await p.keyboard.down("w"); const at = () => p.evaluate(() => __bimjaViewer.camera.position.toArray()), from = await at(); await p.waitForTimeout(500); await p.keyboard.up("w"); const to = await at(); assert.ok(Math.hypot(...to.map((v, i) => v - from[i])) > 0.2, "W walks"); await settled("walk forward"); await current("walk forward");
+  await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 500, y, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(800); await settled("look around"); await current("look around"); await quiet("standing still");
   await p.keyboard.press("Escape"); await quiet("after all of it"); assert.deepEqual(errors, []);
 } finally { await browser.close(); server.close(); }
 console.log("ok idle: no drawing at rest, and every change shows");

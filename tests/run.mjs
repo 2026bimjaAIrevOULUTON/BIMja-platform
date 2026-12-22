@@ -1,15 +1,12 @@
-// Regression tests on the open sample models. Run: npm test
+// Reading an IFC written by other software: a small part of a house exported from ArchiCAD. Run: npm test
 import { fileURLToPath } from "node:url";
 import fs from "fs"; import assert from "assert/strict";
 import { createApi, openModel } from "../src/ifc.js";
 import { runCheck, quantities } from "../src/rules.js";
 const api = await createApi(fileURLToPath(new URL("../node_modules/web-ifc/", import.meta.url)));
-const cases = [
-  { file: "AC20-FZK-Haus.ifc.txt", elements: 90, storeys: 2, doors: 5, minScore: 80 },
-  { file: "Ifc4_SampleHouse.ifc.txt", elements: 62, storeys: 2, doors: 3, minScore: 80 },
-];
+const cases = [{ file: "other-software.ifc", elements: 7, storeys: 2, doors: 1, minScore: 80 }];
 for (const c of cases) {
-  const m = openModel(api, fs.readFileSync(new URL(`../public/models/${c.file}`, import.meta.url)));
+  const m = openModel(api, fs.readFileSync(new URL(`./fixtures/${c.file}`, import.meta.url)));
   const els = [...m.index.elements.values()];
   assert.equal(m.schema, "IFC4"); assert.equal(els.length, c.elements, `${c.file} element count`);
   assert.equal(m.index.storeys.length, c.storeys);

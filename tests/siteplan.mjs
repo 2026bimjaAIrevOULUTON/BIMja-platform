@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { dxfEntities, sitePlan, classOf, loadCurves } from "../src/site/siteplan.js";
 import { bulgePts } from "../src/site/bulge.js";
 import { dwgEntities } from "../src/site/dwg-map.js";
@@ -42,7 +42,7 @@ assert.equal(dxfEntities("not a dxf").ok, false);
 // --- command, after the survey so both share one origin
 const b = installCore(new Bus()); const run = (n, a) => b.execute({ name: n, args: a, actor: "agent:surveyor", apply: true });
 assert.ok(run("script", { commands: SAMPLE_HOUSE }).ok);
-assert.ok(run("survey_import", { format: "csv", name: "sample-site.csv", data: readFileSync("public/survey/sample-site.csv", "utf8") }).ok);
+assert.ok(run("survey_import", { format: "csv", name: "sample-site.csv", data: readFileSync("tests/fixtures/sample-site.csv", "utf8") }).ok);
 const o = b.extra.site.origin; assert.ok(o, "survey sets the local origin");
 const imp = run("site_plan_import", { format: "dxf", name: "Existing site plan", data: DXF });
 assert.ok(imp.ok, JSON.stringify(imp.refusals));
