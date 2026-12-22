@@ -75,7 +75,7 @@ Put the project in its real place, on real ground.
 **How to use it**
 1. Open **2. Site → Location, context and climate**. Enter latitude and longitude and press **Locate**. BIMja sets the coordinate system and true north.
 2. Press **Build city from OpenStreetMap** to model surrounding roads, buildings, trees and services in layers.
-3. Under **Survey and terrain**, press **Import survey…** (CSV/XYZ points, DXF spot levels and contours, LandXML, LAS point clouds) to build the terrain, and **Import site plan…** to bring in a DWG or DXF site plan with its boundary, setbacks, roads and utilities.
+3. Under **Survey and terrain**, press **Import survey…** (CSV/XYZ points, DXF spot levels and contours, LandXML, LAS point clouds) to build the terrain, and **Import site plan…** to bring in a DWG or DXF site plan with its boundary, setbacks, roads and utilities. **Link DWG…** attaches a DWG like an xref instead: it stays your file, sits at its own coordinates and updates when you save it in CAD.
 4. Press **Grade platform** to form the building platform with cut and fill slopes.
 5. Pick a date and press **Sun and shadows**, **Play day** or **Run solar study**.
 

@@ -38,3 +38,16 @@ export function readDWG(u8) {
   let db; try { db = L.convert(raw); } finally { try { L.dwg_free(raw); } catch { /* already freed */ } }
   return { ok: true, entities: lib.map(db), units: db.header?.INSUNITS ?? db.header?.insUnits ?? null, version: head };
 }
+
+/** The whole database of a DWG, for a linked drawing (src/site/dwg-links.js): layers, blocks, model space, and the path of every DWG it refers to itself. */
+export function readDWGdb(u8) {
+  if (!lib) return readDWG(u8); // says that the reader is loading, or why it could not
+  const head = String.fromCharCode(...u8.slice(0, 6)); if (!/^AC10\d\d/.test(head)) return { ok: false, error: "not a DWG file (no AC10xx version header)" };
+  const { mod, dwg: L } = lib; let raw;
+  try {
+    raw = L.dwg_read_data(u8, mod.Dwg_File_Type.DWG); if (!raw) return { ok: false, error: "DWG could not be read" };
+    const db = L.convert(raw), xrefs = {}, get = (h, k) => { try { return L.dwg_dynapi_entity_data(h, k); } catch { return null; } };
+    for (const h of L.dwg_getall_BLOCK_HEADER(raw)) if (get(h, "blkisxref") || get(h, "xrefoverlaid")) xrefs[String(get(h, "name")).toUpperCase()] = String(get(h, "xref_pname") || "");
+    return { ok: true, db, xrefs, total: L.dwg_getall_entities_in_model_space(raw).length, units: db.header?.INSUNITS ?? null, version: head };
+  } catch (e) { return { ok: false, error: `DWG could not be read: ${e.message}` }; } finally { if (raw) try { L.dwg_free(raw); } catch { /* already freed */ } }
+}
