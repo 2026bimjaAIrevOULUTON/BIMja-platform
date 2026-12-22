@@ -51,7 +51,6 @@
   "dependencies": {
     "@pmndrs/upscaler": "0.3.0",
     "delaunator": "5.1.0",
-    "geotiff": "3.0.5",
     "laz-perf": "^0.0.7",
     "manifold-3d": "3.5.5",
     "oidn-webgpu": "0.6.2",
