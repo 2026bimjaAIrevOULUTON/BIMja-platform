@@ -9,6 +9,12 @@
 - **Settings** holds the ArcGIS key. With a key the ground is Esri's satellite picture; without one it is the OpenStreetMap street map (was: Sentinel-2). The free Sentinel-2 picture (10 m) and NASA's daily picture are choices under Site, Map context. A key Esri refuses falls back to the street map.
 - Not tried on a real map service from the build container (blocked there); the map tests use stand-ins. Not tried with a very heavy IFC.
 
+## Update: 22 December 2026 (the app rests when nothing changes)
+
+- **Drawing.** The 3D view was drawn 60 times a second even when empty and untouched. It is now drawn only when the camera, the model or a setting changes (`src/draw-loop.js`), and not in a hidden tab. While the view moves, a graphics chip that cannot keep up gets a coarser picture, and the full one as it stops. Gates: `tests/draw-loop.mjs`, `tests/idle-browser.mjs`.
+- **For code that changes the view:** call `viewer.touch()` (any command does it by itself; a change nobody told about is found within about a second). For an overlay that follows the camera use `viewer.onFrame(fn)`, not a loop of its own.
+- **Usage stats** are sent without an analytics library (335 KB less to load on the live app): the same anonymous counts, in one request every ten seconds at most.
+
 ## Update: 21 December 2026 (faster agent work, direct connection)
 
 - **Speed.** A single command from an agent took 3.8 s with 2,000 walls in the model (Chromium, 4-core container); it now takes 7 ms. The view, schedules and lists redraw once for a burst of commands; wall joins use lookups instead of rescanning the model; a command copies only what it changed; unchanged solids keep their geometry; a heavy view that is not moving is drawn now and then instead of on every frame. `tests/link.mjs` checks that results are byte-identical.

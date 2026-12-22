@@ -330,7 +330,8 @@ async function run(name, args = {}, opts = {}) {
   const h = bus.handlers.get(name); if (h && h.kind !== "write" && !NO_VIEW.has(name)) bus.flush();
   const r = bus.execute({ name, args, actor: opts.actor || "human", dry_run: opts.dry_run, apply: opts.apply, rev: opts.rev, session: opts.session, id: opts.id });
   if (!opts.actor || opts.actor === "human") bus.flush();
-  if (r.ok && r.data && typeof r.data.then === "function") { try { r.data = await r.data; } catch (e) { return { ok: false, rev: bus.rev, changed: [], refusals: [{ code: typeof e.code === "string" ? e.code : "bad_arg", message: e.message }] }; } }
+  viewer.touch(); // a command may change what is seen; the view draws only when told or when it finds a change itself
+  if (r.ok && r.data && typeof r.data.then === "function") { try { r.data = await r.data; viewer.touch(); } catch (e) { return { ok: false, rev: bus.rev, changed: [], refusals: [{ code: typeof e.code === "string" ? e.code : "bad_arg", message: e.message }] }; } }
   return r;
 }
 let authoredDirty = true, drawn = null, kernelUp = false; kernelReady.then(() => { kernelUp = true; if (drawn) refreshAuthored(true); });
@@ -413,6 +414,10 @@ installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
 import("./app/server-ui.js").then((m) => m.installServerUI({ bus, toast })).catch((e) => console.warn("team server section unavailable:", e.message)); // off the first load
+{ // Connect ChatGPT: only when opened with the local companion's private link (plugin/chatgpt/connect.mjs); the link leaves the address bar at once
+  const m = /[#&]chatgpt=(ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+)/.exec(location.hash);
+  if (m) { history.replaceState(null, "", location.pathname + location.search); import("./app/chatgpt-connect.js").then((x) => x.installChatgptConnect({ link: m[1], toast })).catch((e) => toast(e.message)); }
+}
 { // Agent chat loads on first use (click, Ctrl/⌘+J, or the companion connecting), so it costs nothing on first load
   const fab = document.createElement("button"); fab.id = "agentChatBtn"; fab.className = "btn agents"; fab.title = "Chat with the agent (Ctrl/⌘+J)"; fab.textContent = "Agent";
   fab.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:60"; document.body.appendChild(fab);

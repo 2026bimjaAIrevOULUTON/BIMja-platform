@@ -79,9 +79,7 @@ export function installLayoutUI({ bus, viewer, run, toast, state, select }) {
   // ---------- view cube: turns with the camera; a face gives that view ----------
   const cube = $("#viewPresets .vc"); let was = "";
   const sync = () => { const e = viewer.camera.matrixWorldInverse.elements, t = `matrix3d(${[e[0], -e[1], e[2], 0, -e[4], e[5], -e[6], 0, e[8], -e[9], e[10], 0, 0, 0, 0, 1].map((v) => +v.toFixed(4)).join(",")})`; if (t !== was) cube.style.transform = was = t; };
-  if (viewer.onFrame) viewer.onFrame(sync);
-  else { const r = viewer.renderer, draw = r.render.bind(r); r.render = (s, c) => { draw(s, c); if (c === viewer.camera) sync(); }; } // until the viewer tells of each drawn frame itself
-  sync();
+  viewer.onFrame(sync); // after each drawn frame: the cube needs no loop of its own
 
   // ---------- the tools of the phase, in one menu ----------
   const menu = $("#phaseMenu"), tabBtn = (t) => $(`#subtabs button[data-tab="${t}"]`);
