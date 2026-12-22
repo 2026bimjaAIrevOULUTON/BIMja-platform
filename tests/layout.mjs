@@ -15,4 +15,9 @@ const rows = projectRows(ifc, own); assert.equal(rows.length, 4); assert.deepEqu
 const walls = classData(rows.filter((r) => r.ifc)), set = (n) => walls.find((s) => s.set === n).props, prop = (s, n) => set(s).find((p) => p.name === n);
 assert.equal(prop("Pset_WallCommon", "IsExternal").filled, 2); assert.equal(prop("Pset_WallCommon", "FireRating").filled, 1); assert.deepEqual(prop("Qto", "Length").values, [4.123]); assert.equal(prop("Identity", "Material").filled, 1, "an empty material is not counted");
 const stair = classData(rows.filter((r) => r.cls === "IfcStair")); assert.deepEqual(stair.find((s) => s.set === "Parameters").props.map((p) => p.name), ["riser", "going"]);
+// a placed family shows its family's parameters and property sets; a value set on the element itself wins
+{ const fam = { elements: { U1: { id: "U1", kind: "mass", ifc_class: "IfcElectricFlowStorageDevice", family: "UPS", params: { Rating_kVA: 600 } }, U2: { id: "U2", kind: "mass", ifc_class: "IfcElectricFlowStorageDevice", family: "UPS" } },
+    families: { UPS: { parameters: { Rating_kVA: 500, Model: "X9" }, psets: { Pset_ManufacturerTypeInformation: { Manufacturer: "Acme" } } } } };
+  const d = classData(projectRows(null, fam)), get = (s, n) => d.find((x) => x.set === s).props.find((p) => p.name === n);
+  assert.deepEqual(get("Parameters", "Rating_kVA").values.sort(), [500, 600]); assert.equal(get("Parameters", "Model").filled, 2); assert.equal(get("Pset_ManufacturerTypeInformation", "Manufacturer").filled, 2); assert.equal(get("Identity", "Type").values[0], "Family: UPS"); }
 console.log("ok layout: disciplines from IFC classes, opened and modelled elements in one tree, class data with fill counts");

@@ -24,7 +24,7 @@ export function projectRows(ifcModel, authored) {
   if (ifcModel) for (const e of ifcModel.index.elements.values()) rows.push({ id: e.id, name: e.name, cls: e.ifcClass, disc: disciplineOfClass(e.ifcClass), where: e.storey, type: e.type, gid: e.globalId, ifc: e });
   for (const e of Object.values(authored?.elements || {})) {
     const cls = e.ifc_class || { wall: "IfcWall", floor: "IfcSlab", door: "IfcDoor", window: "IfcWindow", room: "IfcSpace", roof: "IfcRoof" }[e.kind] || "IfcBuildingElementProxy";
-    rows.push({ id: e.id, name: e.name || e.mark || e.id, cls, disc: disciplineOfClass(cls, e.discipline), where: e.level, type: e.type || e.type_name, gid: e.id, own: e });
+    rows.push({ id: e.id, name: e.name || e.mark || e.id, cls, disc: disciplineOfClass(cls, e.discipline), where: e.level, type: e.type || e.type_name || (e.family && `Family: ${e.family}`), gid: e.id, own: e, fam: authored.families?.[e.family] });
   }
   return rows;
 }
@@ -35,7 +35,8 @@ export function classData(rows) {
   for (const r of rows.slice(0, 5000)) {
     add("Identity", "Name", r.name); add("Identity", "Type", r.type); add("Identity", "Storey or level", r.where);
     if (r.ifc) { add("Identity", "Material", r.ifc.materials.join(", ")); for (const [n, p] of Object.entries(r.ifc.psets)) for (const [k, v] of Object.entries(p)) add(n, k, v); for (const [n, p] of Object.entries(r.ifc.quantities)) for (const [k, v] of Object.entries(p)) add(n, k, v); }
-    if (r.own) { add("Identity", "Material", r.own.material); add("Identity", "Mark", r.own.mark); for (const [k, v] of Object.entries(r.own.params || {})) add("Parameters", k, v); for (const k of ["height", "thickness", "width", "depth", "length"]) add("Dimensions", k, r.own[k]); }
+    if (r.own) { add("Identity", "Material", r.own.material); add("Identity", "Mark", r.own.mark); for (const [k, v] of Object.entries({ ...(r.fam?.parameters || {}), ...(r.own.parameters || {}), ...(r.own.params || {}) })) add("Parameters", k, v); // a placed family carries its family's data; its own values win
+      for (const [n, p] of Object.entries(r.fam?.psets || {})) for (const [k, v] of Object.entries(p || {})) add(n, k, v); for (const k of ["height", "thickness", "width", "depth", "length"]) add("Dimensions", k, r.own[k]); }
   }
   return Object.entries(sets).map(([set, props]) => ({ set, props: Object.entries(props).map(([name, p]) => ({ name, filled: p.n, values: [...p.values] })) }));
 }
