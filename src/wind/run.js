@@ -1,5 +1,5 @@
 // Runs a wind tunnel job: in a worker in the browser (the page stays usable and sees the air move), inline in Node.
-import { setupTunnel, runTunnel, windLoads, envelope, QUALITY, compass } from "./study.js";
+import { setupTunnel, runTunnel, windLoads, envelope, QUALITY, compass, facesOf } from "./study.js";
 import { northOf } from "../geo/north.js";
 import { cityNear, wallCp, designWind } from "./is875.js";
 import { modelTriangles } from "../docs/mesh.js";
@@ -42,8 +42,8 @@ export async function windStudy(bus, a = {}) {
   const els = await (bus.windScene ? bus.windScene() : modelScene(bus)); if (a.ids) for (const id of a.ids) if (!els.some((e) => e.id === id)) bad(`no element ${id} in the model`); const scene = splitScene(els, a.ids);
   const first = +(a.from_deg ?? 270), froms = Array.from({ length: n }, (_, i) => (first + (i * 360) / n) % 360); const list = [];
   for (const from_deg of froms) { const options = { from_deg, orient_deg: site.orient_deg, terrain, quality: quality === "code" ? "quick" : quality, level0: bus.windLevel0?.() ?? 0, ground: a.ground_m };
-    const sim = quality === "code" ? still(setupTunnel(scene, options)) : await runJob({ ...scene, options }); const loads = windLoads(sim, input, { levels: levelsOf(bus, sim.ground) }); if (quality === "code") { loads.people = null; loads.method = "IS 875 (Part 3): 2015 wall coefficients (Table 5) on the box the building fits in. No air simulation was run."; loads.warnings = loads.warnings.filter((w) => !/cells|tunnel/i.test(w)); loads.quality = { grade: "code only", notes: [] }; } list.push(loads); }
+    const sim = quality === "code" ? still(setupTunnel(scene, options)) : await runJob({ ...scene, options }); const loads = windLoads(sim, input, { levels: levelsOf(bus, sim.ground) }); if (quality === "code") { loads.people = loads.roof = null; for (const x of loads.walls) x.cp_mean = x.cp_low = x.cp_high = null; loads.method = "IS 875 (Part 3): 2015 wall coefficients (Table 5) on the box the building fits in. No air simulation was run."; loads.warnings = loads.warnings.filter((w) => !/cells|tunnel/i.test(w)); loads.quality = { grade: "code only", notes: [] }; } list.push(loads); }
   const worst = n > 1 ? list.reduce((x, y) => (y.base.shear_kn > x.base.shear_kn ? y : x)) : list[0]; return { ...worst, ...(n > 1 ? { envelope: envelope(list) } : {}), assumed };
 }
-const still = (g) => ({ ...g, vel: new Float32Array(3 * g.cells), cp: new Float32Array(g.cells), faces: [], settled: 1 }); // no air: only the code's own values come out
+const still = (g) => { const cp = new Float32Array(g.cells); return { ...g, vel: new Float32Array(3 * g.cells), cp, faces: facesOf(g, cp), settled: 1 }; }; // no air: only the code's own values come out
 export { compass };
