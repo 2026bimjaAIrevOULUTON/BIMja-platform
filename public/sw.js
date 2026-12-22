@@ -1,5 +1,5 @@
 // BIMja service worker: the app keeps working on site without a connection.
-// Pages: network first, falling back to the cached app. Files: cache first (built files have hashed names), filled
+// Pages: network first (always checked with the server, as an older page names files an update removed), falling back to the cached app. Files: cache first (built files have hashed names), filled
 // as they are used, or all at once by "Make available offline" (precache.json lists every built file).
 const RUNTIME = "bimja-runtime-v2";
 self.addEventListener("install", () => self.skipWaiting());
@@ -16,7 +16,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request; if (req.method !== "GET") return; const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return; // map tiles and other sites are not cached here
   if (req.mode === "navigate") {
-    e.respondWith((async () => { try { const r = await fetch(req); const c = await caches.open(RUNTIME); c.put(new URL("./", self.registration.scope).href, r.clone()); return r; } catch { return (await caches.match(new URL("./", self.registration.scope).href)) || (await caches.match(new URL("index.html", self.registration.scope).href)) || Response.error(); } })());
+    e.respondWith((async () => { try { const r = await fetch(req, { cache: "no-cache" }); const c = await caches.open(RUNTIME); c.put(new URL("./", self.registration.scope).href, r.clone()); return r; } catch { return (await caches.match(new URL("./", self.registration.scope).href)) || (await caches.match(new URL("index.html", self.registration.scope).href)) || Response.error(); } })());
     return;
   }
   e.respondWith((async () => { const hit = await caches.match(req); if (hit) return hit; const r = await fetch(req); if (r.ok && (url.pathname.includes("/assets/") || /\.(wasm|png|json|ifc|xml|csv)$/.test(url.pathname))) { const c = await caches.open(RUNTIME); c.put(req, r.clone()); } return r; })());

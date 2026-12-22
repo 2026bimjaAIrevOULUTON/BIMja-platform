@@ -7,6 +7,7 @@
 - **Start screen** closes with ✕ or Esc, and by itself when anything changes the project or an agent starts working.
 - **Apply.** With several changes waiting, applying one made the others fail without a message. They now apply as long as they still do what was shown; otherwise the reason appears. Waiting changes last 2 hours (were 10 minutes). **Apply all** added.
 - **Reload.** The project comes back after a page reload (`src/app/recover.js`, kept in this browser only). An opened IFC file is not kept.
+- **Never a bare page.** The page always checks with the server for its latest version, and if its style or code does not arrive it reloads once, then says what to do. The local app (`npm run dev`) no longer leaves an offline copy behind (`index.html`, `public/sw.js`, `src/app/offline-ui.js`; gate: `tests/shell-browser.mjs`).
 - A site with only a CAD plan or survey is framed by Fit and by the import; an empty plan sheet no longer hides it while an agent works.
 
 ## Update: 21 December 2026 (version 1.3, modelling, presentation and UI refresh)
