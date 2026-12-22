@@ -5,10 +5,10 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { parseP6, parseMSPDI, parseSchedule, stateAt } from "../src/time/schedule.js";
 
-const files = { p6: "public/schedules/sample-house.p6.xml", mspdi: "public/schedules/sample-house.mspdi.xml" };
+const files = { p6: "tests/fixtures/sample-house.p6.xml", mspdi: "tests/fixtures/sample-house.mspdi.xml" };
 const counts = (s) => ({ activities: Object.keys(s.activities).length, wbs: Object.keys(s.wbs).length, links: s.links.length });
 
 // 1. counts vs ifc4d (when it is installed: CI always, locally optional)

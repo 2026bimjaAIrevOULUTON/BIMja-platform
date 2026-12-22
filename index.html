@@ -43,18 +43,6 @@ addEventListener("error", function (e) {
     
     <button class="btn" id="saveProject" title="Save project (.bimja.json)">Save</button>
     <label class="btn" id="openProject" title="Open project (.bimja.json)">Open<input type="file" id="projectFile" accept=".json" hidden></label>
-    <select id="sample" title="Sample models">
-      <option value="">Samples</option>
-      <option value="models/AC20-FZK-Haus.ifc.txt">FZK-Haus (KIT)</option>
-      <option value="models/Ifc4_SampleHouse.ifc.txt">IFC4 Sample House</option>
-      <optgroup label="Landmarks, modelled with BIMja commands">
-        <option value="landmark:pisa">Leaning Tower of Pisa</option>
-        <option value="landmark:taj">Taj Mahal</option>
-        <option value="landmark:fallingwater">Fallingwater</option>
-        <option value="landmark:burj">Burj Khalifa</option>
-        <option value="landmark:vitra">Vitra Fire Station</option>
-      </optgroup>
-    </select>
     <button class="btn primary" id="importBtn" title="Bring a file in: IFC, a BIMja project, drawings, survey, scans and more">Import</button><input type="file" id="file" accept=".ifc" hidden>
     <button class="btn icon" data-tab="log" id="logTab" title="Activity: who did what, and agent proposals" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 3M12 21a9 9 0 110-18 9 9 0 010 18z"/></svg><span id="propCount" class="badge" hidden></span></button>
     <button class="btn icon" id="settingsBtn" title="Settings: map key and map source" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg></button>
@@ -75,10 +63,6 @@ addEventListener("error", function (e) {
       <div id="teamList"></div>
       <h4 class="sec">Responsibility matrix</h4>
       <div id="raci" class="raci"></div>
-      <h4 class="sec">Run the delivery</h4>
-      <div class="note" id="runNote">Pick a sample landmark: the team takes it from brief to handover, each agent working its own stage and discipline at the same time.</div>
-      <div class="row"><select id="runLandmark"><option value="taj">Taj Mahal</option><option value="burj">Burj Khalifa</option><option value="pisa">Leaning Tower of Pisa</option><option value="fallingwater">Fallingwater</option><option value="vitra">Vitra Fire Station</option><option value="dc_shadnagar">Data centre: Shadnagar 120 MW</option><option value="dc_abilene">Data centre: Abilene TX 24 MW (client X pilot)</option></select><button class="btn primary" id="runDelivery">Run with the team</button></div>
-      <div id="runStatus" class="note"></div>
     </div>
     <div data-pane="model" class="pane on">
       <h2 class="pane-title">Model</h2>
@@ -94,7 +78,7 @@ addEventListener("error", function (e) {
       <div class="row"><input id="pinLat" placeholder="Latitude" value="18.5204" style="width:110px"><input id="pinLon" placeholder="Longitude" value="73.8567" style="width:110px"><button class="btn" id="pinSet" title="Paste from a Google Maps pin">Set pin</button></div>
       <div class="row"><button class="btn" id="pinTerrain" title="Open elevation tiles around the pin (AWS Terrain Tiles); needs internet">Terrain from pin</button><span class="note" id="pinStatus"></span></div>
       <h4 class="sec">Survey data</h4>
-      <div class="row"><label class="btn primary">Import survey…<input type="file" id="surveyFile" accept=".csv,.txt,.xyz,.pts,.dxf,.xml,.landxml,.las,.ply,.e57,.laz" hidden></label><select id="surveySample"><option value="">Sample survey</option><option value="sample-site.csv|csv">CSV points</option><option value="sample-site.dxf|dxf">DXF spot levels</option><option value="sample-site.xml|landxml">LandXML TIN</option></select></div>
+      <div class="row"><label class="btn primary">Import survey…<input type="file" id="surveyFile" accept=".csv,.txt,.xyz,.pts,.dxf,.xml,.landxml,.las,.ply,.e57,.laz" hidden></label></div>
       <p class="note">CSV/XYZ (E, N, Z), DXF (points, spot levels, 3D polylines, contours), LandXML, LAS point clouds (ground class used) and PLY. E57/LAZ: convert to LAS first.</p>
       <div id="siteInfo" class="note"></div>
       <h4 class="sec">Site plan (CAD)</h4>
@@ -166,7 +150,6 @@ addEventListener("error", function (e) {
         <button class="tool danger" id="deleteSel" data-ico="delete" title="Delete selected (Del)">Delete</button>
       </div>
       <h4 class="sec">Start from an example</h4>
-      <div class="row"><button class="btn" id="demoHouse">Build a sample house</button><button class="btn" id="demoFrame" title="Columns, beams, a stair and a pitched roof on the sample house">Add frame, stair and pitched roof</button></div>
       <h4 class="sec">Export and check</h4>
       <div class="row"><button class="btn" id="exportIfc">Export IFC4</button><button class="btn" id="exportGlb">Export GLB</button><button class="btn" id="checkAuthored">Handover check</button></div>
       <h4 class="sec">Schedules</h4>
@@ -266,7 +249,7 @@ addEventListener("error", function (e) {
     <div data-pane="4d" class="pane">
       <h2 class="pane-title">4D schedule</h2>
       <h4 class="sec">Schedule</h4>
-      <div class="row"><label class="btn" title="Primavera P6 XML or MS Project XML (MSPDI)">Import P6 / MS Project XML…<input type="file" id="schedFile" accept=".xml" hidden></label><button class="btn" id="sampleSched">Sample P6</button><button class="btn primary" id="auto4d" title="Per level: slab, walls, openings, fit-out, then roof">Auto sequence</button></div>
+      <div class="row"><label class="btn" title="Primavera P6 XML or MS Project XML (MSPDI)">Import P6 / MS Project XML…<input type="file" id="schedFile" accept=".xml" hidden></label><button class="btn primary" id="auto4d" title="Per level: slab, walls, openings, fit-out, then roof">Auto sequence</button></div>
       <div class="note" id="schedSummary">No schedule yet.</div>
       <div class="row"><input id="actName" placeholder="Activity name"><input id="actStart" type="date" value="2026-01-05" style="width:140px"><input id="actDays" type="number" value="5" min="0" title="Duration, days" style="width:60px"></div>
       <div class="row"><label class="note"><input type="checkbox" id="actAfter"> after the picked activity</label><button class="btn" id="actAdd">Add activity</button></div>
@@ -311,7 +294,7 @@ addEventListener("error", function (e) {
       <div class="row"><button class="btn" id="pdfAlign" title="Match the drawing's grid bubbles to the model grids">Align to grids</button><button class="btn" id="pdfShow">Show in 3D</button></div>
       <div class="note" id="pdfInfo">Import a PDF plan. Grid bubbles that match the model's grids align it automatically; otherwise use sheet_align with picked points.</div>
       <h4 class="sec">Drawing packs</h4>
-      <div class="row"><select id="packKind"><option value="construction">Full construction set (CD)</option><option value="submission">Authority submission (UP 2026)</option><option value="data_centre">Data centre</option><option value="building">Building</option><option value="process_plant">Process plant</option><option value="airport">Airport</option><option value="institute">Institute</option><option value="infrastructure">Infrastructure</option><option value="excavation">Excavation</option><option value="heritage">Heritage</option></select><button class="btn primary" id="packAdd">Add drawing pack</button><button class="btn" id="sampleServices" title="Plant room and data hall with chilled water, power, sprinklers and drainage">Services sample</button></div>
+      <div class="row"><select id="packKind"><option value="construction">Full construction set (CD)</option><option value="submission">Authority submission (UP 2026)</option><option value="data_centre">Data centre</option><option value="building">Building</option><option value="process_plant">Process plant</option><option value="airport">Airport</option><option value="institute">Institute</option><option value="infrastructure">Infrastructure</option><option value="excavation">Excavation</option><option value="heritage">Heritage</option></select><button class="btn primary" id="packAdd">Add drawing pack</button></div>
       <p class="note">Each pack adds only the sheets the model can fill: services by discipline, coordinated services with clashes ringed, isometrics, spools, builder's work, plant, containment, single-line diagrams, whitespace, equipment and fire strategy.</p>
       <h4 class="sec">Issue</h4>
       <div class="row"><select id="publishStatus"></select><button class="btn primary" id="publishBtn">Publish (PDF + DXF + Excel)</button><button class="btn" id="asBuilt" title="Re-issue every sheet with status CR (as constructed)">Issue as-built</button><button class="btn" id="stdCheck" title="Check every sheet against the drafting standard: paper, frame, title block, line widths, lettering, scale, numbering, north point, completeness">Check standards</button></div>
@@ -403,7 +386,6 @@ addEventListener("error", function (e) {
     <div id="loading" hidden><div class="spinner"></div><span id="loadingText">Loading…</span></div>
     <div id="drop" hidden>Drop an .ifc file</div>
     <div id="ghosts"></div>
-    <div id="credit" hidden></div>
     <div id="sheetPreview" hidden><div class="sp-bar"><b id="spTitle"></b><span class="grow"></span><button class="btn" id="spPdf">PDF</button><button class="btn" id="spDxf">DXF</button><button class="btn icon" id="spClose" aria-label="Close preview">✕</button></div><div id="spBody"></div></div>
     <div id="welcome">
       <button class="btn icon" id="wlClose" aria-label="Close the start screen" title="Close (Esc)">✕</button>
@@ -412,17 +394,7 @@ addEventListener("error", function (e) {
       <div class="wl-cards">
         <button class="wl-card" id="wlNew"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11zM12 10v6M9 13h6"/></svg><b>Start a model</b><span>Draw walls, doors, columns and stairs in plan</span></button>
         <label class="wl-card" for="file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h6l2 2h8v12H4zM12 11v5M9.5 13.5L12 11l2.5 2.5"/></svg><b>Open an IFC</b><span>Or drop an .ifc file anywhere on this page</span></label>
-        <button class="wl-card" id="wlHouse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l9-8 9 8M6 10v9h12v-9M10 19v-5h4v5"/></svg><b>Build the sample house</b><span>A small house from commands, ready to edit</span></button>
-        <button class="wl-card" id="wlTeam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2.5 19c.5-3 2.7-5 5.500-5s5 2 5.500 5M14 14.2c.6-.1 1.3-.2 2-.2 2.800 0 5 2 5.500 5"/></svg><b>Run a delivery</b><span>The agent team takes a project from brief to handover</span></button>
-      </div>
-      <p class="note wl-sub">Open a sample model</p>
-      <div class="row">
-        <button class="btn" data-sample="models/AC20-FZK-Haus.ifc.txt">FZK-Haus (IFC)</button>
-        <button class="btn" data-sample="models/Ifc4_SampleHouse.ifc.txt">IFC4 house</button>
-      </div>
-      <p class="note wl-sub">Or watch BIMja model a landmark from commands</p>
-      <div class="row">
-        <button class="btn" data-landmark="pisa">Pisa</button><button class="btn" data-landmark="taj">Taj Mahal</button><button class="btn" data-landmark="fallingwater">Fallingwater</button><button class="btn" data-landmark="burj">Burj Khalifa</button><button class="btn" data-landmark="vitra">Vitra</button>
+        <button class="wl-card" id="wlTeam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2.5 19c.5-3 2.7-5 5.500-5s5 2 5.500 5M14 14.2c.6-.1 1.3-.2 2-.2 2.800 0 5 2 5.500 5"/></svg><b>Set up a project</b><span>Brief, client and the agent team for this type of building</span></button>
       </div>
     </div>
   </section>

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 
 await (await import("../src/author/kernel.js")).loadKernel();
 const run = (b, n, a = {}) => b.execute({ name: n, args: a, actor: "human" });

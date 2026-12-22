@@ -11,7 +11,7 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 
 | Command | What it does | Args | Kind |
 |---|---|---|---|
-| `logistics_import` | Import a versioned construction logistics scenario or synthetic pilot | `scenario`: object?; `demo`: boolean? | write |
+| `logistics_import` | Import a versioned construction logistics scenario | `scenario`: object | write |
 | `logistics_validate` | Screen motion, routes, swept envelopes and material capacity; never certifies site safety | — | read |
 | `logistics_state` | Evaluate equipment, excavation and material ledger at a deterministic presentation time | `time`: seconds | read |
 | `logistics_export` | Export versioned JSON with deterministic baked poses for external animation | `fps`: 1–60?; `bake`: boolean? | read |
@@ -46,7 +46,7 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 |---|---|---|---|
 | `commands` | List every command with args, refusals and where it lives in the UI | — | read |
 | `describe` | Model summary: counts, storeys, classes, issues, bbox, CRS | — | read |
-| `load` | Open an IFC model from a URL or bytes *(needs viewer)* | `url`: string<br>e.g. `{"url":"models/AC20-FZK-Haus.ifc.txt"}` | write |
+| `load` | Open an IFC model from a URL or bytes *(needs viewer)* | `url`: string<br>e.g. `{"url":"https://example.com/model.ifc"}` | write |
 | `save` | The whole project (model, coordination, schedule, twin, log) as JSON | — | read |
 | `load_project` | Open a saved .bimja.json project | `project`: object | write |
 | `undo` | Undo the last change (an agent's whole run is one step) | — | control |

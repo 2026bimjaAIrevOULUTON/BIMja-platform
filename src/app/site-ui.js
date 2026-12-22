@@ -13,7 +13,7 @@ export const TERRAIN_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terr
 /** Terrarium RGB -> metres. */
 export const terrariumZ = (r, g, b) => r * 256 + g + b / 256 - 32768;
 
-export function installSiteUI({ bus, viewer, run, toast, BASE }) {
+export function installSiteUI({ bus, viewer, run, toast }) {
   const group = new THREE.Group(); group.name = "site"; viewer.scene.add(group);
   const mats = { ex: new THREE.MeshStandardMaterial({ color: 0x8c7a5b, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     pr: new THREE.MeshStandardMaterial({ color: 0xb9ab8c, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
@@ -58,8 +58,6 @@ export function installSiteUI({ bus, viewer, run, toast, BASE }) {
     const fmt = fmtOf(f.name); const buf = new Uint8Array(await read(f));
     const args = ["las", "ply", "e57", "laz"].includes(fmt) ? { base64: btoa(Array.from(buf, (x) => String.fromCharCode(x)).join("")) } : { data: new TextDecoder().decode(buf) };
     const r = await run("survey_import", { format: fmt, name: f.name, ...args }); if (r.ok) { toast(`Survey: ${r.data.points} points, ${r.data.contours} contours`); setTimeout(() => viewer.fitObject(group), 50); } else toast(r.refusals[0].message); };
-  $("#surveySample").onchange = async (e) => { const [file, fmt] = e.target.value.split("|"); e.target.value = ""; if (!file) return;
-    const data = await (await fetch(`${BASE}survey/${file}`)).text(); const r = await run("survey_import", { format: fmt, name: file, data }); if (r.ok) { toast(`Sample survey: ${r.data.points} points`); setTimeout(() => viewer.fitObject(group), 50); } };
   $("#pinSet").onclick = async () => { const r = await run("site_pin", { lat: +$("#pinLat").value, lon: +$("#pinLon").value }); if (r.ok) $("#pinStatus").textContent = `Suggested CRS ${r.data.suggested_crs}`; };
   $("#pinTerrain").onclick = () => terrainFromPin().catch((e) => { $("#pinStatus").textContent = ""; toast(`Terrain tiles: ${e.message}`); });
   $("#gradeBtn").onclick = async () => { const r = await run("site_grade", { margin: +$("#gradeMargin").value, plinth: +$("#gradePlinth").value, cut_slope: +$("#gradeCut").value, fill_slope: +$("#gradeFill").value });

@@ -123,14 +123,11 @@ export function installSimUI({ bus, viewer, run, toast, rebuild, wind }) {
   $("#ctxKeySave").onclick = () => setKey($("#ctxKey").value.trim()); $("#ctxKeyClear").onclick = () => setKey(""); showKey();
 
   // ---------- city context: OpenStreetMap -> layered commands ----------
-  const BUNDLED = [{ file: "context/agra-taj-mahal.osm", minlat: 27.163, minlon: 78.029, maxlat: 27.187, maxlon: 78.056 }];
   let cityPlan = null;
   async function planCity() {
     const g = geo(); if (!g?.location) throw new Error("Locate the project first");
     const { lat, lon } = g.location; const r = Math.min(1500, Math.max(100, +$("#cityRadius").value || 800));
-    const b = BUNDLED.find((x) => lat > x.minlat && lat < x.maxlat && lon > x.minlon && lon < x.maxlon); let text;
-    if (b) text = await (await fetch(`${import.meta.env.BASE_URL}${b.file}`)).text();
-    else { const dlat = r / 111320, dlon = r / (111320 * Math.cos((lat * Math.PI) / 180)); const res = await fetch(`https://api.openstreetmap.org/api/0.6/map?bbox=${(lon - dlon).toFixed(5)},${(lat - dlat).toFixed(5)},${(lon + dlon).toFixed(5)},${(lat + dlat).toFixed(5)}`); if (!res.ok) throw new Error(`OpenStreetMap API ${res.status}`); text = await res.text(); }
+    const dlat = r / 111320, dlon = r / (111320 * Math.cos((lat * Math.PI) / 180)); const res = await fetch(`https://api.openstreetmap.org/api/0.6/map?bbox=${(lon - dlon).toFixed(5)},${(lat - dlat).toFixed(5)},${(lon + dlon).toFixed(5)},${(lat + dlat).toFixed(5)}`); if (!res.ok) throw new Error(`OpenStreetMap API ${res.status}`); const text = await res.text();
     const box = new THREE.Box3().setFromObject(viewer.auth); const ex = box.isEmpty() ? null : [box.min.x - 2, -box.max.z - 2, box.max.x + 2, -box.min.z + 2];
     cityPlan = cityLayers(parseOSM(text), g, { radius_m: r, exclude: ex, infill: $("#cityInfill").checked, services: $("#cityServices").checked, furniture: $("#cityFurniture").checked }); return cityPlan;
   }

@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url";
 import assert from "assert/strict"; import fs from "fs"; import { execFileSync } from "child_process";
 import { Bus } from "../src/core/bus.js"; import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js"; import { exportIFC } from "../src/author/ifc-export.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js"; import { exportIFC } from "../src/author/ifc-export.js";
 import { createApi, openModel } from "../src/ifc.js"; import { clash, trianglesFromModel, triTri } from "../src/coord/clash.js";
 // unit checks of the narrow phase
 assert.ok(triTri([[0,0,0],[1,0,0],[0,1,0]], [[0.2,0.2,-1],[0.2,0.2,1],[0.8,0.2,0]]), "crossing triangles intersect");

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_SERVICES } from "../src/app/sample-services.js";
+import { SAMPLE_SERVICES } from "./fixtures/services.js";
 import { pipeLines, spools, PACKS } from "../src/docs/services.js";
 
 await (await import("../src/author/kernel.js")).loadKernel();

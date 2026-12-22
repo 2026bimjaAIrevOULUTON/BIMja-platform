@@ -64,7 +64,6 @@ export function installTime({ bus, viewer, run, toast, resolveElement, selectIds
   // ---- controls ----
   $("#schedFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await run("schedule_import", { xml: await f.text() }); e.target.value = "";
     if (r.ok) { toast(`Imported ${r.data.activities} activities, ${r.data.links} links (${r.data.source})`); run("timeline", {}); } };
-  $("#sampleSched").onclick = async () => { const xml = await (await fetch("schedules/sample-house.p6.xml")).text(); const r = await run("schedule_import", { xml }); if (r.ok) { toast("Sample P6 schedule imported: link activities to elements, or use Auto sequence"); run("timeline", {}); } };
   $("#auto4d").onclick = async () => { const r = await run("auto_sequence", { start: $("#actStart").value || "2026-01-05" }); if (r.ok) { toast(`Built ${r.data.activities} activities from the model`); run("timeline", {}); } };
   $("#actAdd").onclick = () => run("activity", { name: $("#actName").value || "New activity", start: $("#actStart").value, duration_days: +$("#actDays").value || 5, after: $("#actAfter").checked && $("#actPick").value ? $("#actPick").value : undefined });
   $("#linkSel").onclick = () => {

@@ -1,10 +1,404 @@
 {
- "about": "4D construction logistics: the synthetic pilot (equipment, routes, zones, excavation, material ledger), its screening checks and a baked export for Blender or Unity.",
+ "about": "4D construction logistics: a small example scenario (equipment, routes, zones, excavation, material ledger), its screening checks and a baked export for Blender or Unity.",
  "commands": [
   {
    "name": "logistics_import",
    "args": {
-    "demo": true
+    "scenario": {
+     "version": 1,
+     "name": "Example 4D logistics scenario",
+     "units": "m",
+     "up": "Z",
+     "start": "2026-12-07",
+     "days": 40,
+     "duration": 120,
+     "seed": 20,
+     "clearance": 1,
+     "maxGrade": 0.1,
+     "modelRevision": "synthetic",
+     "scheduleRevision": "example-1",
+     "drawingIssueStatus": "WIP",
+     "assumptions": ["Fictional site and original simplified rigs. No surveyed terrain or machine load chart.", "Time compressed: 40 construction days in 120 presentation seconds.", "Clearance 1 m and grade 10% are demonstration inputs, not approved design criteria.", "Conservative hazard screening; corner steering, bearing capacity, excavation slopes and lift engineering require review."],
+     "equipment": [
+      {
+       "id": "EX01",
+       "type": "excavator",
+       "at": [-12, 0, 0],
+       "size": [5, 2.8, 3],
+       "radius": 4,
+       "start": 12,
+       "end": 120,
+       "maxSpeed": 8,
+       "maxAcceleration": 3,
+       "licence": "BIMja original procedural geometry",
+       "moves": [],
+       "limits": {
+        "slew": [-180, 180],
+        "boom": [-80, 80],
+        "stick": [-100, 100],
+        "bucket": [-90, 90],
+        "bed": [0, 55],
+        "hoist": [0, 10]
+       },
+       "poses": [
+        {
+         "t": 12,
+         "joints": { "slew": 0, "boom": 15, "stick": -40, "bucket": 35 }
+        },
+        {
+         "t": 22,
+         "joints": { "slew": 0, "boom": -20, "stick": 20, "bucket": -40 }
+        },
+        {
+         "t": 30,
+         "joints": { "slew": 75, "boom": 35, "stick": -20, "bucket": 40 }
+        },
+        {
+         "t": 38,
+         "joints": { "slew": 75, "boom": 35, "stick": -20, "bucket": -30 }
+        },
+        {
+         "t": 46,
+         "joints": { "slew": 0, "boom": 15, "stick": -40, "bucket": 35 }
+        }
+       ]
+      },
+      {
+       "id": "TR01",
+       "type": "tipper",
+       "at": [-10, 8, 0],
+       "size": [6, 2.6, 3],
+       "radius": 3.5,
+       "start": 15,
+       "end": 120,
+       "maxSpeed": 8,
+       "maxAcceleration": 3,
+       "licence": "BIMja original procedural geometry",
+       "moves": [
+        { "route": "haul-out", "start": 40, "end": 60 },
+        { "route": "return", "start": 67, "end": 90 }
+       ],
+       "limits": {
+        "slew": [-180, 180],
+        "boom": [-80, 80],
+        "stick": [-100, 100],
+        "bucket": [-90, 90],
+        "bed": [0, 55],
+        "hoist": [0, 10]
+       },
+       "poses": [
+        {
+         "t": 15,
+         "joints": { "bed": 0 }
+        },
+        {
+         "t": 60,
+         "joints": { "bed": 0 }
+        },
+        {
+         "t": 63,
+         "joints": { "bed": 45 }
+        },
+        {
+         "t": 66,
+         "joints": { "bed": 0 }
+        }
+       ]
+      },
+      {
+       "id": "TR02",
+       "type": "tipper",
+       "at": [22, 16, 0],
+       "size": [6, 2.6, 3],
+       "radius": 3.5,
+       "start": 5,
+       "end": 120,
+       "maxSpeed": 8,
+       "maxAcceleration": 3,
+       "licence": "BIMja original procedural geometry",
+       "moves": [],
+       "limits": {
+        "slew": [-180, 180],
+        "boom": [-80, 80],
+        "stick": [-100, 100],
+        "bucket": [-90, 90],
+        "bed": [0, 55],
+        "hoist": [0, 10]
+       },
+       "poses": []
+      },
+      {
+       "id": "LD01",
+       "type": "loader",
+       "at": [18, -10, 0],
+       "size": [4, 2.5, 3],
+       "radius": 3,
+       "start": 75,
+       "end": 120,
+       "maxSpeed": 8,
+       "maxAcceleration": 3,
+       "licence": "BIMja original procedural geometry",
+       "moves": [
+        { "route": "yard", "start": 80, "end": 110 }
+       ],
+       "limits": {
+        "slew": [-180, 180],
+        "boom": [-80, 80],
+        "stick": [-100, 100],
+        "bucket": [-90, 90],
+        "bed": [0, 55],
+        "hoist": [0, 10]
+       },
+       "poses": []
+      },
+      {
+       "id": "CR01",
+       "type": "crane",
+       "at": [4, -10, 0],
+       "size": [7, 3, 3.5],
+       "radius": 12,
+       "start": 70,
+       "end": 120,
+       "maxSpeed": 8,
+       "maxAcceleration": 3,
+       "licence": "BIMja original procedural geometry",
+       "moves": [],
+       "limits": {
+        "slew": [-180, 180],
+        "boom": [-80, 80],
+        "stick": [-100, 100],
+        "bucket": [-90, 90],
+        "bed": [0, 55],
+        "hoist": [0, 10]
+       },
+       "poses": [
+        {
+         "t": 70,
+         "joints": { "slew": 0, "boom": 40, "hoist": 2 }
+        },
+        {
+         "t": 85,
+         "joints": { "slew": 70, "boom": 55, "hoist": 7 }
+        },
+        {
+         "t": 95,
+         "joints": { "slew": 100, "boom": 40, "hoist": 3 }
+        }
+       ]
+      },
+      {
+       "id": "MX01",
+       "type": "mixer",
+       "at": [25, -14, 0],
+       "size": [7, 2.6, 3.5],
+       "radius": 4,
+       "start": 90,
+       "end": 120,
+       "maxSpeed": 8,
+       "maxAcceleration": 3,
+       "licence": "BIMja original procedural geometry",
+       "moves": [],
+       "limits": {
+        "slew": [-180, 180],
+        "boom": [-80, 80],
+        "stick": [-100, 100],
+        "bucket": [-90, 90],
+        "bed": [0, 55],
+        "hoist": [0, 10]
+       },
+       "poses": []
+      },
+      {
+       "id": "P01",
+       "type": "person",
+       "at": [-28, -15, 0],
+       "size": [0.5, 0.5, 1.8],
+       "radius": 0.4,
+       "start": 0,
+       "end": 120,
+       "maxSpeed": 8,
+       "maxAcceleration": 3,
+       "licence": "BIMja original procedural geometry",
+       "moves": [
+        { "route": "walk", "start": 5, "end": 115 }
+       ],
+       "limits": {
+        "slew": [-180, 180],
+        "boom": [-80, 80],
+        "stick": [-100, 100],
+        "bucket": [-90, 90],
+        "bed": [0, 55],
+        "hoist": [0, 10]
+       },
+       "poses": []
+      }
+     ],
+     "routes": [
+      {
+       "id": "haul-out",
+       "width": 7,
+       "points": [
+        [-10, 8, 0],
+        [15, 8, 0],
+        [24, 8, 0],
+        [24, -2, 0]
+       ]
+      },
+      {
+       "id": "return",
+       "width": 7,
+       "points": [
+        [24, -2, 0],
+        [30, -2, 0],
+        [30, 20, 0],
+        [-10, 20, 0],
+        [-10, 8, 0]
+       ]
+      },
+      {
+       "id": "yard",
+       "width": 6,
+       "points": [
+        [18, -10, 0],
+        [18, -18, 0]
+       ]
+      },
+      {
+       "id": "walk",
+       "width": 2,
+       "points": [
+        [-28, -15, 0],
+        [-28, 20, 0]
+       ]
+      }
+     ],
+     "zones": [
+      {
+       "id": "pedestrian",
+       "type": "pedestrian",
+       "min": [-30, -20, -0.1],
+       "max": [-26, 25, 2],
+       "capacity": 0,
+       "start": 0,
+       "end": 120,
+       "source": "synthetic demonstration"
+      },
+      {
+       "id": "emergency",
+       "type": "emergency",
+       "min": [-25, -25, -0.1],
+       "max": [35, -22, 4],
+       "capacity": 0,
+       "start": 0,
+       "end": 120,
+       "source": "synthetic demonstration"
+      },
+      {
+       "id": "spoil",
+       "type": "yard",
+       "min": [20, -7, 0],
+       "max": [30, 3, 5],
+       "capacity": 2000,
+       "start": 0,
+       "end": 120,
+       "source": "synthetic demonstration"
+      },
+      {
+       "id": "rebar",
+       "type": "yard",
+       "min": [10, -20, 0],
+       "max": [23, -12, 3],
+       "capacity": 100,
+       "start": 0,
+       "end": 120,
+       "source": "synthetic demonstration"
+      },
+      {
+       "id": "topsoil",
+       "type": "yard",
+       "min": [-22, 15, 0],
+       "max": [-14, 22, 4],
+       "capacity": 500,
+       "start": 0,
+       "end": 120,
+       "source": "synthetic demonstration"
+      },
+      {
+       "id": "welfare",
+       "type": "welfare",
+       "min": [-24, -18, 0],
+       "max": [-17, -10, 3],
+       "capacity": 0,
+       "start": 0,
+       "end": 120,
+       "source": "synthetic demonstration"
+      },
+      {
+       "id": "holding",
+       "type": "staging",
+       "min": [18, 12, 0],
+       "max": [29, 20, 3],
+       "capacity": 0,
+       "start": 0,
+       "end": 120,
+       "source": "synthetic demonstration"
+      },
+      {
+       "id": "crane-pad",
+       "type": "staging",
+       "min": [0, -16, 0],
+       "max": [8, -7, 1],
+       "capacity": 0,
+       "start": 0,
+       "end": 120,
+       "source": "synthetic demonstration"
+      }
+     ],
+     "terrain": [
+      {
+       "id": "cut-A",
+       "min": [-18, -7, -1],
+       "max": [-8, 4, 0],
+       "cutAt": 22,
+       "swell": 1.2,
+       "yard": "topsoil"
+      },
+      {
+       "id": "cut-B",
+       "min": [-18, -7, -3],
+       "max": [-8, 4, -1],
+       "cutAt": 40,
+       "swell": 1.2,
+       "yard": "spoil"
+      },
+      {
+       "id": "cut-C",
+       "min": [-8, -7, -3],
+       "max": [2, 4, 0],
+       "cutAt": 56,
+       "swell": 1.2,
+       "yard": "spoil"
+      }
+     ],
+     "loads": [
+      { "source": "EX01", "target": "TR01", "start": 30, "end": 38, "reach": 9, "volume": 15 }
+     ],
+     "transactions": [
+      { "t": 65, "kind": "export", "from": "spoil", "amount": 15 },
+      { "t": 75, "kind": "import", "from": "rebar", "amount": 30 },
+      { "t": 90, "kind": "consume", "from": "rebar", "amount": 20 },
+      { "t": 110, "kind": "consume", "from": "spoil", "amount": 180, "compactionFactor": 0.85 }
+     ],
+     "phases": [
+      { "id": "phase-0", "name": "Mobilise and segregate access", "start": 0, "end": 12 },
+      { "id": "phase-1", "name": "Strip topsoil", "start": 12, "end": 25 },
+      { "id": "phase-2", "name": "Excavate, load and haul", "start": 25, "end": 65 },
+      { "id": "phase-3", "name": "Formation inspection and blinding", "start": 65, "end": 75 },
+      { "id": "phase-4", "name": "Rebar, formwork and crane lift", "start": 75, "end": 95 },
+      { "id": "phase-5", "name": "Concrete, cure and strip", "start": 95, "end": 110 },
+      { "id": "phase-6", "name": "Backfill and relocate yards", "start": 110, "end": 120 }
+     ]
+    }
    }
   },
   {
@@ -13,15 +407,11 @@
   },
   {
    "name": "logistics_state",
-   "args": {
-    "time": 120
-   }
+   "args": { "time": 120 }
   },
   {
    "name": "logistics_export",
-   "args": {
-    "fps": 2
-   }
+   "args": { "fps": 2 }
   }
  ]
 }

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { authoredRecords } from "../src/author/records.js";
 import { COBIE_SHEETS } from "../src/cost/cost.js";
 

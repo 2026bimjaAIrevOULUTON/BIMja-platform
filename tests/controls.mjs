@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { cpmPublic, dcma14, evm, delayRisk } from "../src/controls/controls.js";
 
 const run = (b, n, a = {}, actor = "human") => b.execute({ name: n, args: a, actor });
@@ -99,7 +99,7 @@ const saved = ok(run(b, "save")); const b2 = installCore(new Bus()); ok(run(b2, 
 assert.deepEqual(ok(run(b2, "evm")).EV, ok(run(b, "evm")).EV);
 
 // ---------- the P6 sample imports and runs through every check
-const p6 = installCore(new Bus()); ok(run(p6, "schedule_import", { xml: readFileSync("public/schedules/sample-house.p6.xml", "utf8") }));
+const p6 = installCore(new Bus()); ok(run(p6, "schedule_import", { xml: readFileSync("tests/fixtures/sample-house.p6.xml", "utf8") }));
 const pc = ok(run(p6, "cpm")); const pq = ok(run(p6, "schedule_check", { data_date: pc.start }));
 assert.equal(pc.activities.length, 14); assert.equal(pq.checks.length, 14);
 

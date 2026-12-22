@@ -1,7 +1,6 @@
 // Session UI: command palette, Create tools, schedules, log with proposals, agent ghost cursors, keyboard,
 // project save/open and the attached-agent bridge. Every control emits a bus command; nothing mutates state directly.
 import { REGISTRY, byName } from "../commands/registry.js";
-import { SAMPLE_HOUSE } from "./sample-house.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -54,7 +53,6 @@ export function initSessionUI({ bus, viewer, run, toast, download, onAuthoredCha
     try { await window.__bimjaKernel; const r = await run("load_project", { project: JSON.parse(await f.text()) }); toast(r.ok ? `Opened ${f.name}` : r.refusals[0].message); } catch (err) { toast(`Not a project file: ${err.message}`); }
   };
   $("#deleteSel").onclick = () => { const id = window.__bimjaSelectedAuthored; if (id) run("delete", { ids: [id] }); else toast("Select an authored element first"); };
-  $("#demoHouse").onclick = () => run("script", { commands: SAMPLE_HOUSE });
 
   // ---------- schedules ----------
   const renderSchedule = async () => {

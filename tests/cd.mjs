@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { CD_SAMPLE, applyFinishes } from "../src/app/cd-sample.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { CD_SAMPLE, applyFinishes } from "./fixtures/cd-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { bbsRows, unitWt, parseBars, parseLinks, framingRows, schedRows } from "../src/docs/cd/struct.js";
 import { spoolList, isoLines, isTee } from "../src/docs/cd/piping.js";
 import { spools } from "../src/docs/services.js";

@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import WebSocket, { WebSocketServer } from "ws";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { CATEGORIES, catalogueFrom, combinations, validate } from "../src/revit/catalogue.js";
 import { formsOf } from "../src/revit/family.js";
 import { connectRevit } from "../src/revit/link.js";

@@ -1,6 +1,5 @@
 // App shell: tool icons, collapsible panel sections, standard views, keyboard help, the start screen, and the
 // storyboard with its full-screen presentation. Everything that changes the project goes through a bus command.
-import { SAMPLE_HOUSE, SAMPLE_FRAME } from "./sample-house.js";
 import { installLayoutUI } from "./layout-ui.js";
 
 const $ = (s) => document.querySelector(s);
@@ -78,14 +77,7 @@ export function installShellUI({ bus, viewer, run, toast, download, plan, state,
 
   // ---------- start screen ----------
   $("#wlNew").onclick = () => { document.querySelector('#subtabs [data-tab="create"]').click(); if (!plan.on) $("#viewMode").click(); toast("Pick Wall, then click points in the plan. Enter finishes the run."); };
-  $("#wlHouse").onclick = () => { document.querySelector('#subtabs [data-tab="create"]').click(); $("#demoHouse").click(); };
   $("#wlTeam").onclick = () => document.querySelector('#subtabs [data-tab="brief"]').click();
-  $("#demoFrame").onclick = async () => {
-    if (!bus.model.elements.some((e) => e.kind === "wall")) { const h = await run("script", { commands: SAMPLE_HOUSE }); if (!h.ok) return toast(h.refusals[0].message); }
-    const flat = bus.model.elements.filter((e) => e.kind === "roof").map((e) => e.id);
-    const r = await run("script", { commands: [...(flat.length ? [{ name: "delete", args: { ids: flat } }] : []), ...SAMPLE_FRAME] });
-    toast(r.ok ? "Added columns, beams, a stair and a gable roof" : r.refusals[0].message);
-  };
   $("#scheduleCsv").onclick = async () => { const kind = $("#scheduleKind").value; const r = await run("schedule", { kind }); const rows = r.data || []; if (!rows.length) return toast("Nothing in this schedule yet");
     const cell = (v) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
     download(`${kind}-schedule.csv`, [Object.keys(rows[0]).join(","), ...rows.map((x) => Object.values(x).map(cell).join(","))].join("\n"), "text/csv"); };

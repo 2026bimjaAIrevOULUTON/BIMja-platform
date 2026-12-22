@@ -6,8 +6,6 @@
 
 **[Open the live app](https://2026bimjaairevouluton.github.io/BIMja-platform/)** · [How it works](#the-seven-delivery-phases) · [Connect an AI agent](#use-it-from-an-ai-agent) · [Run it on your PC](#run-it-on-your-pc) · [What's new](docs/STATUS.md) · [Report a problem](https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues/new/choose)
 
-![The Abilene data centre sample in BIMja's Site phase: survey terrain, site plan linework and the two data halls on a graded platform](docs/images/hero-abilene-site.jpg)
-
 BIMja takes one building model through the whole project: brief, site, design, coordination, drawings, 4D programme and 5D cost, construction controls and asset handover. It runs in the browser, works on open standards (IFC, BCF, COBie, ISO 19650), and keeps your models on your own device.
 
 Each delivery phase has a lead agent: Planner, Surveyor, Architect, Coordinator, Draftsman, Estimator and Asset Manager. People and AI agents use the same commands. A person clicks in the app; an agent (Claude, Codex, Cursor, GitHub Copilot) calls the same command over MCP. Agents propose changes and a person applies them. Every change is attributed and can be undone.
@@ -33,12 +31,10 @@ Each delivery phase has a lead agent: Planner, Surveyor, Architect, Coordinator,
 ## Try it in one minute
 
 1. Open the [live app](https://2026bimjaairevouluton.github.io/BIMja-platform/).
-2. Open your own model with **Import** (from Revit, use *Export → IFC*), or pick one from **Samples**.
-3. To see a full delivery, go to **1. Brief**, choose **Data centre: Abilene TX 24 MW (client X pilot)** under *Run the delivery*, and press **Run with the team**. The agents take the sample from brief to handover while you watch each phase.
+2. Open your own model with **Import** (from Revit, use *Export → IFC*).
+3. No model yet? Press **Start a model** and draw walls, doors and columns in plan.
 4. Move through the phases on the bar along the top: **Brief → Site → Design → Coordinate → Document → Construct → Handover**.
 5. Press `Ctrl+K` (`⌘K` on Mac) to search for and run any command.
-
-The Abilene data centre is a hypothetical project for a fictional client, built so the whole workflow can be shown in public. Its figures are illustrative.
 
 ## The seven delivery phases
 
@@ -54,21 +50,16 @@ The Abilene data centre is a hypothetical project for a fictional client, built 
 
 ### 1. Brief
 
-![Brief phase: project brief, delivery team and the Run the delivery panel](docs/images/phases/1-brief.jpg)
-
 Set up the project and the team before anything is modelled.
 
 **How to use it**
 1. Open **1. Brief**. Enter the project name and client, choose the project type (building, data centre, infrastructure, heritage and others) and the LOD target, then press **Save brief**.
 2. Press **Assemble team**. BIMja adds a lead agent for every phase, the Architect's design team and the specialists that project type needs. To add anyone else, choose them under **Add a specialist…** and press **Add role**.
 3. Check the **Responsibility matrix**: who is responsible, accountable, consulted and informed for each deliverable.
-4. To let the team run a whole delivery, pick a sample under **Run the delivery** and press **Run with the team**.
 
 **Commands:** `project_brief`, `team_assemble`, `responsibility_matrix`, `delivery_status`.
 
 ### 2. Site
-
-![Site phase: survey terrain with contours and DXF site plan linework](docs/images/phases/2-site.jpg)
 
 Put the project in its real place, on real ground.
 
@@ -83,8 +74,6 @@ Put the project in its real place, on real ground.
 
 ### 3. Design
 
-![Design phase: discipline agents modelling the two data halls in parallel](docs/images/phases/3-design.jpg)
-
 Model the building, discipline by discipline, in the same model the rest of the project uses.
 
 **How to use it**
@@ -97,8 +86,6 @@ On a full delivery run, the Architect leads a design team (structural, MEP, fire
 
 ### 4. Coordinate
 
-![Coordinate phase: federation, Revit bridge, ISO 19650 information management and scan to BIM](docs/images/phases/4-coordinate.jpg)
-
 Bring the disciplines together and resolve problems before they reach site.
 
 **How to use it**
@@ -109,8 +96,6 @@ Bring the disciplines together and resolve problems before they reach site.
 5. To keep Revit in step, press **Connect** under *Revit (BIMja Bridge add-in)*, then **Send model to Revit**.
 
 ### 5. Document
-
-![Document phase: the drawing register for the Abilene sample with ISO 19650 sheet numbers](docs/images/phases/5-document.jpg)
 
 Produce the drawing set from the model, numbered and checked.
 
@@ -123,8 +108,6 @@ Produce the drawing set from the model, numbered and checked.
 
 ### 6. Construct
 
-![Construct phase: 4D schedule, quantity surveying and project controls](docs/images/phases/6-construct.jpg)
-
 Plan the build in time and cost, and track progress against it.
 
 **How to use it**
@@ -135,8 +118,6 @@ Plan the build in time and cost, and track progress against it.
 5. For site logistics, open **4D logistics** in the top bar.
 
 ### 7. Handover
-
-![Handover phase: handover data check with every rule passing](docs/images/phases/7-handover.jpg)
 
 Hand over asset information the operator can use, and keep the model live.
 
@@ -160,7 +141,7 @@ In the browser console, the same commands are on `window.bimja`:
 
 ```js
 bimja.commands();                              // everything BIMja can do
-await bimja.load("models/AC20-FZK-Haus.ifc.txt");
+await bimja.load("https://example.com/model.ifc");
 const r = bimja.check_handover();              // { score, issues[], ... }
 bimja.select(r.issues[0].globalId);
 bimja.describe();                              // counts, storeys, issues, bounding box
@@ -190,17 +171,6 @@ Windows step-by-step instructions are in [docs/SETUP.md](docs/SETUP.md).
 For a project team, run the team server (accounts, shared projects with roles, audit log, Power BI): `docker compose up -d --build` with `BIMJA_ADMIN_EMAIL` and `BIMJA_ADMIN_PASSWORD` set, or `npm run build && npm run server` (Node 22). See [docs/SERVER.md](docs/SERVER.md).
 
 You can open a model straight from a link: `?model=https://…/file.ifc` (the server hosting the file must allow CORS).
-
-## More samples
-
-The **Samples** menu also holds two reference houses and five landmark studies built only from BIMja commands: the Leaning Tower of Pisa, the Taj Mahal, Fallingwater, the Burj Khalifa and the Vitra Fire Station. They show how far the modelling commands go and render with BIMja's path-traced route ([rendering guide](docs/RENDERING.md), [landmark workflow](docs/LANDMARK-WORKFLOW.md)).
-
-| | |
-|---|---|
-| ![Construction drawing from BIMja](docs/images/showcase/ga_plan_sample.png) | ![Leaning Tower of Pisa, path-traced in BIMja](docs/images/showcase/pisa_01_lean_from_west_golden.jpg) |
-| **Construction drawings.** A general arrangement plan with view range, poché, grids, dimension tiers and type tags. The drawing QA reports zero label overlaps. | **Leaning Tower of Pisa.** Every column, arch and cornice is a separate element with an IFC class, so the same model gives quantities, a 4D sequence and drawings. |
-
-The landmark samples are simplified studies based on published overall dimensions. They are not survey-accurate models, and their owners do not endorse them.
 
 ## Full capability reference
 
@@ -237,7 +207,6 @@ Core geometry, exchange and coordination capabilities are tested against indepen
 - Authored clash checks include ordinary walls (with hosted voids), floors and roofs. Review unsupported-element diagnostics; this is not a construction approval.
 - PDF text uses embedded Roboto (Latin repertoire); non-Latin scripts are not yet supported.
 - Browser-engine regression checks run in CI. Physical Safari/iOS/Android and WebGPU hardware qualification remain separate; see the rendering guide.
-- Landmark samples are simplified studies based on published overall dimensions, not survey-accurate models.
 - Current status, what was verified and the next development plan: [docs/STATUS.md](docs/STATUS.md).
 
 Drawings and models made with BIMja must be checked by a qualified professional before they are used for design, construction or permit submission.
@@ -259,23 +228,18 @@ Third-party components keep their own licences ([NOTICE](NOTICE); the app also s
 
 BIMja is a clean-room project on open standards. It contains no Autodesk code or file formats.
 
-Sample models are for testing only and keep their original terms: *AC20-FZK-Haus* (Karlsruhe Institute of Technology, from the web-ifc test files) and *Ifc4_SampleHouse* (from [youshengCode/IfcSampleFiles](https://github.com/youshengCode/IfcSampleFiles)).
-
 ## For maintainers
 ```bash
 npm test         # all gates (reference gates need Python; see .github/workflows/deploy.yml)
 npm run build    # static site in dist/
 npm run budget   # first-load size gate (600 KB gzipped)
 ```
-Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages. If the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, it also deploys to Cloudflare Pages (project `bimja-platform`). Handover notes for developers: [docs/HANDOVER.md](docs/HANDOVER.md).
+Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages. If the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, it also deploys to Cloudflare Pages (project `bimja-platform`). Notes for developers: [docs/STATUS.md](docs/STATUS.md).
 
 Status, updates and feature requests: the **Status** button in the app's footer shows the build you are on, tells an open tab when a newer build is live (it reads `version.txt`, written at build time, every five minutes), lists the latest commits, deploy, release and open pull requests from the public GitHub API, and takes feature requests (a filled-in GitHub issue; on a team server also saved with the person's name, with a usage log for admins: [docs/SERVER.md](docs/SERVER.md)). Code: `src/app/status-ui.js`, `src/app/repo-status.js`, `src/app/feedback.js`.
 
 Usage stats: set the repo variable `POSTHOG_KEY` (PostHog project API key) and, for an EU project, `POSTHOG_HOST` (`https://eu.i.posthog.com`). Without the key the build sends nothing. Code: `src/app/usage.js`; visitor-facing text: `public/privacy.html`.
 
-## Construction-logistics pilot roadmap
+## 4D site logistics
 
-See [4D construction logistics and cinematic pilot](docs/4D-LOGISTICS-PILOT.md) for the assessed baseline, equipment/haul-road/excavation development plan, Unity/SketchUp/Blender integration boundaries and acceptance gates. The original roadmap is now partially implemented: the browser logistics runtime and external adapter sources are shipped. See the runtime guide below for tested behaviour and remaining production gates.
-
-### 4D site logistics
-Open **4D logistics → Synthetic pilot** for equipment, haul routes, excavation cells, staging and material stock, with deterministic seeking and conservative hazard screening. [Runtime guide and qualification boundaries](docs/LOGISTICS.md). This synthetic pilot is not an approved construction method or production cinematic qualification.
+Open **4D logistics** and import a scenario (equipment, haul routes, excavation cells, staging and material stock) for deterministic seeking and conservative hazard screening. An example scenario is in `examples/capabilities/13-logistics.json`. [Guide and limits](docs/LOGISTICS.md). It is not an approved construction method.

@@ -9,7 +9,7 @@ const c = (name, domain, help, o = {}) => ({ name, domain, help, status: "live",
 const stub = (name, domain, help, milestone) => ({ name, domain, help: `${help} (arrives in ${milestone})`, status: "stub", args: {}, refusals: ["not_implemented"], milestone });
 
 export const REGISTRY = [
-  c("logistics_import","logistics","Import a versioned construction logistics scenario or synthetic pilot",{args:{scenario:"object?",demo:"boolean?"},ui_path:"#logisticsWorkspace"}),
+  c("logistics_import","logistics","Import a versioned construction logistics scenario",{args:{scenario:"object"},ui_path:"#logisticsWorkspace"}),
   c("logistics_validate","logistics","Screen motion, routes, swept envelopes and material capacity; never certifies site safety",{kind:"read",ui_path:"#logisticsWorkspace"}),
   c("logistics_state","logistics","Evaluate equipment, excavation and material ledger at a deterministic presentation time",{kind:"read",args:{time:"seconds"},ui_path:"#logisticsWorkspace"}),
   c("logistics_export","logistics","Export versioned JSON with deterministic baked poses for external animation",{kind:"read",args:{fps:"1–60?",bake:"boolean?"},ui_path:"#logisticsWorkspace"}),
@@ -35,7 +35,7 @@ export const REGISTRY = [
   // session
   c("commands", "session", "List every command with args, refusals and where it lives in the UI", { kind: "read", ui_path: "#paletteBtn" }),
   c("describe", "session", "Model summary: counts, storeys, classes, issues, bbox, CRS", { kind: "read", ui_path: "#meta" }),
-  c("load", "session", "Open an IFC model from a URL or bytes", { args: { url: "string" }, example: { url: "models/AC20-FZK-Haus.ifc.txt" }, ui_path: "#file", needs: "viewer" }),
+  c("load", "session", "Open an IFC model from a URL or bytes", { args: { url: "string" }, example: { url: "https://example.com/model.ifc" }, ui_path: "#file", needs: "viewer" }),
   c("save", "session", "The whole project (model, coordination, schedule, twin, log) as JSON", { kind: "read", ui_path: "#saveProject" }),
   c("load_project", "session", "Open a saved .bimja.json project", { args: { project: "object" }, ui_path: "#openProject" }),
   c("undo", "session", "Undo the last change (an agent's whole run is one step)", { kind: "control", ui_path: "#undo" }),

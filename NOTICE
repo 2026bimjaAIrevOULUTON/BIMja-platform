@@ -19,7 +19,7 @@ Third-party software shipped in the web bundle:
   Full licence: licenses/delaunator-LICENSE.txt
 
 Map and context data (fetched at runtime or bundled, never relicensed):
-- OpenStreetMap data and tiles: © OpenStreetMap contributors, ODbL 1.0. Bundled extract: public/context (see its README).
+- OpenStreetMap data and tiles: © OpenStreetMap contributors, ODbL 1.0. A small extract around Agra is in the repository for tests only (tests/fixtures/city.osm).
 - Satellite pictures (optional, with your own ArcGIS key): Powered by Esri; sources Esri, Maxar, Earthstar Geographics, and the GIS User Community.
 - Newest satellite pictures: contains modified Copernicus Sentinel data (Sentinel-2 L2A), from the Sentinel-2 Cloud-Optimized GeoTIFFs in the AWS Open Data programme, found through Earth Search by Element 84.
 - Daily wide view: imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). U.S. public domain.
@@ -27,13 +27,8 @@ Map and context data (fetched at runtime or bundled, never relicensed):
 - USGS earthquake feed: U.S. public domain.
 - Ideas for the live-data layers come from gods-eye-view (MIT, © 2026 Bilawal Sidhu). No code was copied.
 
-Landmark studies (Pisa, Taj Mahal, Fallingwater, Burj Khalifa, Vitra Fire Station) are simplified digital studies
-built from BIMja commands, credited to their architects in each model. They are not survey-accurate and are not
-affiliated with or endorsed by the buildings' owners.
-
-Sample models (test data only, original terms apply):
-- AC20-FZK-Haus: Karlsruhe Institute of Technology (KIT), from the web-ifc test files.
-- Ifc4_SampleHouse: from https://github.com/youshengCode/IfcSampleFiles
+Test model (not shipped with the app, original terms apply):
+- tests/fixtures/other-software.ifc: seven elements of AC20-FZK-Haus, Karlsruhe Institute of Technology (KIT), from the web-ifc test files.
 
 Not shipped: IfcOpenShell (and its ifc4d schedule readers and ifc5d quantity takeoff) (LGPL-3.0) may be used in CI only, never bundled.
 A CycloneDX SBOM is generated on every build (dist/sbom.cdx.json).

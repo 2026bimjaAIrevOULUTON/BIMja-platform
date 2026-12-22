@@ -22,7 +22,7 @@ A new project has **Level 1 at 0 and Level 2 at 3000**. Add further levels above
  {"name":"roof","args":{"overhang":300}}]
 ```
 Wall height = distance to the level above unless `height` is given. Doors/windows find their host wall from `at`; refusals `out_of_bounds` / `would_overlap` mean the opening doesn't fit — move it. Types: `type {kind:"wall", name, thickness, fireRating, isExternal}` then `walls {type}`. Edit with `set`, `move`, `delete`; find with `query {kind, level, type}`; list with `schedule {kind:"doors"}`.
-Free-form: `mass` (outline + height, `top_scale`, `top_shift`, `twist_deg`, `lean_deg`), `revolve` ([r,z] profile), `sweep`, `boolean`, `opening` (arches), `array`. Landmarks in the app were built this way.
+Free-form: `mass` (outline + height, `top_scale`, `top_shift`, `twist_deg`, `lean_deg`), `revolve` ([r,z] profile), `sweep`, `boolean`, `opening` (arches), `array`.
 
 ## 3. Families and equipment
 ```json

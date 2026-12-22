@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
-import { SAMPLE_HOUSE } from "../src/app/sample-house.js";
+import { SAMPLE_HOUSE } from "./fixtures/house.js";
 import { PERMITS } from "../src/field/field.js";
 
 const run = (b, n, a = {}, actor = "human") => b.execute({ name: n, args: a, actor });
