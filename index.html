@@ -113,8 +113,8 @@ addEventListener("error", function (e) {
       <p class="note">DWG or DXF: boundary, setbacks, easements, roads, buildings, trees and utilities by layer. Map coordinates are placed on the georeference (true north).</p>
       <div id="sitePlanInfo" class="note"></div>
       <h4 class="sec">Linked drawings</h4>
-      <div class="row"><button class="btn primary" id="dwgLink">Link DWG…</button></div>
-      <div id="dwgLinks" class="note">A linked DWG stays your file: BIMja reads it, shows it at its own coordinates and follows it when you save. It is never changed.</div>
+      <div class="row"><button class="btn primary" id="dwgLink">Drawings list…</button></div>
+      <div id="dwgLinks" class="note">Add your DWG files to the Drawings list (also the Drawings button under the 3D view). Each stays your file: BIMja reads it, shows it at its own coordinates and follows it when you save. It is never changed.</div>
       <h4 class="sec">Grading</h4>
       <div class="row"><label class="note">Margin mm <input id="gradeMargin" type="number" value="2000" style="width:80px"></label><label class="note">Plinth mm <input id="gradePlinth" type="number" value="450" style="width:70px"></label></div>
       <div class="row"><label class="note">Cut H:V <input id="gradeCut" type="number" value="1" step="0.5" style="width:60px"></label><label class="note">Fill H:V <input id="gradeFill" type="number" value="2" step="0.5" style="width:60px"></label><button class="btn primary" id="gradeBtn">Grade platform</button></div>
@@ -396,6 +396,7 @@ addEventListener("error", function (e) {
       <button class="btn" id="xray" title="See through the model">X-ray</button>
       <button class="btn" id="edgesBtn" title="Dark outlines on every edge, like a drawing">Edges</button>
       <button class="btn" id="windBtn" title="Wind tunnel: air flow, pressures and design loads on the model">Wind</button>
+      <button class="btn" id="dwgBtn" title="Drawings: add DWG files and show, hide, zoom to or remove each one">Drawings</button>
       <button class="btn" id="spaces" title="Show spaces">Spaces</button>
       <button class="btn" id="showAll" title="Show all">Show all</button>
       <label class="slider" title="Horizontal section">Section <input type="range" id="section" min="0" max="1" step="0.01" value="1"></label>
