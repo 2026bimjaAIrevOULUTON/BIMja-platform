@@ -91,7 +91,7 @@ BIMja runs on your own computer, so a chat can only drive it if the chat's progr
 | Chat | Works with BIMja on your PC? | What to load |
 |---|---|---|
 | Claude Code (terminal, VS Code) | Yes | The plugin: the two `/plugin` lines above |
-| Claude desktop app (Windows 10 version 1903 or later, macOS) | Yes | `plugin/download/bimja.mcpb`: Settings → Extensions → install the file, then pick your BIMja folder |
+| Claude desktop app (Windows, macOS; on a PC where the app installs) | Yes | `plugin/download/bimja.mcpb`: Settings → Extensions → install the file, then pick your BIMja folder |
 | Codex, the ChatGPT coding agent (CLI, IDE, ChatGPT desktop app) | Yes | The `[mcp_servers.bimja]` lines under **Codex** below |
 | Cursor, VS Code with Copilot | Yes | The sections below |
 | claude.ai in the browser, Claude mobile | No | Their connectors are called from Anthropic's servers, which cannot reach a program on your PC. They need a public HTTPS address |
