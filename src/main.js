@@ -315,7 +315,14 @@ bus.register("quantity", () => { need(); return state.qto; }, { kind: "read" });
 bus.register("select", (a) => { const e = typeof a.id === "string" && bus.model.data.elements[a.id] ? a.id : window.bimja.get(a.id)?.id; select(e ?? null, true); return { selected: e ?? null }; }, { kind: "view" });
 bus.register("isolate", (a) => { const ids = a.ids || []; viewer.highlight(ids, ids.length > 0); if (ids.length) viewer.fit(ids); return { isolated: ids.length }; }, { kind: "view" });
 bus.register("section", (a) => { const t = Math.max(0, Math.min(1, Number(a.height ?? 1))); $("#section").value = t; viewer.setSection(t); return { section: t }; }, { kind: "view" });
-bus.register("camera", (a) => { viewer.fit(a.fit); return { ok: true }; }, { kind: "view" });
+bus.register("camera", (a = {}) => {
+  // site: fit imported 2D site linework (there may be no model yet); center [x, y] m + radius m: look at a place; top: plan view, north up
+  if (a.site || a.center) { const g = viewer.scene.getObjectByName("site"); if (g && !a.center) viewer.fitObject(g);
+    const t = viewer.controls.target; if (a.center) t.set(+a.center[0], 0, -a.center[1]);
+    const d = a.radius ? a.radius * 2.4 : viewer.camera.position.distanceTo(t);
+    if (a.top) viewer.camera.position.set(t.x, t.y + d, t.z + d * 0.001); else if (a.center) viewer.camera.position.set(t.x + d * 0.55, t.y + d * 0.5, t.z + d * 0.6);
+    viewer.camera.near = d / 500; viewer.camera.far = d * 60; viewer.camera.lookAt(t); viewer.camera.updateProjectionMatrix(); viewer.controls.update?.(); return { ok: true, site: true }; }
+  viewer.fit(a.fit); return { ok: true }; }, { kind: "view" });
 let logisticsUI;
 const ensureLogistics=()=>logisticsUI ||= import("./logistics/browser.js").then(m=>m.installLogisticsUI({bus,viewer,run,downloadBlob})).catch(e=>{logisticsUI=null;throw e;});
 bus.register("logistics_preview",async(a,cmd,b)=>{await ensureLogistics();return bus.handlers.get("logistics_preview").run(a,cmd,b);},{kind:"view"});
