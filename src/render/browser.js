@@ -3,7 +3,7 @@ import { renderState, number, cameraAt, fail, canonical } from "./state.js";
 import { makeManifest, timelineState } from "./manifest.js";
 import { faceOf, projectUV } from "./uv.js";
 import { getAsset, putAsset, sha256 } from "./assets.js";
-import { snapshotViewer, resourceLedger } from "./snapshot.js";
+import { snapshotViewer, resourceLedger, hasSiteLines } from "./snapshot.js";
 import { zip } from "../coord/zip.js";
 import { Scenery, patternTexture } from "./scenery.js";
 import { toBase64 } from "../cost/xlsx.js";
@@ -186,7 +186,8 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     const samples=Math.round(number(a.samples??r.profile.samples,1,4096,"samples"));
     const ledger=resourceLedger(source.scene,width,height);
     if(ledger.estimatedBytes>512*1024*1024)throw Error("Render resource estimate exceeds 512 MiB; reduce textures or dimensions");
-    const frozen=snapshotViewer(source);
+    const frozen=snapshotViewer(source,{lines:mode!=="quality"});
+    const note=mode==="quality"&&hasSiteLines(source.scene)?"Site plan lines are not path traced: use mode realtime for a picture with them":undefined;if(note)toast(note);
     frozen.camera.aspect=width/height;frozen.camera.updateProjectionMatrix();
     let q,effects;
     try{
@@ -201,7 +202,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
         q=await createQuality({width,height,mode,effects,exposure:r.profile.exposure,onLoss:reason=>toast("WebGL retained: "+reason)});
         if(a.transparent)frozen.scene.background=null;
         const dataURL=await q.render(frozen.scene,frozen.camera,{samples,signal:abort?.signal});
-        return {dataURL,renderer:mode,ledger};
+        return {dataURL,renderer:mode,ledger,...(note?{note}:{})};
       }
       const renderer=viewer.renderer,oldSize=renderer.getSize(new THREE.Vector2()),pixelRatio=renderer.getPixelRatio(),alpha=renderer.getClearAlpha();
       const oldBackground=frozen.scene.background;
@@ -234,7 +235,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
           if(p.profile!==JSON.stringify(renderState(bus.extra).profile))throw Error("Render settings changed; restart the preview to apply them");
           const visibility=viewer.meshes().map(m=>[m.visible,[].concat(m.material).map(x=>x.uuid)]).flat().join("|");
           if(p.rev!==bus.rev||p.visibility!==visibility){
-            p.frozen?.dispose();p.frozen=snapshotViewer(viewer);
+            p.frozen?.dispose();p.frozen=snapshotViewer(viewer,{lines:mode==="webgpu"});
             if(resourceLedger(p.frozen.scene,width,height).estimatedBytes>512*1024*1024)throw Error("Preview exceeds memory budget");
             if(p.frozen.scene.environment?.mapping===THREE.CubeUVReflectionMapping)p.frozen.scene.environment=null;
             await p.engine.setLive(p.frozen.scene,p.frozen.camera,renderState(bus.extra).profile.samples);
@@ -312,7 +313,7 @@ export function installRenderBrowser({bus,viewer,resolveElement,downloadBlob,toa
     const active=new THREE.MeshStandardMaterial({color:0xff9900,wireframe:false,clippingPlanes:[viewer.section]});
     const delayed=new THREE.MeshStandardMaterial({color:0x8844ff,wireframe:true,clippingPlanes:[viewer.section]});
     try{
-      await sync();await evidence(manifest);jobScene=snapshotViewer(viewer,{includeHidden:true});
+      await sync();await evidence(manifest);jobScene=snapshotViewer(viewer,{includeHidden:true,lines:true});
       const jobMeshes=jobScene.scene.children.filter(m=>m.isMesh).map(m=>({m,visible:m.visible,material:m.material}));
       for(const frame of manifest.frames){
         if(abort.signal.aborted)throw Error("Render cancelled");

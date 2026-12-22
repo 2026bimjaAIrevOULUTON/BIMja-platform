@@ -15,6 +15,8 @@ Capture start/end camera views or call `camera_path` with ordered keyframes. Cam
 
 `video:true` adds deterministic-timestamp VP9 WebM when WebCodecs supports it; PNG frames remain canonical when encoding fails. MP4/H.264 muxing is not implemented. WebKit VP9 probing is disabled pending native-device validation after a native process crash; that runtime retains PNG export. Inputs are repeatable, but different GPU/driver/engine pixels are not promised byte-identical. The WebGPU backend uses stable noise; the manifest seed is applied explicitly by Cycles.
 
+Pictures, 4D frames and the WebGPU preview include the imported site plan lines and contours, as the live view does. Path tracing (`mode:"quality"`) and the offline package take surfaces only; a `quality` render says so when the project has such lines.
+
 ## External offline rendering
 Export with `render_4d {offline:true, camera_path:"tour", frames:25}`, or select the offline checkbox. Unzip the self-contained GLB and manifest. Install Blender separately and run:
 ```bash

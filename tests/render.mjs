@@ -4,7 +4,7 @@ import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { cameraPath,cameraAt,profile,material,fingerprint } from "../src/render/state.js";
 import { indexedUV,projectUV,faceOf } from "../src/render/uv.js";
-import { snapshotViewer,resourceLedger } from "../src/render/snapshot.js";
+import { snapshotViewer,resourceLedger,hasSiteLines } from "../src/render/snapshot.js";
 import { Viewer } from "../src/viewer.js";
 const bus=installCore(new Bus()),run=(name,args={},extra={})=>bus.execute({name,args,actor:"human",...extra});
 const ok=r=>{assert.equal(r.ok,true,JSON.stringify(r));return r.data;};
@@ -61,6 +61,11 @@ const shot=snapshotViewer(viewer);mesh.position.x=8;mesh.geometry.attributes.pos
 assert.equal(shot.scene.children[0].matrix.elements[12],4);
 assert.notEqual(shot.scene.children[0].geometry.attributes.position.getX(0),20);
 assert.deepEqual(shot.ids,["federated#1"]);assert.ok(resourceLedger(shot.scene).geometryBytes>0);shot.dispose();
+{ // site plan lines go into pictures (also through a frozen 4D scene), the grid does not; surfaces only by default
+  const site=new THREE.Group();site.name="site";const line=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(1,0,0)]),new THREE.LineBasicMaterial());line.renderOrder=2;site.add(line);scene.add(site,new THREE.GridHelper());
+  const count=s=>s.scene.children.filter(o=>o.isLine).length,once=snapshotViewer(viewer,{lines:true}),twice=snapshotViewer(once,{lines:true});
+  assert.deepEqual([count(snapshotViewer(viewer)),count(once),count(twice)],[0,1,1]);assert.equal(twice.scene.children.find(o=>o.isLine).renderOrder,2);assert.ok(hasSiteLines(scene));assert.equal(once.ids.length,1,"lines are not elements");
+  site.visible=false;assert.equal(count(snapshotViewer(viewer,{lines:true})),0,"hidden stays hidden");assert.ok(!hasSiteLines(scene)); }
 const fake={auth:new THREE.Group(),byId:new Map([["federated#1",[mesh]],["wall1",[]]]),highlight(){}};
 Viewer.prototype.setAuthored.call(fake,new THREE.Group());assert.ok(fake.byId.has("federated#1"));
 console.log("ok render: approval enforcement, script/forgery, undo/save, paths, schedule variance/actual, UVs, immutable snapshot, federation IDs");
