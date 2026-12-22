@@ -101,7 +101,7 @@ BIMja runs on your own computer, so a chat can only drive it if the chat's progr
 
 Putting BIMja behind a public address so the browser chats can reach it is possible, but it opens a door from the internet to the models on your PC. Do not do it for a project under an NDA without a clear decision and proper sign-in. It is not set up here.
 
-**ChatGPT.** The ChatGPT desktop app takes a local MCP server (double-click `INSTALL-BIMJA-IN-CHATGPT.cmd`), and ChatGPT on the web can reach the PC through OpenAI's Secure MCP Tunnel when a workspace admin sets one up (`START-BIMJA-FOR-CHATGPT.cmd`). Both serve the platform and the rendering app through one file. Steps, what OpenAI's pages say about ordinary Chat, and what was and was not run: [CHATGPT.md](CHATGPT.md). Claude's own private tunnel for claude.ai is for Enterprise plans only.
+**ChatGPT.** The ChatGPT desktop app takes a local MCP server (double-click `INSTALL-BIMJA-IN-CHATGPT.cmd`), and ChatGPT on the web can reach the PC through OpenAI's Secure MCP Tunnel when a workspace admin sets one up (`START-BIMJA-FOR-CHATGPT.cmd`). Both serve the platform through one file, as the plugin BIMja-agent. Steps, what OpenAI's pages say about ordinary Chat, and what was and was not run: [CHATGPT.md](CHATGPT.md). Claude's own private tunnel for claude.ai is for Enterprise plans only.
 
 Usage: none of this needs an API key. Each chat counts against the plan of the service it belongs to (your Claude plan for Claude Code and the Claude app, your ChatGPT plan for Codex).
 

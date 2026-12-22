@@ -1,0 +1,29 @@
+{
+ "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+ "name": "bimja-agent",
+ "version": "1.0.0",
+ "description": "Model, check, document and export buildings in the BIMja platform running on this PC, from the chat.",
+ "author": {
+  "name": "BIMja"
+ },
+ "repository": "https://github.com/2026bimjaAIrevOULUTON/BIMja-platform",
+ "keywords": [
+  "bim",
+  "architecture",
+  "ifc",
+  "modelling"
+ ],
+ "extensions": {
+  "com.openai": {
+   "interface": {
+    "displayName": "BIMja-agent",
+    "shortDescription": "Drive the BIMja platform on your PC",
+    "category": "Productivity",
+    "defaultPrompt": [
+     "Draw a 6 m by 4 m room with a door and tell me its floor area",
+     "What is in the model now?"
+    ]
+   }
+  }
+ }
+}
