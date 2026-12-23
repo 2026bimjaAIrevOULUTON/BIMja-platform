@@ -21,13 +21,15 @@ This is the route OpenAI documents for a custom MCP server ("Use ChatGPT on the 
    key for the tunnel client. Keep the key to yourself.
 3. Download `tunnel-client` from the link on that page and unzip it into `%USERPROFILE%\.bimja\tunnel-client`.
 4. Double-click `START-BIMJA-FOR-CHATGPT.cmd` in the BIMja platform folder (or `node plugin/chatgpt/connect.mjs`).
-   It installs the packages the first time and opens BIMja with the **Connect ChatGPT** panel. Paste the tunnel ID,
-   type the tunnel key, press Connect. The panel shows Connected and the next step. The key goes only to the start
-   window on this PC (over 127.0.0.1), is handed to `tunnel-client` in its environment, and is not saved anywhere:
-   not in the browser, not in the project, not on disk. The tunnel ID is remembered for next time. Leave the start
-   window open; close it, or press Disconnect, to disconnect.
+   It installs the packages the first time and opens BIMja on **Settings, ChatGPT connection**. In a BIMja that is
+   already open on this PC (any localhost port), open Settings and press Look again instead. Paste the tunnel ID,
+   type the tunnel key, press Connect. The section shows Connected and the next step. The key goes only to the
+   start window on this PC (over 127.0.0.1), is handed to `tunnel-client` in its environment, and is not saved
+   anywhere: not in the browser, not in the project, not on disk, so it is typed again next time. The tunnel ID
+   is remembered. Leave the start window open; close it, or press Disconnect, to disconnect. When the start window
+   is not running, the section says so and names the file to start.
 
-   Without the panel, in PowerShell: `npm ci` once, `node plugin\chatgpt\start.mjs --check` (reports only), then
+   Without the app, in PowerShell: `npm ci` once, `node plugin\chatgpt\start.mjs --check` (reports only), then
    `node plugin\chatgpt\start.mjs` (asks for the ID, a "yes", and the key typed hidden). Both ways run OpenAI's
    three commands in order: `tunnel-client init --sample sample_mcp_stdio_local --profile bimja-agent --tunnel-id
    <id> --mcp-command "<node> <gateway.mjs>"`, `tunnel-client doctor --profile bimja-agent --explain`,
@@ -99,7 +101,7 @@ it then works in a separate workspace folder, paths outside it are refused, and 
 - `node tests/chatgpt-gateway.mjs`: the tools and their marks, the instructions, the package, a command run through
   the gateway, the configuration entry written, replaced and removed, the tunnel start against a stand-in for
   `tunnel-client` (order of commands, key never an argument, no key on disk).
-- `node tests/chatgpt-connect.mjs`: the panel's companion with a stand-in for `tunnel-client` (private link only, order of commands, ID remembered, key never saved, shown or passed as an argument). The panel itself was opened in Chromium against that companion: connect, Connected, disconnect, no page errors.
+- `node tests/chatgpt-connect.mjs`: the Settings section's companion with a stand-in for `tunnel-client` (private link only, order of commands, ID remembered, key never saved, shown or passed as an argument). The section was opened in Chromium, in the app served on localhost:5274 with no link, against that companion: connect, Connected, disconnect, no page errors; and without the companion, where it names the start file.
 - MCP Inspector (`npx @modelcontextprotocol/inspector --cli node plugin/chatgpt/gateway.mjs`) on Linux: tools
   listed, `bimja_commands` answered, a `bimja_batch` drew four walls.
 - Not run: ChatGPT on the web, the ChatGPT desktop app, OpenAI's `tunnel-client`, anything on Windows.

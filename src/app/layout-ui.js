@@ -117,7 +117,9 @@ export function installLayoutUI({ bus, viewer, run, toast, state, select }) {
   };
 
   // ---------- settings ----------
-  const set = $("#settingsDlg"); $("#settingsBtn").onclick = $("#ctxKeyOpen").onclick = () => set.showModal(); $("#settingsClose").onclick = () => set.close();
+  let chatgpt = null; // the ChatGPT connection section loads the first time Settings opens
+  const set = $("#settingsDlg"); $("#settingsBtn").onclick = $("#ctxKeyOpen").onclick = () => { set.showModal();
+    (chatgpt ||= import("./chatgpt-connect.js").then((m) => m.mountChatgptConnect($("#setChatgpt"), { link: window.__bimjaChatgptLink || m.DEFAULT_LINK }))).then((c) => c.retry()).catch((e) => { chatgpt = null; $("#setChatgpt").textContent = e.message; }); }; $("#settingsClose").onclick = () => set.close();
   set.addEventListener("click", (e) => { if (e.target === set) set.close(); });
   return { render };
 }
