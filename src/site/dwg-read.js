@@ -10,7 +10,8 @@ export function print(u8) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; 
 
 /** Where a drawing is, what Zoom frames (view) and where its linework is dense (core), from a sample of its line ends. Typical positions, not the extents: one stray line at 0,0 must not decide where the drawing belongs. */
 export function frameOf(all, b, wanted) { // wanted: what the link shows where that differs from the file
-  const shown = all.filter((l) => (typeof wanted?.[l.name] === "boolean" ? wanted[l.name] : l.on) !== false), layers = shown.length ? shown : all, ends = layers.flatMap((l) => { const n = l.segs.length / 6, k = Math.max(1, Math.floor(n / 50)), out = []; for (let i = 0; i < n; i += k) for (const e of [0, 3]) out.push([l.segs[i * 6 + e], l.segs[i * 6 + e + 1]]); return out; });
+  const shown = all.filter((l) => (typeof wanted?.[l.name] === "boolean" ? wanted[l.name] : l.on) !== false), layers = shown.length ? shown : all, ends = layers.flatMap((l) => { const n = l.segs.length / 6, take = Math.min(n, 200), out = []; // spread by the golden ratio, not at a fixed step: a block repeated on a grid (columns, seats, ceiling tiles) has its lines in a regular order, and a fixed step can land in one row of it every time
+    for (let j = 0; j < take; j++) { const i = n <= 200 ? j : Math.floor(((j * 0.6180339887498949) % 1) * n); for (const e of [0, 3]) out.push([l.segs[i * 6 + e], l.segs[i * 6 + e + 1]]); } return out; });
   const row = [0, 1].map((i) => ends.map((p) => p[i]).sort((x, y) => x - y)), q = (i, f, round = Math.floor) => row[i][round((ends.length - 1) * f)] ?? 0;
   const lo = [q(0, 0.05), q(1, 0.05)], hi = [q(0, 0.95, Math.ceil), q(1, 0.95, Math.ceil)], span = [hi[0] - lo[0], hi[1] - lo[1]], middle = [q(0, 0.5), q(1, 0.5)];
   if (!ends.length && b) return { middle: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], view: b, core: b }; // nothing is held (a large drawing with every layer hidden): its extents still say where it is

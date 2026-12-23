@@ -76,7 +76,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     attach(); viewer.touch?.(); reachOut(); pump();
   }
   /** Show a whole drawing (or all of them). */
-  const zoom = (o) => { const each = (k) => o.traverse((m) => { if (m.userData.frame) m.geometry.boundingBox = m.userData[k].clone(); }); each("frame"); viewer.fitObject(o); each("core"); viewer.touch?.(); };
+  const zoom = (o) => { const each = (k) => o.traverse((m) => { if (m.userData.frame) { const b = m.userData[k].clone(); m.geometry.boundingBox = k === "frame" ? b.expandByVector(b.getSize(new THREE.Vector3()).multiplyScalar(0.06)) : b; } }); each("frame"); /* a little room around the drawing, so that its corners are not under the toolbars */ viewer.fitObject(o); each("core"); viewer.touch?.(); };
 
   // ---------- reading ----------
   let worker = null, asked = 0; const waiting = new Map();
