@@ -34,7 +34,7 @@ $BimjaFolder = ''
     $a = @{ code = 'Failed'; type = ''; issuer = '' }
     if (-not $full) {
       try { $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 20; $a.code = [int]$r.StatusCode; $a.type = "$($r.Headers['Content-Type'])" }
-      catch { try { $a.code = [int]$_.Exception.Response.StatusCode } catch { $a.code = 'Failed' } }
+      catch { $e = $_.Exception; if ($e.Response) { $a.code = [int]$e.Response.StatusCode } elseif ($e.Status) { $a.code = "$($e.Status)" } }
       return $a
     }
     $res = $null
