@@ -1,0 +1,4 @@
+interface:
+  display_name: "Drawings and IFC"
+  short_description: "Sheet sets, register, standards check, issue and IFC export"
+  default_prompt: "Make the standard drawing set for the BIMja model and show me the register."

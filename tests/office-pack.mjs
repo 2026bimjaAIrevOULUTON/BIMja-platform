@@ -1,7 +1,7 @@
 // The folder for a PC with nothing installed (scripts/pack-office.mjs). Checks: it runs away from the repository (the
 // gateway lists its tools, the start window serves the built app to this computer only), it holds no key, tunnel ID or
 // settings, OpenAI's tunnel-client goes in only together with its licence files, and the start window finds that copy.
-import { spawn, spawnSync } from "node:child_process"; import assert from "assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process"; import assert from "assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"; import { createServer } from "node:http"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
 const REPO = fileURLToPath(new URL("..", import.meta.url)), tmp = mkdtempSync(join(tmpdir(), "bimja-office-")), dist = join(tmp, "dist"), out = join(tmp, "BIMja");
 mkdirSync(dist); writeFileSync(join(dist, "index.html"), "<!doctype html><title>BIMja: stand-in app</title>"); writeFileSync(join(dist, "version.txt"), "version 0\nsha stand-in\n");
@@ -16,6 +16,13 @@ for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "README-FIRST.txt", "ADMIN-REQUE
 const all = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? all(p) : [p]; });
 const files = all(out); assert.ok(!files.some((f) => /chatgpt(-link)?\.json$|link\.json$|\.env$/.test(f)), "no settings, address or key file is packed");
 assert.ok(!files.filter((f) => !f.includes("node_modules") && /\.(json|txt|cmd|md)$/.test(f)).some((f) => /tunnel_[0-9a-f]{16,}|sk-[A-Za-z0-9]{20,}/.test(readFileSync(f, "utf8"))), "no tunnel ID and no key in the folder");
+assert.ok(existsSync(join(out, "chatgpt-plugin", "bimja-agent", "plugin.json")) && existsSync(join(out, "chatgpt-plugin", "bimja-agent", "skills", "bimja-agent", "SKILL.md")) && !existsSync(join(out, "chatgpt-plugin", "bimja-agent", "mcp.json")), "the plugin for ChatGPT is in the folder, without an MCP entry");
+{ // the plugin with the server inside is made in the folder itself, for that folder
+  const to = mkdtempSync(join(tmpdir(), "bimja-own-plugin-")); execFileSync(process.execPath, [join(out, "plugin", "chatgpt", "plugin-server.mjs"), "--out", to], { stdio: "pipe" });
+  const e = JSON.parse(readFileSync(join(to, "bimja-agent", "mcp.json"), "utf8")).mcpServers["bimja-agent"];
+  assert.ok(e.type === "stdio" && e.args.length === 1 && e.args[0] === join(out, "plugin", "chatgpt", "gateway.mjs") && e.cwd === out && existsSync(e.command), `the plugin made in the folder starts that folder's gateway: ${JSON.stringify(e)}`);
+  assert.ok(existsSync(join(to, "bimja-agent", "skills", "bimja-agent", "SKILL.md")) && existsSync(join(to, "bimja-agent", ".mcp.json")));
+}
 const first = readFileSync(join(out, "README-FIRST.txt"), "utf8"); assert.match(first, /Each person types their own/);
 for (const need of [/api-keys/, /Restricted/, /Tunnels to Read and Use/, /No authentication/, /Create as a plugin/, /ADMIN-REQUEST\.txt/, /shell:startup/]) assert.match(first, need, `README-FIRST has ${need}`);
 assert.ok(!/npm|docs\\CHATGPT|cloudflared/.test(first) && !existsSync(join(out, "docs")), "the packed copy has one path: no npm steps, no terminal route");

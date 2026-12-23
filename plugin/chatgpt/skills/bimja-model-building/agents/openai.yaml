@@ -1,0 +1,4 @@
+interface:
+  display_name: "Model a building"
+  short_description: "Walls, doors, windows, floors, levels and structure"
+  default_prompt: "Draw a 6 m by 4 m room with a door and a window in BIMja and tell me its floor area."

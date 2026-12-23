@@ -1,0 +1,4 @@
+interface:
+  display_name: "Check and measure"
+  short_description: "Counts, schedules, clashes and measurable code rules"
+  default_prompt: "What is in the BIMja model now? List the rooms with their areas."

@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packPlugin } from "./pack-chatgpt-plugin.mjs";
 
 const REPO = fileURLToPath(new URL("..", import.meta.url)), argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(`--${k}`); return i < 0 ? null : argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : true; };
@@ -48,6 +49,7 @@ for (const n of wanted) (function take(name) {
 // The packed copy gets its own short text (README-FIRST.txt, below) and the request to the admins as plain text; docs/CHATGPT.md with its terminal and npm routes stays in the repository.
 for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "INSTALL-BIMJA-IN-CHATGPT.cmd", "LICENSE", "NOTICE", "licenses"]) if (existsSync(join(REPO, f))) copy(join(REPO, f), f);
 writeFileSync(join(OUT, "ADMIN-REQUEST.txt"), readFileSync(join(REPO, "plugin", "chatgpt", "ADMIN-REQUEST.txt"), "utf8").replace(/\r?\n/g, "\r\n"));
+packPlugin(join(OUT, "chatgpt-plugin")); // the plugin for ChatGPT as a folder of its own: skills, name, icon; no MCP entry (scripts/pack-chatgpt-plugin.mjs)
 const pkg = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
 writeFileSync(join(OUT, "package.json"), JSON.stringify({ name: pkg.name, version: pkg.version, private: true, type: "module" }, null, 1));
 const has = [];
@@ -93,6 +95,13 @@ writeFileSync(join(OUT, "README-FIRST.txt"), [
   "   desktop app work in this window\".",
   "Nothing has to be started first: the desktop app starts BIMja-agent, and BIMja's local server runs unseen while it",
   "does. If the folder is moved or renamed, do step 1 again: the values change with the folder.", "",
+  "The plugin (name, icon, sample prompts and skills that tell ChatGPT how to use BIMja) is the folder",
+  "chatgpt-plugin\\bimja-agent. It holds no MCP entry, so BIMja is not listed twice: the tools come from the entry of",
+  "step 1 or 2. Its README.md gives the texts for the plugin's Details page.",
+  "If a chat shows the plugin but none of its tools, make the plugin with the server inside, in this folder:",
+  "   tools\\node\\node.exe plugin\\chatgpt\\plugin-server.mjs --out <new folder>",
+  "Zip the folder bimja-agent it writes, upload that in the ChatGPT desktop app, and switch off the BIMja-agent entry",
+  "of step 1 or 2, so BIMja is listed once. That plugin works on this PC only and is made again when the folder moves.", "",
   "B. CHATGPT IN THE BROWSER, THROUGH OPENAI'S TUNNEL (needs a tunnel ID and a tunnel key)", "",
   tc ? "" : "   OpenAI's tunnel-client is not in this folder: download the Windows release from https://platform.openai.com/settings/organization/tunnels and unzip it into a folder named tunnel-client next to this file.",
   "1. Double-click START-BIMJA-FOR-CHATGPT.cmd and leave its window open. BIMja opens in the browser on",
