@@ -1,0 +1,66 @@
+# One run of the whole setup on a clean Windows PC: build the zip as the release workflow does, unzip it, start it,
+# open it in Edge, connect with a made-up key, disconnect, run the PC check. Makes no release and uses no real key.
+name: Full setup on Windows
+on:
+  pull_request: { paths: [.github/workflows/full-setup-windows.yml, .github/full-setup-test.mjs] }
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: pwsh } }
+    env: { GH_TOKEN: "${{ github.token }}", TC_TAG: v0.0.23, APP_REF: 686e099 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.APP_REF }}", path: app }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: app
+      - name: Node.js and OpenAI's tunnel-client from their publishers, checked against their SHA-256 lists
+        run: |
+          $ErrorActionPreference = "Stop"
+          $v = node -p "process.version"; $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\node"
+          Invoke-WebRequest "https://nodejs.org/dist/$v/win-x64/node.exe" -OutFile "$dir\node.exe"
+          Invoke-WebRequest "https://nodejs.org/dist/$v/SHASUMS256.txt" -OutFile "$dir\SHASUMS256.txt"
+          Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$v/LICENSE" -OutFile "$dir\LICENSE"
+          $want = (Select-String -Path "$dir\SHASUMS256.txt" -Pattern "\s+win-x64/node\.exe$").Line.Split(" ")[0]
+          if (-not $want -or $want -ne (Get-FileHash "$dir\node.exe" -Algorithm SHA256).Hash.ToLower()) { throw "node.exe does not match nodejs.org's SHA-256 list" }
+          Remove-Item "$dir\SHASUMS256.txt"
+          $dl = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\tc-download"; $zip = "tunnel-client-$($env:TC_TAG)-windows-amd64.zip"
+          gh release download $env:TC_TAG --repo openai/tunnel-client --dir $dl --pattern $zip --pattern "SHA256SUMS.txt"
+          $sum = (Select-String -Path "$dl\SHA256SUMS.txt" -Pattern ([regex]::Escape($zip) + '$')).Line.Split(" ")[0].ToLower()
+          if (-not $sum -or $sum -ne (Get-FileHash "$dl\$zip" -Algorithm SHA256).Hash.ToLower()) { throw "$zip does not match the release's SHA256SUMS.txt" }
+          Expand-Archive "$dl\$zip" "$env:RUNNER_TEMP\tc"
+          "TC_DIR=$((Get-ChildItem "$env:RUNNER_TEMP\tc" -Recurse -Filter tunnel-client.exe | Select-Object -First 1).DirectoryName)" >> $env:GITHUB_ENV
+      - name: Pack, zip, and unzip into Downloads like a person
+        run: |
+          $ErrorActionPreference = "Stop"
+          node app\scripts\pack-office.mjs --out "$env:RUNNER_TEMP\BIMja" --node "$env:RUNNER_TEMP\node\node.exe" --tunnel-client "$env:TC_DIR"
+          if ($LASTEXITCODE) { throw "packing failed" }
+          Compress-Archive -Path "$env:RUNNER_TEMP\BIMja" -DestinationPath "$env:RUNNER_TEMP\BIMja-windows.zip"
+          Remove-Item "$env:RUNNER_TEMP\BIMja" -Recurse -Force
+          "zip: {0:0.0} MB" -f ((Get-Item "$env:RUNNER_TEMP\BIMja-windows.zip").Length / 1MB)
+          Expand-Archive "$env:RUNNER_TEMP\BIMja-windows.zip" "$env:USERPROFILE\Downloads"
+          $f = "$env:USERPROFILE\Downloads\BIMja"; "FOLDER=$f" >> $env:GITHUB_ENV
+          "{0:0} MB unzipped, {1} files" -f ((Get-ChildItem $f -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), (Get-ChildItem $f -Recurse -File).Count
+          Get-ChildItem $f | Select-Object Name
+          Get-Content "$f\README-FIRST.txt"
+          $found = Get-ChildItem $f -Recurse -File -Include *.json, *.txt, *.cmd, *.yaml, *.yml | Where-Object { $_.FullName -notmatch '\\(node_modules|dist|src)\\' } | Select-String -Pattern 'tunnel_[0-9a-f]{32}', 'sk-[A-Za-z0-9_-]{20,}' -List
+          if ($found) { $found | ForEach-Object { "::error::a tunnel ID or key in $($_.Path)" }; exit 1 }
+          "no tunnel ID and no key in the folder"
+      - name: PC check, run from the unzipped folder
+        run: |
+          Copy-Item scripts\check-pc.ps1 $env:FOLDER
+          $out = (powershell -NoProfile -ExecutionPolicy Bypass -File "$env:FOLDER\check-pc.ps1" 2>&1) -join "`n"; $out
+          foreach ($m in "PASS\s+Start files", "PASS\s+BIMja folder", "PASS\s+Node\.js \(runs", "PASS\s+tunnel-client \(OpenAI", "PASS\s+Saving", "PASS\s+BIMja address", "PASS\s+ChatGPT connection port", "PASS\s+Browser", "PASS\s+OpenAI tunnel address", "\s0 FAIL") { if ($out -notmatch $m) { "::error::PC check: missing $m"; $bad = 1 } }
+          Remove-Item "$env:FOLDER\check-pc.ps1"; if ($bad) { exit 1 }; exit 0
+      - name: Start it, open it in Edge, connect with a made-up key, disconnect
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\t" | Out-Null; Copy-Item .github\full-setup-test.mjs "$env:RUNNER_TEMP\t"; Set-Location "$env:RUNNER_TEMP\t"
+          npm install --no-save --package-lock=false --silent playwright@1.56.1
+          $env:SHOTS = "$env:RUNNER_TEMP\shots"; node full-setup-test.mjs; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens, path: "${{ runner.temp }}/shots" }
