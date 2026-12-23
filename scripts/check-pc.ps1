@@ -1,7 +1,7 @@
 # Checks whether this Windows PC lets BIMja and its ChatGPT connection run. No admin rights needed.
 # It installs nothing and changes no setting. It writes two small test files in your own folders and deletes them,
 # opens a few ports on this PC only for a moment, and opens a few public web addresses.
-# The result holds no user name, PC name, company name, proxy address or key. It is copied to the clipboard.
+# The result holds no user name, PC name, company name, proxy address or key. Your clipboard is not touched: copy the list yourself.
 # Run it: right-click, Run with PowerShell. Or copy everything here and paste it into a PowerShell window.
 # If BIMja is unzipped somewhere unusual, write that folder between the quotes, for example 'D:\Tools\BIMja'.
 $BimjaFolder = ''
@@ -62,10 +62,18 @@ $BimjaFolder = ''
     }
     return $a
   }
-  # True when a program can listen on this port on this PC and be reached there.
-  function Test-Port($port) {
-    $l = $null; $c = $null
+  # True when a program can listen on this port on this PC and be reached there. $both: also when nothing sits on the same port at ::1.
+  function Test-Port($port, $both) {
+    $l = $null; $c = $null; $six = $null
     try {
+      if ($both) {
+        try { $six = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::IPv6Loopback), $port; $six.ExclusiveAddressUse = $true; $six.Start() }
+        catch {
+          $e = $_.Exception
+          while ($e -and -not ($e -is [Net.Sockets.SocketException])) { $e = $e.InnerException }
+          if ($e -and "$($e.SocketErrorCode)" -match 'AddressAlreadyInUse|AccessDenied') { return $false }
+        }
+      }
       $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $port
       $l.ExclusiveAddressUse = $true
       $l.Start()
@@ -73,13 +81,15 @@ $BimjaFolder = ''
       $c.Connect('127.0.0.1', $port)
       return $c.Connected
     } catch { return $false }
-    finally { if ($c) { $c.Close() }; if ($l) { $l.Stop() } }
+    finally { if ($c) { $c.Close() }; if ($l) { $l.Stop() }; if ($six) { try { $six.Stop() } catch { $six = $null } } }
   }
   function Test-Program($exe, $check, $missing) {
     if (-not $exe) { Add-Row 'NOT TESTED' $check $missing; return }
+    # Continue: a program that writes a warning has still started. Only a program that Windows refuses lands in catch.
+    $ErrorActionPreference = 'Continue'
     try {
-      $o = @(& $exe --version 2>&1)[0]
-      if ($LASTEXITCODE -eq 0) { Add-Row 'PASS' $check ('it starts, version ' + (("$o" -replace '^cloudflared version ', '') -split '[+ ]')[0]) }
+      $o = @(& $exe --version 2>&1 | ForEach-Object { "$_" }) -match '\d+\.\d+'
+      if ($LASTEXITCODE -eq 0) { Add-Row 'PASS' $check ('it starts, version ' + ("$($o | Select-Object -Last 1)" -split '[+ ]')[0]) }
       else { Add-Row 'FAIL' $check "it started but stopped with code $LASTEXITCODE" }
     } catch { Add-Row 'FAIL' $check 'Windows did not let it start. A company rule or the antivirus may block it.' }
   }
@@ -98,16 +108,25 @@ $BimjaFolder = ''
   finally { Remove-Item -LiteralPath $cmd -Force -ErrorAction SilentlyContinue }
   if ($BimjaFolder) { $places = @($BimjaFolder) }
   else { $places = @($ScriptFolder, "$home1\Downloads", "$home1\Desktop", "$home1\Documents"); if ($env:OneDrive) { $places += "$env:OneDrive\Desktop"; $places += "$env:OneDrive\Documents" } }
-  $node = $null; $tunnel = $null
+  # The BIMja folder is the one with the start file. The search stops at the first one that has both programs.
+  $node = $null; $tunnel = $null; $folder = $null
   foreach ($p in $places) {
     if (-not $p -or -not (Test-Path -LiteralPath $p)) { continue }
-    $found = @(Get-ChildItem -LiteralPath $p -Recurse -Depth 5 -File -Include 'node.exe', 'tunnel-client.exe' -ErrorAction SilentlyContinue)
-    if (-not $node) { $node = $found | Where-Object { $_.FullName -like '*\tools\node\node.exe' } | Select-Object -First 1 -ExpandProperty FullName }
-    if (-not $tunnel) { $tunnel = $found | Where-Object { $_.Name -eq 'tunnel-client.exe' } | Select-Object -First 1 -ExpandProperty FullName }
+    $hit = Get-ChildItem -LiteralPath $p -Recurse -Depth 4 -File -Filter 'START-BIMJA-FOR-CHATGPT.cmd' -ErrorAction SilentlyContinue | Where-Object {
+      if (-not $folder) { $folder = $_.DirectoryName }
+      (Test-Path -LiteralPath "$($_.DirectoryName)\tools\node\node.exe") -and (Test-Path -LiteralPath "$($_.DirectoryName)\tunnel-client\tunnel-client.exe")
+    } | Select-Object -First 1
+    if ($hit) { $folder = $hit.DirectoryName; break }
   }
-  if (-not $node) { $n = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if ($n) { $node = $n.Source } }
-  Test-Program $node 'Node.js (runs BIMja)' 'no BIMja folder was found on this PC. Unzip BIMja and run this check again.'
-  Test-Program $tunnel 'tunnel-client (OpenAI, links ChatGPT)' 'it was not found on this PC. It is unsigned, so this is the program most likely to be blocked. Unzip it into Downloads and run this check again.'
+  if ($folder -and (Test-Path -LiteralPath "$folder\tools\node\node.exe")) { $node = "$folder\tools\node\node.exe" }
+  # The places BIMja itself looks in, in its order.
+  foreach ($t in $env:BIMJA_TUNNEL_CLIENT, "$folder\tunnel-client\tunnel-client.exe", "$home1\.bimja\tunnel-client\tunnel-client.exe") { if (-not $tunnel -and $t -and (Test-Path -LiteralPath $t)) { $tunnel = $t } }
+  if (-not $tunnel) { $n = Get-Command tunnel-client.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if ($n) { $tunnel = $n.Source } }
+  if ($folder) { Add-Row 'PASS' 'BIMja folder' 'found' } else { Add-Row 'NOT TESTED' 'BIMja folder' 'none was found in Downloads, Desktop or Documents. Unzip BIMja there and run this check again.' }
+  $from = 'Node.js (runs BIMja)'
+  if (-not $node) { $n = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if ($n) { $node = $n.Source; $from = 'Node.js (already on this PC, not from a BIMja folder)' } }
+  Test-Program $node $from 'it comes in the BIMja zip. Unzip BIMja and run this check again.'
+  Test-Program $tunnel 'tunnel-client (OpenAI, links ChatGPT)' 'it was not found. The BIMja zip brings it, in a folder named tunnel-client next to the start file. It is unsigned, so it is the program most likely to be blocked.'
   # Files and space
   $dir = "$home1\.bimja"; $had = Test-Path -LiteralPath $dir; $t = "$dir\check-$id.tmp"
   try {
@@ -123,7 +142,7 @@ $BimjaFolder = ''
   # Ports on this PC
   if (-not $full) { Add-Row 'NOT TESTED' 'Ports on this PC' $limited }
   else {
-    $ok = 5173..5193 | Where-Object { Test-Port $_ } | Select-Object -First 1
+    $ok = 5173..5193 | Where-Object { Test-Port $_ $true } | Select-Object -First 1
     if ($ok -eq 5173) { Add-Row 'PASS' 'BIMja address (localhost:5173)' 'free and working' }
     elseif ($ok) { Add-Row 'PASS' 'BIMja address (localhost:5173)' "in use now (BIMja may already be open), BIMja would use $ok" }
     else { Add-Row 'FAIL' 'BIMja address (localhost:5173)' 'no port from 5173 to 5193 could be opened' }
@@ -164,7 +183,7 @@ $BimjaFolder = ''
   )
   foreach ($s in $web) {
     $a = Open-Web $s[1] 'windows'
-    if ("$($a.code)" -eq '200' -and $a.type -match $s[2]) { Add-Row 'PASS' $s[0] 'opens' }
+    if ("$($a.code)" -eq '200' -and $a.type -match $s[2]) { Add-Row 'PASS' $s[0] $(if ($s[1] -match 'arcgis') { 'the address can be reached. Whether pictures show depends on your ArcGIS key in BIMja.' } else { 'opens' }) }
     elseif ("$($a.code)" -match '^(429|5\d\d)$') { Add-Row 'NOT TESTED' $s[0] "the service was busy (HTTP $($a.code)). Try again later." }
     elseif ("$($a.code)" -eq 'Timeout') { Add-Row 'NOT TESTED' $s[0] 'there was no answer in 20 seconds. The service may be busy or the network may block it. Try again later.' }
     else { $c = $a.code; if ("$c" -eq '200') { $c = '200, wrong content' }; Add-Row 'FAIL' $s[0] "$(if ("$c" -match 'wrong') { 'another page came back, often a company block page' } else { Get-Words $c }). Without it: $($s[3])." }
@@ -200,6 +219,6 @@ $BimjaFolder = ''
   Write-Host ''
   Write-Host $text
   Write-Host ''
-  try { Set-Clipboard -Value $text; Write-Host 'The result is copied. Paste it into the chat with Ctrl+V.' } catch { Write-Host 'Select the result above, copy it and paste it into the chat.' }
+  Write-Host 'Select the list above with the mouse, copy it and paste it into the chat.'
 } $BimjaFolder $PSScriptRoot
 if ($PSCommandPath -and -not $env:CI) { [void](Read-Host 'Press Enter to close') }

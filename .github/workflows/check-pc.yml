@@ -19,27 +19,37 @@ jobs:
           $b = "$env:USERPROFILE\Downloads\BIMja"
           New-Item -ItemType Directory -Force "$b\tools\node", "$b\tunnel-client" | Out-Null
           Copy-Item (Get-Command node.exe).Source "$b\tools\node\node.exe"
+          Copy-Item START-BIMJA-FOR-CHATGPT.cmd $b
           gh release download v0.0.23 --repo openai/tunnel-client --dir $env:RUNNER_TEMP --pattern tunnel-client-v0.0.23-windows-amd64.zip
           Expand-Archive "$env:RUNNER_TEMP\tunnel-client-v0.0.23-windows-amd64.zip" "$b\tunnel-client"
       - name: Run it each way
         run: |
-          $f = "scripts\check-pc.ps1"; $bad = @()
+          $f = "scripts\check-pc.ps1"; $bad = @(); Set-Clipboard "untouched"
           function Look($name, $out, $must) {
             $text = $out -join "`n"; Write-Host "===== $name"; Write-Host $text
             foreach ($m in $must) { if ($text -notmatch $m) { $script:bad += "${name}: missing $m" } }
             foreach ($p in $env:USERNAME, $env:COMPUTERNAME) { if ($text -match "\b$([regex]::Escape($p))\b") { $script:bad += "${name}: shows a personal name" } }
-            if (Test-Path "$env:USERPROFILE\.bimja") { $script:bad += "${name}: left .bimja behind" }
+            if (-not $script:kept -and (Test-Path "$env:USERPROFILE\.bimja")) { $script:bad += "${name}: left .bimja behind" }
             if (Get-ChildItem $env:TEMP -Filter "bimja-check-*") { $script:bad += "${name}: left a test file behind" }
           }
-          $programs = "PASS\s+Start files", "PASS\s+Node\.js", "PASS\s+tunnel-client \(OpenAI"
+          $programs = "PASS\s+Start files", "PASS\s+BIMja folder", "PASS\s+Node\.js \(runs", "PASS\s+tunnel-client \(OpenAI"
           $all = $programs + "PASS\s+BIMja address", "PASS\s+BIMja page stays", "PASS\s+tunnel-client port", "PASS\s+Browser", "PASS\s+Downloads from GitHub", "PASS\s+DWG reader", "PASS\s+OpenAI tunnel address"
           Look "file, Windows PowerShell 5.1" (powershell -NoProfile -ExecutionPolicy Bypass -File $f 2>&1) ($all + "PASS\s+Company inspection")
           Look "file, PowerShell 7" (pwsh -NoProfile -File $f 2>&1) $all
           python -m pip install --quiet pywinpty; python .github/paste-check.py $f > "$env:RUNNER_TEMP\pasted.txt"
           Look "pasted into a PowerShell window" (Get-Content "$env:RUNNER_TEMP\pasted.txt") $all
           Look "limited, Windows PowerShell 5.1" (powershell -NoProfile -Command "`$s = Get-Content -Raw $f; `$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; Invoke-Expression `$s" 2>&1) ($programs + "limited by a company rule", "PASS\s+Free disk", "NOT TESTED\s+Ports", "PASS\s+DWG reader")
-          $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8080); $l.Start()
-          Look "port 8080 taken" (powershell -NoProfile -ExecutionPolicy Bypass -File $f 2>&1) @("FAIL\s+tunnel-client port")
-          $l.Stop()
+          # Ports taken (5173 only at ::1), and a tunnel-client that writes a warning to its error stream
+          $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8080); $l.Start(); $six = [Net.Sockets.TcpListener]::new([Net.IPAddress]::IPv6Loopback, 5173); $six.Start()
+          Set-Content "$env:RUNNER_TEMP\noisy.cmd" "@echo a warning 1>&2`r`n@echo 9.8.7"; $env:BIMJA_TUNNEL_CLIENT = "$env:RUNNER_TEMP\noisy.cmd"
+          Look "ports taken, noisy program" (powershell -NoProfile -ExecutionPolicy Bypass -File $f 2>&1) @("FAIL\s+tunnel-client port", "BIMja would use 5174", "it starts, version 9\.8\.7")
+          $l.Stop(); $six.Stop(); $env:BIMJA_TUNNEL_CLIENT = $null
+          # No BIMja folder; tunnel-client in the user's .bimja folder
+          Rename-Item "$env:USERPROFILE\Downloads\BIMja\START-BIMJA-FOR-CHATGPT.cmd" "x.cmd"
+          New-Item -ItemType Directory "$env:USERPROFILE\.bimja" | Out-Null; Move-Item "$env:USERPROFILE\Downloads\BIMja\tunnel-client" "$env:USERPROFILE\.bimja\tunnel-client"
+          $kept = $true
+          Look "no BIMja folder" (powershell -NoProfile -ExecutionPolicy Bypass -File $f 2>&1) @("NOT TESTED\s+BIMja folder", "PASS\s+Node\.js \(already", "PASS\s+tunnel-client \(OpenAI")
+          if (-not (Test-Path "$env:USERPROFILE\.bimja\tunnel-client\tunnel-client.exe")) { $bad += "the person's .bimja folder was changed" }
+          if ((Get-Clipboard) -ne "untouched") { $bad += "the clipboard was changed" }
           if ($bad) { $bad | ForEach-Object { Write-Host "::error::$_" }; exit 1 }
           exit 0
