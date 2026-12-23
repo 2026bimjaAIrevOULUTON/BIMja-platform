@@ -131,6 +131,45 @@ assert.ok(!ok(run("dwg_links", { id })).links[0].warnings.some((w) => /not locat
     const g = sc.layers.find((l) => l.name === "BELTS").segs, len = []; for (let i = 0; i < g.length; i += 6) len.push(Math.round(Math.hypot(g[i + 3] - g[i], g[i + 4] - g[i + 1], g[i + 5] - g[i + 2])));
     assert.deepEqual(len, [1200, 300, 300, 300, 300, 2000, 300, 300, 300, 300, 500, 300, 300, 300, 300], "each belt at its length, each point a cross of 0.3 m"); near([g[6], g[7], g[9], g[10]], [600 - 150, 595, 600 + 150, 595], 1e-9); // at 0.5 of the belt's length, 595 to its side
     assert.deepEqual(sc.marks.filter((k) => k.point).map((k) => k.at.map(Math.round)).slice(0, 2), [[600, 595, 0], [600, -595, 0]]); assert.ok(sc.box[2] - sc.box[0] < 12000 && sc.box[3] - sc.box[1] < 11000, `the extents stay with the belts: ${sc.box}`); }
+  // Clipped blocks (XCLIP): only what lies inside the boundary of a placed block is drawn. The boundary hangs on the insert: extension dictionary > ACAD_FILTER > SPATIAL.
+  { const up = { x: 0, y: 0, z: 1 }, line = (x0, y0, x1, y1, layer = "WALLS") => ({ type: "LINE", layer, colorIndex: 256, startPoint: { x: x0, y: y0, z: 0 }, endPoint: { x: x1, y: y1, z: 0 } }), I12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+    let h = 0x100; const objects = { DICTIONARY: [], SPATIAL_FILTER: [] };
+    /** A placed block; `clip` (points, and what the filter says besides) gives it a boundary. */
+    const put = (name, x, y, o = {}, clip = null, more = {}) => { const e = { type: "INSERT", layer: "WALLS", colorIndex: 256, name, handle: (h++).toString(16).toUpperCase(), ownerDictionaryHardId: "0", insertionPoint: { x, y, z: 0 }, xScale: 1, yScale: 1, zScale: 1, rotation: 0, columnCount: 1, rowCount: 1, columnSpacing: 0, rowSpacing: 0, extrusionDirection: up, ...o };
+      if (clip) { const [x1, f1, f2] = [h++, h++, h++].map((n) => n.toString(16).toUpperCase()); e.ownerDictionaryHardId = more.hidden ? "0" : x1; objects.DICTIONARY.push({ handle: x1, ownerHandle: e.handle, entries: { ACAD_FILTER: f1 } }, { handle: f1, ownerHandle: x1, entries: { SPATIAL: f2 } });
+        objects.SPATIAL_FILTER.push({ handle: f2, ownerHandle: f1, vertices: clip.map(([x, y]) => ({ x, y })), numberOfPointsOnClipBoundary: clip.length, origin: { x: 0, y: 0, z: 0 }, extrusionDirection: up, clipBoundaryVisible: true, frontClippingPlaneFlag: false, backClippingPlaneFlag: false, matrix: I12, invertBlockMatrix: I12, ...more.filter }); }
+      return e; };
+    // a plan of 22 lines, each 100 long, on a grid of 10, with a small block placed at (80, 80); its base point is not its origin
+    const plan = { name: "PLAN", handle: "2A", basePoint: { x: 5, y: 5, z: 0 }, entities: [...Array.from({ length: 11 }, (_, i) => [line(i * 10, 0, i * 10, 100), line(0, i * 10, 100, i * 10)]).flat(), put("DOT", 80, 80)] }, dot = { name: "DOT", handle: "2B", entities: [line(0, 0, 1, 0)] };
+    const rect = [[25, 25], [65, 45]], inside = 160, whole = 2201, far = 1e4; // inside the rectangle: four lines of 20 and two of 40
+    const outer = { name: "OUTER", handle: "2C", entities: [put("PLAN", 10, 0, { rotation: Math.PI / 2 }, rect)] };
+    const cases = [
+      ["a rectangle (two corners)", put("PLAN", 0, 0, {}, rect), inside],
+      ["a polygon, on a block that is turned and stretched", put("PLAN", far, 0, { rotation: Math.PI / 6, xScale: 2, yScale: 0.5 }, [[15, 15], [85, 15], [85, 45], [45, 45], [45, 85], [15, 85]]), 825],
+      ["an inverted clip (the hole joined to the outside by a seam, as AutoCAD saves it)", put("PLAN", 2 * far, 0, {}, [[25, 25], [65, 25], [65, 45], [25, 45], [25, 25], [-10, -10], [-10, 110], [110, 110], [110, -10], [-10, -10], [25, 25]]), whole - inside],
+      ["a clip that is switched off", put("PLAN", 3 * far, 0, {}, rect, { filter: { clipBoundaryVisible: false } }), whole],
+      ["a clipped block inside another block", put("OUTER", 4 * far, 0, { rotation: 0.35, xScale: 3, yScale: 3 }), 3 * inside],
+      ["a clipped block inside a clipped block", put("OUTER", 5 * far, 0, { xScale: 3, yScale: 3 }, [[-22, 0], [0, 100]]), 3 * 88],
+      // AutoCAD writes the boundary in the coordinates of the day it was drawn, with the block's place of that day: the clip follows the block when it is moved and turned later
+      ["a block moved and turned after it was clipped", put("PLAN", 6 * far, 0, { rotation: Math.PI / 2 }, [[525, 25], [565, 45]], { filter: { invertBlockMatrix: [1, 0, 0, -500, 0, 1, 0, 0, 0, 0, 1, 0] } }), inside],
+      ["a boundary drawn in a turned coordinate system", put("PLAN", 7 * far, 0, { rotation: Math.PI / 2 }, [[25, -565], [45, -525]], { filter: { invertBlockMatrix: [1, 0, 0, -500, 0, 1, 0, 0, 0, 0, 1, 0], matrix: [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0] } }), inside],
+      ["a boundary found from its own side (no dictionary on the insert)", put("PLAN", 8 * far, 0, {}, rect, { hidden: true }), inside],
+      ["a boundary that cannot be read", put("PLAN", 9 * far, 0, {}, [[25, 25]]), whole],
+      ["a row of clipped blocks", put("PLAN", 10 * far, 0, { columnCount: 2, columnSpacing: 200 }, rect), 2 * inside],
+    ];
+    const sc = buildScene({ tables: { LAYER: { entries: [{ name: "WALLS" }] }, BLOCK_RECORD: { entries: [{ name: "*Model_Space", handle: "1F", entities: cases.map((c) => c[1]) }, plan, dot, outer] } }, objects, entities: [] });
+    const s = sc.layers[0].segs, sum = cases.map(() => 0), box = cases.map(() => [Infinity, Infinity, -Infinity, -Infinity]);
+    for (let i = 0; i < s.length; i += 6) { const k = Math.round(s[i] / far); sum[k] += Math.hypot(s[i + 3] - s[i], s[i + 4] - s[i + 1]); for (const j of [0, 3]) { const b = box[k], x = s[i + j] - k * far, y = s[i + j + 1]; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } }
+    cases.forEach(([what, , want], k) => assert.ok(Math.abs(sum[k] - want) < 1e-6, `${what}: ${sum[k]} of linework, not ${want}`));
+    near(box[0], [20, 20, 60, 40], 1e-9, "the rectangle, less the block's base point"); near(box[6], [-40, 20, -20, 60], 1e-9, "the same rectangle on the turned block"); near(box[7], box[6], 1e-9); near(box[10], [20, 20, 260, 40], 1e-9, "both blocks of the row");
+    assert.equal(sc.clipped, 11, "clips in force: one for each time a clipped block is placed"); assert.equal(sc.not_shown["clip boundaries that could not be read (those blocks are shown whole)"], 1);
+    // a block that the clip leaves out is not found either; the clipped block itself still is
+    const dots = sc.marks.filter((k) => k.block === "DOT").map((k) => Math.round(k.at[0] / far)); assert.deepEqual(dots, [2, 3, 9], "the small block shows where the clip lets it through"); assert.equal(sc.marks.filter((k) => k.block === "PLAN").length, 10, "all but the one whose insertion point an outer clip leaves out");
+    // without the clip data the same drawing is whole, as before
+    assert.equal(buildScene({ tables: { LAYER: { entries: [{ name: "WALLS" }] }, BLOCK_RECORD: { entries: [{ name: "*Model_Space", handle: "1F", entities: [cases[0][1]] }, plan, dot] } }, entities: [] }).segments, 23);
+    // A block placed on a frozen layer is gone whole, whatever layers its parts are on. On a layer that is only off, just its parts on layer 0 go with it: AutoCAD keeps the two apart.
+    const parts = (state) => { const t = buildScene({ tables: { LAYER: { entries: [{ name: "HOLD", ...state }, { name: "WALLS" }] }, BLOCK_RECORD: { entries: [{ name: "*Model_Space", handle: "1F", entities: [put("P", 0, 0, { layer: "HOLD" })] }, { name: "P", handle: "3A", entities: [line(0, 0, 1, 0), line(0, 1, 1, 1, "0"), put("DOT", 0, 2)] }, dot] } }, entities: [] }); return t.layers.map((l) => [l.name, l.on, l.cols.length]); };
+    assert.deepEqual(parts({ frozen: true }), [["HOLD", false, 3]], "frozen: all of it hidden"); assert.deepEqual(parts({ off: true }), [["HOLD", false, 1], ["WALLS", true, 2]], "off: only the part on layer 0 hidden"); assert.deepEqual(parts({}), [["HOLD", true, 1], ["WALLS", true, 2]]); }
   // a large drawing: the levels are sampled evenly, so what was drawn first does not decide where the drawing stands
   t = open([...many(400, -33), ...many(79600, 220)]); near([t.d.levels.base_m, t.z(220)], [220, 0], 1e-9, "0.5 % of the lines at -33 m, drawn first"); assert.equal(t.z(-33), 0);
   // Auto never draws levels it cannot trust. A plan whose usual levels look fine (-0.7 to 1.4 m) but with levels a kilometre apart: flat, not standing 100 m above and below the ground
