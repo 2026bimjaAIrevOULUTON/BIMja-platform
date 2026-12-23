@@ -60,7 +60,8 @@ function bulged(vs, closed, tol) {
  * `total` is how many model space entities the file holds, so that any the reader skipped are reported too.
  * → { layers: [{ name, color, on, frozen, segs: Float64Array (x y z, x y z per line), cols: Uint32Array }], labels and marks (points and blocks) with their positions, box (all linework), thawed (without frozen layers, as AutoCAD's extents), zmin, segments, entities, nested, not_shown }
  */
-export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEGMENTS } = {}) {
+export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEGMENTS, watch = null } = {}) {
+  const trail = []; // with `watch` ({ longer, hit }): the entities being drawn, outermost first, so that a line that comes out too long can be traced to its entity (scripts/dwg-doctor.mjs)
   const tol = 0.002 / unit, flat = 0.001 / unit, // under a millimetre is no level: a turned block leaves such numbers behind
      blocks = new Map(), byHandle = new Map(); for (const b of db.tables?.BLOCK_RECORD?.entries || []) { const k = b.name.toUpperCase(); if (!(blocks.get(k)?.entities?.length >= (b.entities?.length || 1))) blocks.set(k, b); byHandle.set(b.handle, b); } // a name can be listed twice, once empty
   const layers = new Map(); const layer = (name) => { let l = layers.get(name); if (!l) layers.set(name, (l = { name, color: 0xffffff, on: true, frozen: false, s: [], c: [] })); return l; };
@@ -71,6 +72,7 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
   function run(pts, ctx, m) { // a chain of points in the entity's own coordinates
     const l = ctx.l; let a = null;
     for (const q of pts) { const b = at(m, q); if (!ok(b)) { a = null; continue; }
+      if (a && watch && Math.hypot(b[0] - a[0], b[1] - a[1]) > watch.longer) watch.hit(trail.slice(), a, b);
       if (a) { // the limit is for what is shown: layers that are off or frozen have a limit of their own, so that they cannot crowd out the visible drawing
         if (l.on ? segments - off >= most : off >= most / 3) { if (l.on) cut = true; else { cutOff = true; l.partial = true; } return; } l.s.push(a[0], a[1], a[2], b[0], b[1], b[2]); l.c.push(ctx.color); segments++; if (!l.on) off++; if (!ctx.text) { ends += 2; for (const p of [a, b]) if (Math.abs(p[2]) >= flat) { if (high++ % stride === 0) { zs.push(p[2]); if (zs.length >= 40000) { for (let i = 0; i < 20000; i++) zs[i] = zs[i * 2]; zs.length = 20000; stride *= 2; } } } } for (const o of l.frozen ? [box] : [box, thawed]) for (const p of [a, b]) { if (p[0] < o[0]) o[0] = p[0]; if (p[1] < o[1]) o[1] = p[1]; if (p[0] > o[2]) o[2] = p[0]; if (p[1] > o[3]) o[3] = p[1]; } for (const p of [a, b]) if (p[2] && p[2] < zmin) zmin = p[2]; }
       a = b; }
@@ -105,7 +107,8 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
     if (depth > MAX_DEPTH) return miss("blocks nested too deeply"); const p = b.basePoint ? xyz(b.basePoint) : [0, 0, 0]; const M = p[0] || p[1] || p[2] ? mul(m, move(p.map((v) => -v))) : m;
     for (const e of b.entities || []) draw(e, M, parent, depth + 1);
   }
-  function draw(e, m, parent, depth) {
+  function draw(e, m, parent, depth) { if (!watch) return draw0(e, m, parent, depth); trail.push(e); try { return draw0(e, m, parent, depth); } finally { trail.pop(); } }
+  function draw0(e, m, parent, depth) {
     if (e.isVisible === false) return; const t = String(e.type || "").toUpperCase(); let l = layer(e.layer || "0"); if (parent && (l.name === "0" || parent.frozen)) l = parent.l;
     // colour 256 follows the layer, 0 the block it stands in
     const ctx = { l, color: e.color != null ? e.color : e.colorIndex === 0 ? parent?.color ?? 0xffffff : e.colorIndex > 0 && e.colorIndex < 256 ? aci(e.colorIndex) : l.color };
