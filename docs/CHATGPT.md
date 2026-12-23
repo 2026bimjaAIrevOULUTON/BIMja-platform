@@ -8,7 +8,8 @@ Checked against OpenAI's pages on 22 December 2026:
 [Connect and test your plugin](https://developers.openai.com/plugins/build/plugins),
 [Add custom MCP server](https://developers.openai.com/api/docs/guides/custom-mcp-server),
 [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
-Nothing here was run against ChatGPT itself; see "What was run".
+Route 3 against [Authentication](https://developers.openai.com/plugins/build/auth) on 24 December 2026.
+See "What was run" for what was and was not run against ChatGPT itself.
 
 ## Route 1: ChatGPT on the web, through OpenAI's Secure MCP Tunnel
 
@@ -187,6 +188,37 @@ A workspace admin can disable local servers
 ([Managed configuration](https://learn.chatgpt.com/docs/enterprise/managed-configuration)). The Windows app needs
 Windows 10 version 17763.0 or later ([source](https://help.openai.com/en/articles/9982051)).
 
+## Route 3: ChatGPT on the web, through a relay (Server URL), no tunnel and nothing installed
+
+For a ChatGPT that can add a custom MCP server by **Server URL** but has no tunnel to use. A small relay on the
+internet stands between ChatGPT and the BIMja window: the window holds a connection to the relay, ChatGPT posts to the
+relay, and the relay passes each tool call to the one window whose link key the person signed in with. Neither the
+start file, nor OpenAI's tunnel, nor a key from OpenAI is needed, and BIMja can be the app on the web or the one from
+the Windows package.
+
+1. Someone puts the relay on the internet once: `relay/README.md` (Cloudflare's free plan, three steps in the
+   browser). No relay address is built into BIMja. One relay serves any number of people.
+2. In BIMja: Settings, ChatGPT connection, **Online link**. Paste the relay address and press **Connect this window**.
+3. In ChatGPT: [chatgpt.com/plugins](https://chatgpt.com/plugins), the plus button, Add custom MCP server. Name:
+   BIMja-agent. Connection: Server URL, with the Server URL BIMja shows. Authentication: OAuth. Tick "I understand and
+   want to continue" and press Create as a plugin.
+4. ChatGPT opens the relay's sign-in page. In BIMja press **Copy** next to Link key, paste it there, press **Connect**.
+   Install the plugin; in a chat type @ and choose BIMja-agent.
+
+On later days only step 2 is needed. **Sign ChatGPT out** ends ChatGPT's sign-in to the link, **New key** ends the key
+as well, **Disconnect** takes this window off the relay. A plugin made this way can be shared: each person signs in
+with the key of their own window and reaches that window only. The link key and the relay address are kept in the
+browser (localStorage), so that the link works again on later days; the key is never given to ChatGPT.
+
+What to know before using it: everything ChatGPT asks and everything BIMja answers passes through OpenAI and through
+the relay's host, so a window whose project must stay on the PC is not connected this way. Custom MCP servers have to
+be allowed for the person's role in the workspace ("Create plugins with MCPs" is off by default in Enterprise
+workspaces, [Plugins in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)). OpenAI's page on
+[authentication](https://developers.openai.com/plugins/build/auth) says ChatGPT signs in with OAuth and cannot send
+an API key of the server's own; the relay follows that page. If the sign-in does not work in a ChatGPT, BIMja has
+"Copy the address with the key in it" for the Server URL with No authentication: whoever has that address has the
+window, so a plugin made with it is never shared.
+
 ## What ChatGPT sees
 
 - **Three tools.** `bimja_commands` finds any of the platform's commands with its arguments and an example;
@@ -280,4 +312,11 @@ it then works in a separate workspace folder, paths outside it are refused, and 
   showed Connected, the plugin was created in ChatGPT, and ChatGPT drew walls in the open BIMja window. A tunnel
   whose organisation is not linked to the ChatGPT workspace was refused by ChatGPT when the plugin was created
   ("The MCP server denied access").
-- Not run: the ChatGPT desktop app with BIMja-agent (Route 2); either route in an Enterprise workspace.
+- `node tests/online-link.mjs` (Route 3): the page's own link and BIMja's engine against the relay on Node, and the
+  same file against the relay as a Cloudflare Worker in Cloudflare's local runtime (also on every pull request).
+  Sign-in: a wrong or unknown key, a key whose window is not connected, a code used twice, late, or with another
+  verifier, client, return address or server, a token at another room, signing out, New key; two links never mix.
+  The built app in Chromium against that local Worker, with a stand-in for ChatGPT: the real sign-in page, the key
+  copied with BIMja's Copy button, walls drawn with the token, a reload, Sign ChatGPT out.
+- Not run: the ChatGPT desktop app with BIMja-agent (Route 2); a relay deployed on Cloudflare, and ChatGPT's own
+  form and sign-in window with it (Route 3); any route in an Enterprise workspace.

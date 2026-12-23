@@ -10,6 +10,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const WORDS = { idle: "Not connected", checking: "Checking…", running: "Connected", stopping: "Disconnecting…", failed: "Not connected" };
 
 import { mountDesktop } from "./chatgpt-desktop.js";
+import { mountOnline } from "./chatgpt-online.js";
 
 export const DEFAULT_LINK = "ws://127.0.0.1:47616/pair";
 
@@ -99,5 +100,7 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
   // The ChatGPT desktop app's part (chatgpt-desktop.js): the form values for this folder, and the choice of this window.
   const deskHost = document.createElement("div"); box.appendChild(deskHost); desk = mountDesktop(deskHost, { send, state: () => st, live });
   open();
+  // The online link (chatgpt-online.js) needs neither the start window nor the tunnel: its part stands below, on its own.
+  const online = document.createElement("div"); box.appendChild(online); mountOnline(online);
   return { retry: () => open(0), state: () => st, connected: live };
 }
