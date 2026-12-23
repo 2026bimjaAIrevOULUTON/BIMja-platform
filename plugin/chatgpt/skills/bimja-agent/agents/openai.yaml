@@ -1,0 +1,4 @@
+interface:
+  display_name: "BIMja-agent"
+  short_description: "Find and run BIMja commands on this PC"
+  default_prompt: "Use BIMja-agent and tell me what is in the model now."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Connection help"
+  short_description: "When the BIMja tools are missing or BIMja does not open"
+  default_prompt: "Check the connection to BIMja and open it."

@@ -155,6 +155,15 @@ goes back to a new, empty window. A window is used by the tunnel or by the deskt
 the tunnel into a window ends the desktop app's hold on it, and while the tunnel works in a window the desktop
 app is not given one. The section also shows the three values for the folder, with Copy buttons.
 
+**The plugin.** `plugin/chatgpt/` is also the plugin BIMja-agent: `plugin.json` (and the same as
+`.codex-plugin/plugin.json`), five skills (`skills/`: the rules, modelling, checking, drawings and IFC, the
+connection), the icon and a README with the texts for the plugin's Details page. `node scripts/pack-chatgpt-plugin.mjs
+--out <folder>` writes it as a folder of its own with no MCP entry, and the Windows package holds that folder as
+`chatgpt-plugin\bimja-agent`. The tools come from the server entry above, so BIMja is not listed twice and the plugin
+names no path. A plugin a member makes starts private; sharing it or showing it in the workspace directory are
+separate steps with their own permissions, and none of them is a review or an approval of the plugin
+([Plugins in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)).
+
 What OpenAI's pages say about this route: local tools work "only in threads that run locally"
 ([source](https://developers.openai.com/plugins/deploy/desktop-only)); the pages do not name Chat or Instant. A
 community report (November to December 2026) found a local server listed in Instant chat whose tools never ran
@@ -235,6 +244,9 @@ it then works in a separate workspace folder, paths outside it are refused, and 
   the real app: the three values shown in Settings, four walls drawn by a call in the chosen window, the first
   window let go, a reload, letting go, a new window. Not run: the ChatGPT desktop app itself, and none of this on
   Windows.
+- `node tests/chatgpt-plugin.mjs`: the plugin folder (no MCP entry, program, path or key; both manifests alike;
+  skills name only the server's tools and existing commands). Every example in the skills was run through the
+  gateway against the app in Chromium and answered without a refusal. Not run: the plugin inside ChatGPT.
 - On Windows, once, with OpenAI's `tunnel-client.exe` and a made-up tunnel ID and key: it started, and the section
   showed "Started, but not connected to OpenAI" with the 401 reason; Disconnect ended it; the key was not on disk.
 - `node tests/chatgpt-proxy.mjs`: which proxy is found from Windows' answers, played in the test (fixed proxy,

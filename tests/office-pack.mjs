@@ -16,6 +16,7 @@ for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "README-FIRST.txt", "ADMIN-REQUE
 const all = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? all(p) : [p]; });
 const files = all(out); assert.ok(!files.some((f) => /chatgpt(-link)?\.json$|link\.json$|\.env$/.test(f)), "no settings, address or key file is packed");
 assert.ok(!files.filter((f) => !f.includes("node_modules") && /\.(json|txt|cmd|md)$/.test(f)).some((f) => /tunnel_[0-9a-f]{16,}|sk-[A-Za-z0-9]{20,}/.test(readFileSync(f, "utf8"))), "no tunnel ID and no key in the folder");
+assert.ok(existsSync(join(out, "chatgpt-plugin", "bimja-agent", "plugin.json")) && existsSync(join(out, "chatgpt-plugin", "bimja-agent", "skills", "bimja-agent", "SKILL.md")) && !existsSync(join(out, "chatgpt-plugin", "bimja-agent", "mcp.json")), "the plugin for ChatGPT is in the folder, without an MCP entry");
 const first = readFileSync(join(out, "README-FIRST.txt"), "utf8"); assert.match(first, /Each person types their own/);
 for (const need of [/api-keys/, /Restricted/, /Tunnels to Read and Use/, /No authentication/, /Create as a plugin/, /ADMIN-REQUEST\.txt/, /shell:startup/]) assert.match(first, need, `README-FIRST has ${need}`);
 assert.ok(!/npm|docs\\CHATGPT|cloudflared/.test(first) && !existsSync(join(out, "docs")), "the packed copy has one path: no npm steps, no terminal route");
