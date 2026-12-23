@@ -127,6 +127,7 @@ export function installAgentLink({ bus, run, toast, link }) {
     try { await fetch(`http://127.0.0.1:${new URL(want).port}/ping`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(3000) }); if (want && !me.connected && !sock) open(want, true); }
     catch { /* not started yet */ } finally { seeking = false; }
   }
+  Object.defineProperty(me, "chosenAt", { get: () => want || "" }); // the address this window was chosen for: Settings asks the start window whose it is after a reload
   me.choose = (url) => { if (!ONE.test(url || "")) return false; if (want !== url && sock) { sock.onclose = null; sock.close(); sock = null; Object.assign(me, { connected: false, active: false }); }
     want = url; me.chosen = true; me.off = false; store(session, CHOSEN, url); seeker?.terminate(); seeker = null;
     try { seeker = new Worker(URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),2000)"]))); seeker.onmessage = seek; } catch { seeker = { terminate: clearInterval.bind(null, setInterval(seek, 2000)) }; }
