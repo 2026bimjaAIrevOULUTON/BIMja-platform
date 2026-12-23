@@ -20,13 +20,15 @@ function inverse(m) {
 }
 /** Even-odd: is the point inside the closed outline? A hole joined to the outside by a seam (AutoCAD's inverted clip) counts as outside. */
 function within(poly, x, y) { let on = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; }
+/** Is the point on the outline itself? A line drawn along the boundary belongs to what is shown, as it does for a rectangle. */
+function onEdge(poly, x, y) { for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[j], ex = poly[i][0] - a[0], ey = poly[i][1] - a[1], L = ex * ex + ey * ey; if (!L) continue; const u = ((x - a[0]) * ex + (y - a[1]) * ey) / L; if (u < 0 || u > 1) continue; const d = (x - a[0]) * ey - (y - a[1]) * ex; if (d * d <= 1e-18 * L * Math.max(1, x * x + y * y)) return true; } return false; }
 /** The parts of the line (x0, y0) to (x1, y1) inside the outline, as pairs of 0..1 along it. */
 function parts(poly, x0, y0, x1, y1) {
   const dx = x1 - x0, dy = y1 - y0, ts = [0, 1];
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[j], ex = poly[i][0] - a[0], ey = poly[i][1] - a[1], den = dx * ey - dy * ex; if (!den) continue;
     const t = ((a[0] - x0) * ey - (a[1] - y0) * ex) / den, u = ((a[0] - x0) * dy - (a[1] - y0) * dx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t); }
   ts.sort((p, q) => p - q); const out = [];
-  for (let k = 1; k < ts.length; k++) { const t0 = ts[k - 1], t1 = ts[k], t = (t0 + t1) / 2; if (t1 - t0 < 1e-12 || !within(poly, x0 + dx * t, y0 + dy * t)) continue; if (out.length && out.at(-1)[1] === t0) out.at(-1)[1] = t1; else out.push([t0, t1]); }
+  for (let k = 1; k < ts.length; k++) { const t0 = ts[k - 1], t1 = ts[k], t = (t0 + t1) / 2; if (t1 - t0 < 1e-12 || !(within(poly, x0 + dx * t, y0 + dy * t) || onEdge(poly, x0 + dx * t, y0 + dy * t))) continue; if (out.length && out.at(-1)[1] === t0) out.at(-1)[1] = t1; else out.push([t0, t1]); }
   return out;
 }
 /** The object coordinate system of an entity (AutoCAD's arbitrary axis rule), or null when it is the world's. */

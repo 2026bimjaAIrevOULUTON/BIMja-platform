@@ -165,15 +165,17 @@ assert.ok(!ok(run("dwg_links", { id })).links[0].warnings.some((w) => /not locat
       ["a boundary found from its own side (no dictionary on the insert)", put("PLAN", 8 * far, 0, {}, rect, { hidden: true }), inside],
       ["a boundary that cannot be read", put("PLAN", 9 * far, 0, {}, [[25, 25]]), whole],
       ["a row of clipped blocks", put("PLAN", 10 * far, 0, { columnCount: 2, columnSpacing: 200 }, rect), 2 * inside],
+      // lines along the boundary of a polygon are shown, as they are along a rectangle: here the grid lines x = 20, x = 40, y = 20, y = 40 lie on it
+      ["a polygon whose edges run along lines of the block", put("PLAN", 11 * far, 0, {}, [[20, 20], [40, 20], [40, 40], [20, 40], [20, 30]]), 6 * 20],
     ];
     const sc = buildScene({ tables: { LAYER: { entries: [{ name: "WALLS" }] }, BLOCK_RECORD: { entries: [{ name: "*Model_Space", handle: "1F", entities: cases.map((c) => c[1]) }, plan, dot, outer] } }, objects, entities: [] });
     const s = sc.layers[0].segs, sum = cases.map(() => 0), box = cases.map(() => [Infinity, Infinity, -Infinity, -Infinity]);
     for (let i = 0; i < s.length; i += 6) { const k = Math.round(s[i] / far); sum[k] += Math.hypot(s[i + 3] - s[i], s[i + 4] - s[i + 1]); for (const j of [0, 3]) { const b = box[k], x = s[i + j] - k * far, y = s[i + j + 1]; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } }
     cases.forEach(([what, , want], k) => assert.ok(Math.abs(sum[k] - want) < 1e-6, `${what}: ${sum[k]} of linework, not ${want}`));
     near(box[0], [20, 20, 60, 40], 1e-9, "the rectangle, less the block's base point"); near(box[6], [-40, 20, -20, 60], 1e-9, "the same rectangle on the turned block"); near(box[7], box[6], 1e-9); near(box[10], [20, 20, 260, 40], 1e-9, "both blocks of the row");
-    assert.equal(sc.clipped, 11, "clips in force: one for each time a clipped block is placed"); assert.equal(sc.not_shown["clip boundaries that could not be read (those blocks are shown whole)"], 1);
+    assert.equal(sc.clipped, 12, "clips in force: one for each time a clipped block is placed"); assert.equal(sc.not_shown["clip boundaries that could not be read (those blocks are shown whole)"], 1);
     // a block that the clip leaves out is not found either; the clipped block itself still is
-    const dots = sc.marks.filter((k) => k.block === "DOT").map((k) => Math.round(k.at[0] / far)); assert.deepEqual(dots, [2, 3, 9], "the small block shows where the clip lets it through"); assert.equal(sc.marks.filter((k) => k.block === "PLAN").length, 10, "all but the one whose insertion point an outer clip leaves out");
+    const dots = sc.marks.filter((k) => k.block === "DOT").map((k) => Math.round(k.at[0] / far)); assert.deepEqual(dots, [2, 3, 9], "the small block shows where the clip lets it through"); assert.equal(sc.marks.filter((k) => k.block === "PLAN").length, 11, "all but the one whose insertion point an outer clip leaves out");
     // without the clip data the same drawing is whole, as before
     assert.equal(buildScene({ tables: { LAYER: { entries: [{ name: "WALLS" }] }, BLOCK_RECORD: { entries: [{ name: "*Model_Space", handle: "1F", entities: [cases[0][1]] }, plan, dot] } }, entities: [] }).segments, 23);
     // A block placed on a frozen layer is gone whole, whatever layers its parts are on. On a layer that is only off, just its parts on layer 0 go with it: AutoCAD keeps the two apart.
