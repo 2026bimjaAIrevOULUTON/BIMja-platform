@@ -60,10 +60,6 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     let reach = 0; if (bus.extra.geo?.location) for (const c of shown.values()) if (c.g.visible && c.g.children.length) for (const x of [c.frame.min.x, c.frame.max.x]) for (const z of [c.frame.min.z, c.frame.max.z]) reach = Math.max(reach, Math.hypot(x + c.g.position.x, z + c.g.position.z));
     if (Math.abs(reach - (bus.dwgReach || 0)) > 0.1 * Math.max(reach, bus.dwgReach || 0)) { bus.dwgReach = reach; clearTimeout(again); again = setTimeout(() => bus.groundAgain?.(), 400); }
   }
-  /** A layer of a large drawing was switched on whose lines were not kept: read the file again, once for each such wish, with the name and the seconds on the row meanwhile. */
-  const fetched = new Set();
-  function fetchLayers(l, s) { const want = s.layers.filter((y) => y.held === false && (l.layers[y.name] ?? y.on)).map((y) => y.name), key = `${l.id}|${l.file.hash}|${want.join("|")}`; if (fetched.has(key) || at(l.id).busy) return; fetched.add(key);
-    setTimeout(async () => { await reload(l.id, { again: true }); const now = byId(l.id), s2 = now && K.sceneOf(bus, now); if (s2 && !s2.layers.some((y) => want.includes(y.name) && y.held === false)) fetched.delete(key); }, 0); } // once it has come, the same wish may be made again later (the layer can be let go by another reading); one that failed is not tried over and over
   /** Brings the view in line with the project: cheap changes (hide, show, a layer that is already built) at once, new linework through the queue. */
   function draw() {
     const where = JSON.stringify([bus.extra.geo?.anchor, ground()]), terrain = !!bus.extra.site?.points?.length;
@@ -75,7 +71,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
         // Zoom shows the drawing; a view of the whole site counts only where its linework is dense, so that one wide survey does not push the site out of sight
         c = { key, g, P, o, terrain, built: new Map(), frame: boxOf(l.file.view), core: boxOf(K.frameOf(s.layers, l.file.view).core) }; shown.set(l.id, c); root.add(g); }
       c.g.visible = !l.hidden;
-      for (const y of s.layers) { const on = l.layers[y.name] ?? y.on; let m = c.built.get(y.name); if (m && (y.held === false || m.userData.n !== y.cols.length)) { c.g.remove(m); m.geometry.dispose(); m.material.dispose(); c.built.delete(y.name); m = null; } /* read again and this layer is not held, or holds other lines than those drawn (cut at the limit elsewhere): what is drawn follows what is held */ if (m) m.visible = on; else if (on && y.held === false) fetchLayers(l, s); else if (on && !l.hidden && !jobs.some((j) => j.id === l.id && j.name === y.name && j.key === key)) jobs.push({ id: l.id, name: y.name, key }); } }
+      for (const y of s.layers) { const on = l.layers[y.name] ?? y.on; let m = c.built.get(y.name); if (m && (y.held === false || m.userData.n !== y.cols.length)) { c.g.remove(m); m.geometry.dispose(); m.material.dispose(); c.built.delete(y.name); m = null; } /* read again and this layer is not held, or holds other lines than those drawn (cut at the limit elsewhere): what is drawn follows what is held */ if (m) m.visible = on; else if (on && y.held === false) continue; /* not read: the row says what to press, and that reading replaces the linework and the record together */ else if (on && !l.hidden && !jobs.some((j) => j.id === l.id && j.name === y.name && j.key === key)) jobs.push({ id: l.id, name: y.name, key }); } }
     attach(); viewer.touch?.(); reachOut(); pump();
   }
   /** Show a whole drawing (or all of them). */
@@ -133,14 +129,14 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   }
   const say = (id, e) => { const x = at(id); x.state = e.name === "NotFoundError" ? "missing" : e.name === "NotAllowedError" ? "ask" : `error: ${e.message}`; render(); };
   /** One link at a time: read the file again through its handle. `ask` may show the browser's permission question (needs a click). */
-  async function reload(id, { ask = false, again = false } = {}) {
+  async function reload(id, { ask = false } = {}) {
     const l = byId(id), x = at(id); if (!l || x.busy) return; x.busy = true;
     try {
       if (!x.handle) x.handle = (await wrap((await table("readonly")).get(id)).catch(() => null))?.handle;
       if (!x.handle) { if (ask) { x.busy = false; return await pick(id); } x.state = K.sceneOf(bus, l) ? "" : "missing"; return; }
       let p = await x.handle.queryPermission({ mode: "read" }); if (p === "prompt" && ask) p = await x.handle.requestPermission({ mode: "read" }); if (p !== "granted") { x.state = "ask"; return; }
-      x.reading = again; render(); const d = await take(await x.handle.getFile(), id); x.state = ""; x.next = null; if (d && (ask || !d.same)) toast(d.same ? `${l.name} is up to date` : `${l.name} reloaded`);
-    } catch (e) { say(id, e); if (ask && at(id).state === "missing") toast(`${l.name} is not where it was. Press Find file.`); } finally { x.busy = false; x.reading = false; render(); draw(); } // draw: a layer that was switched on while this reading ran was not part of it, and is asked for now
+      const d = await take(await x.handle.getFile(), id); x.state = ""; x.next = null; if (d && (ask || !d.same)) toast(d.same ? `${l.name} is up to date` : `${l.name} reloaded`);
+    } catch (e) { say(id, e); if (ask && at(id).state === "missing") toast(`${l.name} is not where it was. Press Find file.`); } finally { x.busy = false; render(); }
   }
   /** Bring back the drawings of a project that has just been opened, as far as this browser may without a click. One after the other. */
   let coming = false; async function reconnect() { if (coming) return; coming = true; try { for (const l of links()) if (l.loaded && !K.sceneOf(bus, l) && !live.get(l.id)?.state) await reload(l.id); } finally { coming = false; } }
@@ -180,7 +176,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     if (!n) { $list.append(el("div", { className: "note", textContent: "No drawings yet. Press Add drawings… and choose your DWG files. Each one is shown at its own coordinates and stays your file: it is never changed." })); return; }
     for (const d of K.dwg_links(bus).links) { const l = byId(d.id), x = at(d.id), loaded = d.state === "loaded";
       if (x.state === "missing" && !x.handle && loaded) x.state = ""; // read since, through a command: it is on screen, so nothing is missing
-      const state = d.state === "unloaded" ? "unloaded" : x.reading ? "reading the file again for a layer that was switched on…" : x.state === "ask" ? "needs your permission to read the file" : x.state === "missing" ? "file not found" : x.state === "changed" ? "saved in CAD since: press Reload" : x.state || (loaded ? (!d.visible ? "hidden" : x.handle ? (l.auto ? "live: follows the file" : "loaded") : "loaded, not connected to the file") : "reading…");
+      const state = d.state === "unloaded" ? "unloaded" : x.state === "ask" ? "needs your permission to read the file" : x.state === "missing" ? "file not found" : x.state === "changed" ? "saved in CAD since: press Reload" : x.state || (loaded ? (!d.visible ? "hidden" : x.handle ? (l.auto ? "live: follows the file" : "loaded") : "loaded, not connected to the file") : "reading…");
       const card = el("div", { className: "dwg-link" }); card.dataset.link = d.id; card.dataset.state = d.state === "unloaded" ? "unloaded" : x.state || d.state; card.dataset.visible = String(d.visible);
       const fix = x.state === "ask" ? bb("Allow", "Let BIMja read this file again", () => reload(d.id, { ask: true })) : x.state === "missing" || (!x.handle && d.state !== "unloaded") ? bb("Find file…", "Choose the DWG again", () => pick(d.id)) : null;
       card.append(el("div", { className: "top" },
@@ -202,7 +198,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
           more.append(row, el("div", { className: "note", textContent: v.mode === "flat" ? `Heights: flat on the ground (${v.chosen === "by BIMja" ? v.why : "your choice"}).` : `Heights: drawn levels, ${v.base_m.toFixed(2)} m stands at the ground (${v.base_from}).` })); card.dataset.level = v.mode; }
         for (const w of d.warnings) if (!/referred to inside this one/.test(w)) more.append(el("div", { className: "note", textContent: `Note: ${w}.` }));
         if (d.layers) { const box = el("details", { open: layersOpen.has(d.id) }, el("summary", { textContent: `Layers (${d.layers.filter((y) => y.on).length} of ${d.layers.length} on)` })); box.dataset.id = d.id;
-          for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}${y.not_read && y.on ? (x.reading ? " (reading the file for this layer…)" : (x.handle ? " (not read yet: press Reload under More)" : " (not read yet: press Find file… above and choose this DWG)")) : y.cut ? " (cut at the limit)" : ""}`)); more.append(box); }
+          for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}${y.not_read && y.on ? (x.handle ? " (not read yet: press Reload under More)" : " (not read yet: press Find file… above and choose this DWG)") : y.cut ? " (cut at the limit)" : ""}`)); more.append(box); }
         card.append(more); }
       else if (d.levels) card.dataset.level = d.levels.mode;
       $list.append(card); }
