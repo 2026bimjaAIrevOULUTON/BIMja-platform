@@ -14,6 +14,9 @@ export function frameOf(all, b, wanted) { // wanted: what the link shows where t
   const row = [0, 1].map((i) => ends.map((p) => p[i]).sort((x, y) => x - y)), q = (i, f, round = Math.floor) => row[i][round((ends.length - 1) * f)] ?? 0;
   const lo = [q(0, 0.05), q(1, 0.05)], hi = [q(0, 0.95, Math.ceil), q(1, 0.95, Math.ceil)], span = [hi[0] - lo[0], hi[1] - lo[1]], middle = [q(0, 0.5), q(1, 0.5)];
   if (!ends.length && b) return { middle: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], view: b, core: b }; // nothing is held (a large drawing with every layer hidden): its extents still say where it is
+  // What is shown and held, exactly: Zoom never frames more than that. (The drawing's extents `b` are of the whole file, with what is hidden or cut at the limit, and can reach far beyond.)
+  const t = [Infinity, Infinity, -Infinity, -Infinity]; for (const l of layers) for (let i = 0, s = l.segs; i < s.length; i += 3) { const x = s[i], y = s[i + 1]; if (x < t[0]) t[0] = x; if (x > t[2]) t[2] = x; if (y < t[1]) t[1] = y; if (y > t[3]) t[3] = y; }
+  if (b && ends.length) b = [Math.max(b[0], t[0]), Math.max(b[1], t[1]), Math.min(b[2], t[2]), Math.min(b[3], t[3])];
   if (!b || (!span[0] && !span[1])) return { middle, view: b, core: b }; // nearly everything on one spot: frame all of it
   const core = [q(0, 0.25), q(1, 0.25), q(0, 0.75, Math.ceil), q(1, 0.75, Math.ceil)]; // where half of the linework is: what an automatic view of the site may count
   return { middle, core: core[2] > core[0] || core[3] > core[1] ? core : b, view: [Math.max(b[0], lo[0] - span[0]), Math.max(b[1], lo[1] - span[1]), Math.min(b[2], hi[0] + span[0]), Math.min(b[3], hi[1] + span[1])] };
