@@ -129,6 +129,7 @@ export function installAgentLink({ bus, run, toast, link }) {
   const bc = typeof BroadcastChannel === "function" ? new BroadcastChannel("bimja-link") : null; const post = (m) => bc?.postMessage(m);
   const tabId = nonce(); let answered = null, taken = null;
   if (bc) bc.onmessage = ({ data: m }) => {
+    if (want && (m.type === "anyone" || m.type === "take")) return; // a window chosen for ChatGPT is not offered to, or taken by, another agent
     if (m.type === "anyone") { if (!me.off && hasWork()) post({ type: "here", id: m.id, tab: tabId }); }
     else if (m.type === "here") answered?.(m);
     else if (m.type === "take") { if (m.to !== tabId) return; if (me.connected) return post({ type: "took" }); if (sock) { sock.onclose = null; sock.close(); sock = null; } open(m.url); }
@@ -144,7 +145,7 @@ export function installAgentLink({ bus, run, toast, link }) {
   }
 
   const kept = store(session, CHOSEN);
-  if (link) arrive(link.url, link.pair);
+  if (link) { store(session, CHOSEN, null); arrive(link.url, link.pair); } // a link the person opened in this tab replaces an earlier choice
   else if (ONE.test(kept || "")) me.choose(kept);
   else { const s = store(session, SESSION); if (s && /^ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+$/.test(s)) open(s); if (pairing()) look(); }
   return me;
