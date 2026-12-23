@@ -7,6 +7,7 @@
 // under "wrangler dev", for example); the checks that need to stop or look inside the relay are then left out.
 import assert from "assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
@@ -14,7 +15,8 @@ import { Bus } from "../src/core/bus.js";
 import { installCore } from "../src/core/handlers.js";
 import { TOOLS, callTool, findCommands } from "../src/app/chatgpt-tools.js";
 import { newKey, onlineLink, relayOf, wanted } from "../src/app/chatgpt-online.js";
-import { KEY, cleanInfo, keyOf, roomOf } from "../relay/core.mjs";
+import { KEY, TOKEN, cleanInfo, keyOf, roomOf } from "../relay/core.mjs";
+import { CODE, redirectOk, resourceOk } from "../relay/oauth.mjs";
 import { DEFAULT_INFO } from "../relay/tools.mjs";
 import { startRelay } from "../relay/node.mjs";
 
@@ -38,14 +40,14 @@ assert.ok(findCommands({ search: "wall" }).count > 0);
 
 // ---------- the relay, with nothing connected ----------
 const OWN = !process.env.BIMJA_RELAY; // the relay started here, or one that is already running
-const port = OWN ? await freePort() : Number(new URL(process.env.BIMJA_RELAY).port); let relay = OWN ? await startRelay({ port, limits: { answerMs: 1500 } }) : null;
+const port = OWN ? await freePort() : Number(new URL(process.env.BIMJA_RELAY).port); let relay = OWN ? await startRelay({ port, limits: { answerMs: 1500, codeMs: 1500 } }) : null;
 const base = `http://127.0.0.1:${port}`;
 const post = async (key, body, { headers, path = "/mcp", raw } = {}) => { const r = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}), ...headers }, body: raw ?? JSON.stringify(body) }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch { /* not JSON */ } return { status: r.status, json: j, text: t, headers: r.headers }; };
 const rpc = (id, method, params) => ({ jsonrpc: "2.0", id, method, params });
 const call = async (key, name, args, o) => { const r = await post(key, rpc(1, "tools/call", { name, arguments: args }), o); assert.equal(r.status, 200); const res = r.json.result; let data = null; try { data = JSON.parse(res.content[0].text); } catch { /* plain text */ } return { ...res, data, text: res.content[0].text }; };
 
 let r = await fetch(base + "/"); assert.equal(r.status, 200);
-r = await post("", rpc(1, "initialize", {})); assert.equal(r.status, 401, "no key, no entry"); assert.match(r.headers.get("www-authenticate"), /Bearer/);
+r = await post("", rpc(1, "initialize", {})); assert.equal(r.status, 401, "no key, no entry"); assert.match(r.headers.get("www-authenticate"), /^Bearer resource_metadata="http/, "and the answer says where sign-in is described");
 r = await post("bimja_tooshort", rpc(1, "initialize", {})); assert.equal(r.status, 401, "a malformed key is no key");
 r = await post(k1, rpc(1, "initialize", {}), { headers: { origin: "https://evil.example" } }); assert.equal(r.status, 403, "a web page is turned away, key or not");
 assert.equal((await fetch(base + "/mcp", { headers: { authorization: `Bearer ${k1}` } })).status, 405);
@@ -92,6 +94,66 @@ c = await call(A.link.key, "bimja_batch", { commands: [{ name: "wall", args: { s
 assert.equal(A.bus.model.elements.length, 2, "without apply a write is a proposal, not a change");
 await until(() => A.link.seen?.what === "call", "the window knows ChatGPT called"); r = await post(A.link.key, rpc(9, "tools/list")); await until(() => A.link.seen?.what === "tools", "and that it listed the tools");
 
+// ---------- sign-in (OAuth): ChatGPT gets a token of its own for the window whose key the person pasted ----------
+const b64u = (b) => b.toString("base64url"), CB = "https://chatgpt.com/connector_platform_oauth_redirect", form = { "content-type": "application/x-www-form-urlencoded" };
+assert.ok(redirectOk(CB) && redirectOk("https://chatgpt.com/connector/oauth/abc_123") && redirectOk("http://localhost:6274/oauth/callback") && redirectOk("http://127.0.0.1:6274/oauth/callback"));
+for (const bad of ["https://evil.example/cb", "https://chatgpt.com.evil.example/connector_platform_oauth_redirect", "https://chatgpt.com/connector/oauth/a/b", "http://chatgpt.com/connector_platform_oauth_redirect", "https://chatgpt.com/connector_platform_oauth_redirect?x=1", "http://localhost.evil.example/cb", "javascript:alert(1)", "", null]) assert.equal(redirectOk(bad), false, `${bad} is no address for a code`);
+assert.ok(resourceOk(base, "") && resourceOk(base, `${base}/mcp`) && resourceOk(base, base) && !resourceOk(base, "https://other.example/mcp"));
+r = await post("", rpc(1, "initialize", {})); const described = /resource_metadata="([^"]+)"/.exec(r.headers.get("www-authenticate"))[1];
+const prm = await (await fetch(described)).json(); assert.equal(prm.resource, `${base}/mcp`); assert.deepEqual(prm.authorization_servers, [base]);
+assert.deepEqual(await (await fetch(`${base}/.well-known/oauth-protected-resource`)).json(), prm);
+const as = await (await fetch(`${base}/.well-known/oauth-authorization-server`)).json();
+assert.equal(as.issuer, base); assert.deepEqual(as.code_challenge_methods_supported, ["S256"]); assert.deepEqual(as.token_endpoint_auth_methods_supported, ["none"]); assert.equal(as.client_id_metadata_document_supported, true); assert.equal(as.authorization_response_iss_parameter_supported, true);
+r = await fetch(as.registration_endpoint, { method: "POST", body: JSON.stringify({ redirect_uris: [CB], client_name: "ChatGPT" }) }); assert.equal(r.status, 201); const client = (await r.json()).client_id; assert.match(client, /^bimja-client-/);
+r = await fetch(as.registration_endpoint, { method: "POST", body: JSON.stringify({ redirect_uris: [CB, "https://evil.example/cb"] }) }); assert.equal(r.status, 400, "a client that wants the code sent elsewhere is not registered");
+const ask = (over = {}, verifier = b64u(randomBytes(32))) => ({ verifier, q: new URLSearchParams({ response_type: "code", client_id: client, redirect_uri: CB, state: "st-1", code_challenge: b64u(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256", resource: `${base}/mcp`, ...over }) });
+const paste = (q, key, headers = {}) => fetch(as.authorization_endpoint, { method: "POST", redirect: "manual", headers: { ...form, origin: base, ...headers }, body: new URLSearchParams({ ...Object.fromEntries(q), key }) });
+const token = (code, verifier, over = {}) => fetch(as.token_endpoint, { method: "POST", headers: form, body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, client_id: client, redirect_uri: CB, resource: `${base}/mcp`, ...over }) });
+/** The whole sign-in for a key; returns the token. */
+const signIn = async (key) => { const a = ask(), res = await paste(a.q, key); assert.equal(res.status, 303, await res.text()); const t = await token(new URL(res.headers.get("location")).searchParams.get("code"), a.verifier); assert.equal(t.status, 200); return (await t.json()).access_token; };
+const bearer = (tok, body) => post("", body, { headers: { authorization: `Bearer ${tok}` } });
+// the page
+{ const a = ask(); r = await fetch(`${as.authorization_endpoint}?${a.q}`); const pageText = await r.text(); assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-frame-options"), "DENY"); assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/); assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.ok(/<form method="post" action="\/authorize"/.test(pageText) && pageText.includes('name="state" value="st-1"') && pageText.includes("connect ChatGPT to your window") && !pageText.includes("bimja_A"), "the sign-in page carries the request on and asks for the link key");
+  for (const [what, over] of [["another return address", { redirect_uri: "https://evil.example/cb" }], ["no PKCE", { code_challenge: "" }], ["PKCE plain", { code_challenge_method: "plain" }], ["a token instead of a code", { response_type: "token" }], ["another server", { resource: "https://other.example/mcp" }]]) {
+    r = await fetch(`${as.authorization_endpoint}?${ask(over).q}`, { redirect: "manual" }); const t = await r.text(); assert.equal(r.status, 400, what); assert.ok(!t.includes("<form") && !r.headers.get("location"), `${what}: no form and no redirect`);
+    r = await paste(ask(over).q, A.link.key); assert.equal(r.status, 400, `${what}: the key is not taken either`); assert.equal(r.headers.get("location"), null); }
+  r = await paste(a.q, "bimja_not-a-key"); assert.equal(r.status, 400); assert.match(await r.text(), /not a BIMja link key/);
+  r = await paste(a.q, k1); assert.equal(r.status, 409, "a key that no window holds signs nobody in"); assert.match(await r.text(), /No BIMja window is connected with this key/);
+  r = await paste(a.q, A.link.key, { origin: "https://evil.example" }); assert.equal(r.status, 403, "a form sent from another site is refused"); }
+// the code and the token
+{ const a = ask(); r = await paste(a.q, A.link.key); assert.equal(r.status, 303); const to = new URL(r.headers.get("location"));
+  assert.equal(to.origin + to.pathname, CB); assert.equal(to.searchParams.get("state"), "st-1"); assert.equal(to.searchParams.get("iss"), base); const code = to.searchParams.get("code"); assert.match(code, CODE);
+  assert.ok(!r.headers.get("location").includes(A.link.key), "the link key is not passed on"); await until(() => A.link.seen?.what === "signin" && A.link.seen.client === "chatgpt.com", "the window is told that someone signs in");
+  r = await token(code, b64u(randomBytes(32))); assert.equal(r.status, 400, "the code is of no use without the verifier of whoever started the sign-in"); assert.equal((await r.json()).error, "invalid_grant");
+  r = await token(code, a.verifier); assert.equal(r.status, 400, "and after a wrong try it is gone"); }
+for (const [what, over] of [["another return address", { redirect_uri: "https://chatgpt.com/connector/oauth/other" }], ["another client", { client_id: "someone-else" }], ["another server", { resource: "https://other.example/mcp" }], ["another grant", { grant_type: "client_credentials" }]]) {
+  const a = ask(); r = await paste(a.q, A.link.key); r = await token(new URL(r.headers.get("location")).searchParams.get("code"), a.verifier, over); assert.equal(r.status, 400, `${what} gets no token`); }
+{ const a = ask(); r = await paste(a.q, A.link.key); const code = new URL(r.headers.get("location")).searchParams.get("code");
+  r = await token(code, a.verifier); assert.equal(r.status, 200); const j = await r.json(); assert.match(j.access_token, TOKEN); assert.equal(j.token_type, "Bearer"); assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.ok(!j.access_token.includes(A.link.key.slice(6)), "the token is not the link key"); r = await token(code, a.verifier); assert.equal(r.status, 400, "a code works once");
+  await until(() => A.link.signedIn === 1, "the window shows that ChatGPT is signed in");
+  r = await bearer(j.access_token, rpc(1, "initialize", { clientInfo: { name: "chatgpt" } })); assert.equal(r.status, 200); assert.equal(r.json.result.serverInfo.name, "bimja-agent");
+  r = await bearer(j.access_token, rpc(2, "tools/list")); assert.deepEqual(r.json.result.tools.map((t) => t.securitySchemes), Array(3).fill([{ type: "oauth2", scopes: ["bimja"] }]), "signed in, each tool says so");
+  r = await post("", rpc(2, "tools/list"), { path: `/mcp/${A.link.key}` }); assert.deepEqual(r.json.result.tools[0].securitySchemes, [{ type: "noauth" }]);
+  const before = [A.bus.model.elements.length, B.bus.model.elements.length];
+  r = await bearer(j.access_token, rpc(3, "tools/call", { name: "bimja_batch", arguments: { apply: true, commands: [{ name: "wall", args: { start: [0, 5000], end: [3000, 5000] } }] } })); assert.equal(JSON.parse(r.json.result.content[0].text).ran, 1);
+  assert.deepEqual([A.bus.model.elements.length, B.bus.model.elements.length], [before[0] + 1, before[1]], "the token reaches the window whose key was pasted, and no other");
+  // a token is bound to its room: A's secret at B's room, or a made-up secret at A's room, is refused and told to sign in again
+  const [, roomA, secretA] = TOKEN.exec(j.access_token);
+  for (const forged of [`bimjat_${await roomOf(B.link.key)}_${secretA}`, `bimjat_${roomA}_${b64u(randomBytes(32))}`, `bimjat_${"0".repeat(64)}_${secretA}`]) { r = await bearer(forged, rpc(1, "tools/list")); assert.equal(r.status, 401); assert.match(r.headers.get("www-authenticate"), /error="invalid_token"/); }
+  assert.equal(B.link.signedIn, 0); const second = await signIn(A.link.key); await until(() => A.link.signedIn === 2, "a second sign-in is counted");
+  // Sign ChatGPT out, in the window: every token of this link ends, the window stays connected
+  assert.equal(A.link.signOut(), true); await until(() => A.link.signedIn === 0, "signed out");
+  for (const t of [j.access_token, second]) { r = await bearer(t, rpc(1, "tools/list")); assert.equal(r.status, 401, "after signing out the token is refused"); }
+  assert.equal(A.link.state, "ready"); c = await call(A.link.key, "bimja_connect", {}); assert.equal(c.isError, false); }
+if (OWN) { // a code lasts a short time (1.5 s in this run), and only a few sign-ins wait at once
+  const a = ask(); r = await paste(a.q, A.link.key); const code = new URL(r.headers.get("location")).searchParams.get("code"); await sleep(1700);
+  r = await token(code, a.verifier); assert.equal(r.status, 400, "a code that waited too long gets no token");
+  let last = 0; for (let i = 0; i < 9; i++) last = (await paste(ask().q, A.link.key)).status; assert.equal(last, 429, "sign-ins do not pile up without end"); await sleep(1700); }
+const tokenB = await signIn(B.link.key); // used below: what a sign-in is worth after New key
+
 // ---------- a wrong key at a known room ----------
 { const room = await roomOf(A.link.key), ws = new WebSocket(`ws://127.0.0.1:${port}/window/${room}`); let code = 0; const got = [];
   ws.on("open", () => ws.send(JSON.stringify({ type: "hello", key: B.link.key, tools: TOOLS }))); ws.on("message", (d) => got.push(String(d))); ws.on("close", (cd) => { code = cd; });
@@ -110,7 +172,7 @@ const A2 = await windowOf(); A2.local.setItem("bimja.online", A.local.getItem("b
 assert.ok(A2b.link.connect()); await until(() => A2b.link.state === "ready" && A.link.state === "replaced", "the first window is replaced");
 assert.equal(wanted(A.session), false, "the first window does not come back by itself");
 c = await call(A.link.key, "bimja_batch", { apply: true, commands: [{ name: "wall", args: { start: [0, 0], end: [500, 0] } }] }); assert.equal(c.data.ran, 1);
-assert.equal(A2b.bus.model.elements.length, 1, "calls now go to the second window"); assert.equal(A.bus.model.elements.length, 2);
+assert.equal(A2b.bus.model.elements.length, 1, "calls now go to the second window"); assert.equal(A.bus.model.elements.length, 3, "the first window keeps its two walls and the one drawn after sign-in");
 const roomA = await roomOf(A.link.key); A2b.link.disconnect(); if (OWN) await until(() => !relay.rooms.has(roomA), "the room is let go when its last window leaves"); else await sleep(300); assert.equal(A2b.link.state, "off"); assert.equal(wanted(A2b.session), false);
 c = await call(A.link.key, "bimja_connect", {}); assert.match(c.text, /No BIMja window is connected/, "after Disconnect nothing answers for that key");
 
@@ -123,6 +185,7 @@ const pending = call(S.link.key, "bimja_connect", {}); await sleep(200); S.link.
 const oldKey = B.link.key; B.link.renew(); await until(() => B.link.state === "ready" && B.link.key !== oldKey, "connected again with the new key");
 c = await call(oldKey, "bimja_connect", {}); assert.match(c.text, /No BIMja window is connected/, "the old key reaches nothing");
 c = await call(B.link.key, "bimja_connect", {}); assert.equal(c.isError, false);
+r = await bearer(tokenB, rpc(1, "tools/call", { name: "bimja_connect", arguments: {} })); assert.match(r.json?.result?.content?.[0]?.text || `status ${r.status}`, /No BIMja window is connected|status 401/, "a sign-in made with the old key reaches nothing after New key"); assert.equal(B.link.signedIn, 0);
 
 // ---------- the relay restarts: the window comes back by itself; a relay that never answered is said so ----------
 if (OWN) { await relay.close(); await until(() => B.link.state === "lost", "the window notices"); relay = await startRelay({ port });
@@ -148,5 +211,5 @@ c = await callTool("bimja_batch", { apply: false, commands: [{ name: "describe" 
   assert.deepEqual(theirs.map((t) => t.name).sort(), TOOLS.map((t) => t.name).sort()); }
 
 await relay?.close();
-console.log("ok online-link: no key no entry, web pages turned away, two links never mix, a wrong key and a silent socket get nothing, a second window takes the link, closed and silent windows are said so, new key ends the old, reconnects after a relay restart, same tools as the tunnel route");
+console.log("ok online-link: no key no entry, sign-in gives a token for the one window whose key was pasted (code once, in time, PKCE; signing out ends it), web pages turned away, two links never mix, a wrong key and a silent socket get nothing, a second window takes the link, closed and silent windows are said so, new key ends the old, reconnects after a relay restart, same tools as the tunnel route");
 process.exit(0);

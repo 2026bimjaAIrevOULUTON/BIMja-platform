@@ -70,6 +70,29 @@ jobs:
       - run: npm ci
       - run: node tests/chatgpt-desktop.mjs
       - run: node tests/office-pack.mjs
+  relay:
+    # The relay for ChatGPT's Server URL, as the Worker that would be deployed: built without an account (dry run), then
+    # the same checks as the Node relay against it in Cloudflare's local runtime. Nothing is deployed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: relay
+      - name: Build the Worker (dry run)
+        working-directory: relay
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/relay"
+        env: { WRANGLER_SEND_METRICS: "false" }
+      - name: Sign-in and tool calls against the Worker in the local runtime
+        env: { WRANGLER_SEND_METRICS: "false" }
+        run: |
+          (cd relay && npx wrangler dev --port 8787 --ip 127.0.0.1 > "$RUNNER_TEMP/wrangler.log" 2>&1 &)
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:8787/health && break; sleep 1; done
+          BIMJA_RELAY=http://127.0.0.1:8787 node tests/online-link.mjs || { tail -40 "$RUNNER_TEMP/wrangler.log"; exit 1; }
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
