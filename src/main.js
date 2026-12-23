@@ -394,9 +394,9 @@ installSheetUI({ bus, run, viewer });
 installPdfUI({ bus, run, viewer });
 installOfflineUI({ bus });
 import("./app/server-ui.js").then((m) => m.installServerUI({ bus, toast })).catch((e) => console.warn("team server section unavailable:", e.message)); // off the first load
-{ // ChatGPT connection: opened with the local companion's private link (plugin/chatgpt/connect.mjs), Settings opens on it; the link leaves the address bar at once
+{ // ChatGPT connection: opened with the local companion's private link (plugin/chatgpt/connect.mjs), Settings opens on it once the shell has loaded (below); the link leaves the address bar at once
   const m = /[#&]chatgpt=(ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+)/.exec(location.hash);
-  if (m) { history.replaceState(null, "", location.pathname + location.search); window.__bimjaChatgptLink = m[1]; queueMicrotask(() => document.querySelector("#settingsBtn")?.click()); }
+  if (m) { history.replaceState(null, "", location.pathname + location.search); window.__bimjaChatgptLink = m[1]; }
 }
 { // Agent chat loads on first use (click, Ctrl/⌘+J, or the companion connecting), so it costs nothing on first load
   const fab = document.createElement("button"); fab.id = "agentChatBtn"; fab.className = "btn agents"; fab.title = "Chat with the agent (Ctrl/⌘+J)"; fab.textContent = "Agent";
@@ -407,7 +407,7 @@ import("./app/server-ui.js").then((m) => m.installServerUI({ bus, toast })).catc
   const click = () => { first(); load(true); }, onState = () => { if (window.__bimjaAgent?.chat) { first(); load(true); } };
   fab.addEventListener("click", click); addEventListener("keydown", key); window.addEventListener("bimja-agent-state", onState); onState();
 }
-import("./app/shell-ui.js").then((m) => m.installShellUI({ bus, viewer, run, toast, download, plan, state, select })).catch((e) => console.error("BIMja shell UI failed to load", e)); // icons, folding sections, views, storyboard: off the first-load budget
+import("./app/shell-ui.js").then((m) => { m.installShellUI({ bus, viewer, run, toast, download, plan, state, select }); if (window.__bimjaChatgptLink) document.querySelector("#settingsBtn")?.click(); }).catch((e) => console.error("BIMja shell UI failed to load", e)); // icons, folding sections, views, storyboard: off the first-load budget
 // window.bimja: one function per registered command (same names, args, refusals as MCP), plus run() and helpers
 window.bimja = { version: "0.3.0", run: (name, args, opts = {}) => run(name, args, { actor: "agent:console", ...opts }) };
 for (const r of REGISTRY) window.bimja[r.name] = (args = {}, opts = {}) => window.bimja.run(r.name, args, opts);
