@@ -69,13 +69,14 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
       if (c?.key !== key) { drop(l.id); const P = K.placer(bus, l), o = P([...l.file.middle, 0]), g = new THREE.Group(); g.name = l.name; g.position.set(o[0], 0, -o[1]); // positions near zero keep millimetres on the graphics card
         const boxOf = ([x0, y0, x1, y1]) => new THREE.Box3().setFromPoints([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((q) => { const p = P([...q, 0]); return new THREE.Vector3(p[0] - o[0], 0, -(p[1] - o[1])); }));
         // Zoom shows the drawing; a view of the whole site counts only where its linework is dense, so that one wide survey does not push the site out of sight
-        c = { key, g, P, o, terrain, built: new Map(), frame: boxOf(l.file.view), core: boxOf(K.frameOf(s.layers, l.file.view).core) }; shown.set(l.id, c); root.add(g); }
+        c = { key, g, P, o, terrain, built: new Map(), boxOf, frame: new THREE.Box3(), core: new THREE.Box3(), lay: null }; shown.set(l.id, c); root.add(g); }
+      { const lay = JSON.stringify(l.layers); if (c.lay !== lay) { c.lay = lay; const f = K.frameOf(s.layers, l.file.box || l.file.view, l.layers); c.frame.copy(c.boxOf(f.view)); c.core.copy(c.boxOf(f.core)); for (const m of c.built.values()) m.geometry.boundingBox = c.core.clone(); } } // what Zoom frames follows the layers the link shows now, not those of the last reading
       c.g.visible = !l.hidden;
       for (const y of s.layers) { const on = l.layers[y.name] ?? y.on; let m = c.built.get(y.name); if (m && (y.held === false || m.userData.n !== y.cols.length)) { c.g.remove(m); m.geometry.dispose(); m.material.dispose(); c.built.delete(y.name); m = null; } /* read again and this layer is not held, or holds other lines than those drawn (cut at the limit elsewhere): what is drawn follows what is held */ if (m) m.visible = on; else if (on && y.held === false) continue; /* not read: the row says what to press, and that reading replaces the linework and the record together */ else if (on && !l.hidden && !jobs.some((j) => j.id === l.id && j.name === y.name && j.key === key)) jobs.push({ id: l.id, name: y.name, key }); } }
     attach(); viewer.touch?.(); reachOut(); pump();
   }
   /** Show a whole drawing (or all of them). */
-  const zoom = (o) => { const each = (k) => o.traverse((m) => { if (m.userData.frame) m.geometry.boundingBox = m.userData[k].clone(); }); each("frame"); viewer.fitObject(o); each("core"); viewer.touch?.(); };
+  const zoom = (o) => { const each = (k) => o.traverse((m) => { if (m.userData.frame) { const b = m.userData[k].clone(); m.geometry.boundingBox = k === "frame" ? b.expandByVector(b.getSize(new THREE.Vector3()).multiplyScalar(0.06)) : b; } }); each("frame"); /* a little room around the drawing, so that its corners are not under the toolbars */ viewer.fitObject(o); each("core"); viewer.touch?.(); };
 
   // ---------- reading ----------
   let worker = null, asked = 0; const waiting = new Map();
@@ -157,7 +158,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   const set = (args) => act(async () => { must(await run("dwg_link_set", args)); });
   // what the row says of a drawing's size: what is shown of what the file holds, so that the file's total is not taken for what is loaded
   const big = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n.toLocaleString());
-  const sizeOf = (d) => { if (!d.complete) return `${most(d)} shown of ${big(d.lines)} lines`; const on = d.layers ? d.layers.reduce((n, y) => n + (y.on && !y.not_read ? y.lines : 0), 0) : d.lines; return on < d.lines ? `${big(on)} shown of ${big(d.lines)} lines, the rest on hidden layers` : `${d.lines.toLocaleString()} lines`; };
+  const sizeOf = (d) => { if (!d.complete) return `${most(d)} shown of ${big(d.lines)} lines`; const on = d.layers ? d.layers.reduce((n, y) => n + (y.on && !y.not_read ? y.lines : 0), 0) : d.lines; return on < d.lines ? `${big(on) === big(d.lines) ? on.toLocaleString() : big(on)} shown of ${big(on) === big(d.lines) ? d.lines.toLocaleString() : big(d.lines)} lines, the rest on hidden layers` : `${d.lines.toLocaleString()} lines`; };
   // a drawing that is cut: the limit it was cut at (the count kept beside it also holds lines on hidden layers, so it is not the size of the file)
   const most = (d) => (d.warnings.find((w) => w.startsWith("INCOMPLETE"))?.match(/\(([\d.]+ million) lines/)?.[1] || d.lines.toLocaleString());
   const all = (visible) => act(async () => { const c = links().filter((l) => !l.hidden !== visible).map((l) => ({ name: "dwg_link_set", args: { id: l.id, visible } })); if (c.length) must(await run("script", { commands: c })); const off = links().filter((l) => !l.loaded).length; if (visible && off) toast(`${off} unloaded drawing${off > 1 ? "s stay" : " stays"} unloaded: press Load on ${off > 1 ? "each" : "it"}`); });
@@ -198,7 +199,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
           more.append(row, el("div", { className: "note", textContent: v.mode === "flat" ? `Heights: flat on the ground (${v.chosen === "by BIMja" ? v.why : "your choice"}).` : `Heights: drawn levels, ${v.base_m.toFixed(2)} m stands at the ground (${v.base_from}).` })); card.dataset.level = v.mode; }
         for (const w of d.warnings) if (!/referred to inside this one/.test(w)) more.append(el("div", { className: "note", textContent: `Note: ${w}.` }));
         if (d.layers) { const box = el("details", { open: layersOpen.has(d.id) }, el("summary", { textContent: `Layers (${d.layers.filter((y) => y.on).length} of ${d.layers.length} on)` })); box.dataset.id = d.id;
-          for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}${y.not_read && y.on ? (x.handle ? " (not read yet: press Reload under More)" : " (not read yet: press Find file… above and choose this DWG)") : y.cut ? " (cut at the limit)" : ""}`)); more.append(box); }
+          for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}${y.not_read && y.on ? (x.handle ? ` (not read yet${d.reading_cuts ? "; with it the drawing is cut at the limit" : ""}: press Reload under More)` : ` (not read yet${d.reading_cuts ? "; with it the drawing is cut at the limit" : ""}: press Find file… above and choose this DWG)`) : y.cut ? " (cut at the limit)" : ""}`)); more.append(box); }
         card.append(more); }
       else if (d.levels) card.dataset.level = d.levels.mode;
       $list.append(card); }
