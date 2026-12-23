@@ -166,6 +166,7 @@ $BimjaFolder = ''
     $a = Open-Web $s[1] 'windows'
     if ("$($a.code)" -eq '200' -and $a.type -match $s[2]) { Add-Row 'PASS' $s[0] 'opens' }
     elseif ("$($a.code)" -match '^(429|5\d\d)$') { Add-Row 'NOT TESTED' $s[0] "the service was busy (HTTP $($a.code)). Try again later." }
+    elseif ("$($a.code)" -eq 'Timeout') { Add-Row 'NOT TESTED' $s[0] 'there was no answer in 20 seconds. The service may be busy or the network may block it. Try again later.' }
     else { $c = $a.code; if ("$c" -eq '200') { $c = '200, wrong content' }; Add-Row 'FAIL' $s[0] "$(if ("$c" -match 'wrong') { 'another page came back, often a company block page' } else { Get-Words $c }). Without it: $($s[3])." }
   }
   # OpenAI's tunnel. tunnel-client does not read the Windows proxy settings, only the HTTPS_PROXY variable, else it goes direct.
