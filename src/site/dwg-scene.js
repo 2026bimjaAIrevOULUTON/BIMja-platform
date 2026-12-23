@@ -4,7 +4,7 @@
 import { splinePts, ellipsePts } from "./curves.js";
 import { glyph, ADVANCE } from "./stroke-font.js";
 
-const TAU = 2 * Math.PI, MAX_SEGMENTS = 6e6, MAX_DEPTH = 24, MAX_MARKS = 4e5;
+const NOTHING = [], WHOLE = [[0, 1]], TAU = 2 * Math.PI, MAX_SEGMENTS = 7e6, MAX_OFF = 2e6, /* lines drawn of one drawing: on layers that are on, and on layers that are off or frozen. About 100 bytes of memory a line. */ MAX_DEPTH = 24, MAX_MARKS = 4e5;
 // ---------- 3 x 4 matrices, row by row ----------
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const mul = (a, b) => { const o = new Array(12); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o[r * 4 + c] = a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c] + (c === 3 ? a[r * 4 + 3] : 0); return o; };
@@ -12,6 +12,23 @@ const at = (m, p) => { const x = p[0], y = p[1], z = p[2] || 0; return [m[0] * x
 const move = (p) => [1, 0, 0, p[0], 0, 1, 0, p[1], 0, 0, 1, p[2] || 0];
 const turn = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0]; };
 const size = (x, y, z) => [x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0];
+/** The matrix that undoes `m`, or null when `m` flattens space (a scale of 0). */
+function inverse(m) {
+  const [a, b, c, , d, e, f, , g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C; if (!Number.isFinite(det) || Math.abs(det) < 1e-300) return null;
+  const r = [A / det, (c * h - b * i) / det, (b * f - c * e) / det, 0, B / det, (a * i - c * g) / det, (c * d - a * f) / det, 0, C / det, (b * g - a * h) / det, (a * e - b * d) / det, 0];
+  for (let k = 0; k < 3; k++) r[k * 4 + 3] = -(r[k * 4] * m[3] + r[k * 4 + 1] * m[7] + r[k * 4 + 2] * m[11]); return r;
+}
+/** Even-odd: is the point inside the closed outline? A hole joined to the outside by a seam (AutoCAD's inverted clip) counts as outside. */
+function within(poly, x, y) { let on = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; }
+/** The parts of the line (x0, y0) to (x1, y1) inside the outline, as pairs of 0..1 along it. */
+function parts(poly, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0, ts = [0, 1];
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[j], ex = poly[i][0] - a[0], ey = poly[i][1] - a[1], den = dx * ey - dy * ex; if (!den) continue;
+    const t = ((a[0] - x0) * ey - (a[1] - y0) * ex) / den, u = ((a[0] - x0) * dy - (a[1] - y0) * dx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t); }
+  ts.sort((p, q) => p - q); const out = [];
+  for (let k = 1; k < ts.length; k++) { const t0 = ts[k - 1], t1 = ts[k], t = (t0 + t1) / 2; if (t1 - t0 < 1e-12 || !within(poly, x0 + dx * t, y0 + dy * t)) continue; if (out.length && out.at(-1)[1] === t0) out.at(-1)[1] = t1; else out.push([t0, t1]); }
+  return out;
+}
 /** The object coordinate system of an entity (AutoCAD's arbitrary axis rule), or null when it is the world's. */
 function ocs(n) {
   if (!n) return null; const l = Math.hypot(n.x, n.y, n.z); if (!(l > 0)) return null; const N = [n.x / l, n.y / l, n.z / l]; if (N[2] > 1 - 1e-12) return null;
@@ -60,27 +77,62 @@ function bulged(vs, closed, tol) {
  * `total` is how many model space entities the file holds, so that any the reader skipped are reported too.
  * → { layers: [{ name, color, on, frozen, segs: Float64Array (x y z, x y z per line), cols: Uint32Array }], labels and marks (points and blocks) with their positions, box (all linework), thawed (without frozen layers, as AutoCAD's extents), zmin, segments, entities, nested, not_shown }
  */
-export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEGMENTS } = {}) {
+export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEGMENTS, watch = null } = {}) {
+  const mostOff = most === MAX_SEGMENTS ? MAX_OFF : most / 3, trail = []; // with `watch` ({ longer, hit }): the entities being drawn, outermost first, so that a line that comes out too long can be traced to its entity (scripts/dwg-doctor.mjs)
   const tol = 0.002 / unit, flat = 0.001 / unit, // under a millimetre is no level: a turned block leaves such numbers behind
      blocks = new Map(), byHandle = new Map(); for (const b of db.tables?.BLOCK_RECORD?.entries || []) { const k = b.name.toUpperCase(); if (!(blocks.get(k)?.entities?.length >= (b.entities?.length || 1))) blocks.set(k, b); byHandle.set(b.handle, b); } // a name can be listed twice, once empty
   const layers = new Map(); const layer = (name) => { let l = layers.get(name); if (!l) layers.set(name, (l = { name, color: 0xffffff, on: true, frozen: false, s: [], c: [] })); return l; };
   for (const l of db.tables?.LAYER?.entries || []) { const t = layer(l.name); t.color = l.colorIndex > 0 && l.colorIndex < 256 ? aci(l.colorIndex) : l.color ?? 0xffffff; t.frozen = !!l.frozen; t.on = !l.off && !l.frozen; }
   const labels = [], marks = [], skip = {}, nested = new Map(), box = [Infinity, Infinity, -Infinity, -Infinity], thawed = [Infinity, Infinity, -Infinity, -Infinity]; let segments = 0, off = 0, entities = 0, zmin = Infinity, cut = false, cutOff = false, ends = 0, high = 0, stride = 1; const zs = []; /* an even sample: every stride-th level, whatever the order of the drawing */ // the levels that were drawn, on linework (the strokes of a text would outnumber everything else)
   const miss = (t) => { skip[t] = (skip[t] || 0) + 1; };
+  // Clipped blocks (XCLIP): the boundary hangs on the insert as extension dictionary > ACAD_FILTER > SPATIAL. `clips` holds the boundaries of the inserts being drawn, outermost first.
+  const dicts = new Map((db.objects?.DICTIONARY || []).map((d) => [d.handle, d])), filters = new Map((db.objects?.SPATIAL_FILTER || []).map((f) => [f.handle, f])), owned = new Map(), clips = []; let clipped = 0;
+  for (const f of filters.values()) { const x = dicts.get(dicts.get(f.ownerHandle)?.ownerHandle); if (x) owned.set(x.ownerHandle, f); } // found from the boundary's side too, for a reader that leaves out the insert's dictionary
+  const m12 = (v) => (v?.length >= 12 && Array.prototype.every.call(v, Number.isFinite) ? Array.from(v).slice(0, 12) : null);
+  /** The clip of an insert: the outline in the boundary's own coordinates and the matrix that takes block coordinates there. null when there is none or it is switched off. */
+  function clipOf(e) {
+    const f = filters.get(dicts.get(dicts.get(e.ownerDictionaryHardId)?.entries?.ACAD_FILTER)?.entries?.SPATIAL) || owned.get(e.handle); if (!f || f.clipBoundaryVisible === false) return null; // XCLIP OFF keeps the boundary and shows the whole block
+    let poly = (f.vertices || []).map((v) => [+v.x, +v.y]); if (poly.length === 2) { const [[x0, y0], [x1, y1]] = poly; poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; } // two points are the corners of a rectangle
+    const was = f.invertBlockMatrix ? inverse(m12(f.invertBlockMatrix) || []) : I, to = f.matrix ? m12(f.matrix) : I; // the insert as it stood when it was clipped, and from there to the boundary's coordinates
+    if (poly.length < 3 || !poly.every((q) => Number.isFinite(q[0]) && Number.isFinite(q[1])) || !was || !to) { miss("clip boundaries that could not be read (those blocks are shown whole)"); return null; }
+    if (f.frontClippingPlaneFlag || f.backClippingPlaneFlag) miss("front and back clipping planes of clipped blocks");
+    const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]); return { poly, rect: f.vertices.length === 2, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], to: mul(to, was) };
+  }
+  /** `fn` with the clip of one placed block in force. `M` takes block coordinates to the drawing's. */
+  function clipping(k, M, fn) { const back = k && inverse(M); if (k && !back) miss("clip boundaries that could not be read (those blocks are shown whole)"); if (!back) return fn(); clips.push({ poly: k.poly, rect: k.rect, box: k.box, m: mul(k.to, back) }); clipped++; try { return fn(); } finally { clips.pop(); } }
+  const seen = (w) => clips.every((k) => { const q = at(k.m, w); return within(k.poly, q[0], q[1]); });
+  /** The parts of the line a to b that every clip in force lets through, as pairs of 0..1. */
+  function shown(a, b) {
+    let keep = null; // null: all of it so far
+    for (const k of clips) { const m = k.m, [x0, y0, x1, y1] = k.box, px = m[0] * a[0] + m[1] * a[1] + m[2] * a[2] + m[3], py = m[4] * a[0] + m[5] * a[1] + m[6] * a[2] + m[7], qx = m[0] * b[0] + m[1] * b[1] + m[2] * b[2] + m[3], qy = m[4] * b[0] + m[5] * b[1] + m[6] * b[2] + m[7];
+      if ((px < x0 && qx < x0) || (px > x1 && qx > x1) || (py < y0 && qy < y0) || (py > y1 && qy > y1)) return NOTHING; // most of a large block lies well outside a small clip
+      let got;
+      if (k.rect) { if (px >= x0 && px <= x1 && qx >= x0 && qx <= x1 && py >= y0 && py <= y1 && qy >= y0 && qy <= y1) continue; // a rectangle: the line is cut where it enters and where it leaves
+        let lo = 0, hi = 1; const dx = qx - px, dy = qy - py; for (const [d, n, f] of [[dx, x0 - px, x1 - px], [dy, y0 - py, y1 - py]]) { if (!d) continue; const t0 = n / d, t1 = f / d; lo = Math.max(lo, Math.min(t0, t1)); hi = Math.min(hi, Math.max(t0, t1)); }
+        if (!(hi - lo > 1e-12)) return NOTHING; got = [[lo, hi]]; }
+      else { got = parts(k.poly, px, py, qx, qy); if (!got.length) return NOTHING; }
+      if (!keep) keep = got; else { const next = []; for (const [s, e] of got) for (const [s0, e0] of keep) { const lo = Math.max(s, s0), hi = Math.min(e, e0); if (hi > lo) next.push([lo, hi]); } if (!next.length) return NOTHING; keep = next; } }
+    return keep || WHOLE;
+  }
 
   function run(pts, ctx, m) { // a chain of points in the entity's own coordinates
     const l = ctx.l; let a = null;
     for (const q of pts) { const b = at(m, q); if (!ok(b)) { a = null; continue; }
-      if (a) { // the limit is for what is shown: layers that are off or frozen have a limit of their own, so that they cannot crowd out the visible drawing
-        if (l.on ? segments - off >= most : off >= most / 3) { if (l.on) cut = true; else { cutOff = true; l.partial = true; } return; } l.s.push(a[0], a[1], a[2], b[0], b[1], b[2]); l.c.push(ctx.color); segments++; if (!l.on) off++; if (!ctx.text) { ends += 2; for (const p of [a, b]) if (Math.abs(p[2]) >= flat) { if (high++ % stride === 0) { zs.push(p[2]); if (zs.length >= 40000) { for (let i = 0; i < 20000; i++) zs[i] = zs[i * 2]; zs.length = 20000; stride *= 2; } } } } for (const o of l.frozen ? [box] : [box, thawed]) for (const p of [a, b]) { if (p[0] < o[0]) o[0] = p[0]; if (p[1] < o[1]) o[1] = p[1]; if (p[0] > o[2]) o[2] = p[0]; if (p[1] > o[3]) o[3] = p[1]; } for (const p of [a, b]) if (p[2] && p[2] < zmin) zmin = p[2]; }
+      if (a && clips.length) { const lerp = (t) => (t <= 0 ? a : t >= 1 ? b : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); for (const [s, e] of shown(a, b)) if (put(lerp(s), lerp(e)) === false) return; }
+      else if (a && put(a, b) === false) return;
       a = b; }
+    function put(a, b) {
+      if (watch && Math.hypot(b[0] - a[0], b[1] - a[1]) > watch.longer) watch.hit(trail.slice(), a, b);
+      { // the limit is for what is shown: layers that are off or frozen have a limit of their own, so that they cannot crowd out the visible drawing
+        if (l.on ? segments - off >= most : off >= mostOff) { if (l.on) cut = true; else { cutOff = true; l.partial = true; } return false; } l.s.push(a[0], a[1], a[2], b[0], b[1], b[2]); l.c.push(ctx.color); segments++; if (!l.on) off++; if (!ctx.text) { ends += 2; for (const p of [a, b]) if (Math.abs(p[2]) >= flat) { if (high++ % stride === 0) { zs.push(p[2]); if (zs.length >= 40000) { for (let i = 0; i < 20000; i++) zs[i] = zs[i * 2]; zs.length = 20000; stride *= 2; } } } } for (const o of l.frozen ? [box] : [box, thawed]) for (const p of [a, b]) { if (p[0] < o[0]) o[0] = p[0]; if (p[1] < o[1]) o[1] = p[1]; if (p[0] > o[2]) o[2] = p[0]; if (p[1] > o[3]) o[3] = p[1]; } for (const p of [a, b]) if (p[2] && p[2] < zmin) zmin = p[2]; }
+    }
   }
   /** Lines of text at `p`: ax 0 left, 0.5 centre, 1 right; ay 0 baseline of the last line, 0.5 middle, 1 top of the first. */
   function write(lines, p, h, rot, ctx, m, { ax = 0, ay = 0, wide = 1, gap = 1.6667, slant = 0 } = {}) {
     if (!(h > 0) || !lines.some((s) => s.trim())) return; ctx = { ...ctx, text: true }; const base = mul(m, mul(move(p), mul(turn(rot), size(h, h, 1)))), tall = 1 + (lines.length - 1) * gap;
     lines.forEach((s, i) => { let x = -ax * Math.max(0, s.length * ADVANCE - (ADVANCE - 4 / 6)) * wide; const y = (lines.length - 1 - i) * gap - ay * tall;
       for (const ch of s) { for (const st of glyph(ch)) run(st.map(([u, v]) => [x + (u + v * slant) * wide, y + v, 0]), ctx, base); x += ADVANCE * wide; } });
-    const w = at(m, p); if (ok(w)) labels.push({ text: lines.join(" ").replace(/\s+/g, " ").trim(), layer: ctx.l.name, at: w });
+    const w = at(m, p); if (ok(w) && seen(w)) labels.push({ text: lines.join(" ").replace(/\s+/g, " ").trim(), layer: ctx.l.name, at: w });
   }
   const wrap = (lines, width, h) => (width > 0 && h > 0 ? lines.flatMap((s) => { const n = Math.max(1, Math.floor(width / (h * ADVANCE) + 0.5)), out = [""]; for (const w of s.split(" ")) { const t = out.at(-1) ? `${out.at(-1)} ${w}` : w; if (t.length > n && out.at(-1)) out.push(w); else out[out.length - 1] = t; } return out; }) : lines);
   function text(t, ctx, m) { // TEXT, ATTRIB
@@ -101,11 +153,12 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
     }
     miss("hatch fills (their outlines are drawn)");
   }
-  function insert(b, m, parent, depth) {
+  function insert(b, m, parent, depth, clip = null) {
     if (depth > MAX_DEPTH) return miss("blocks nested too deeply"); const p = b.basePoint ? xyz(b.basePoint) : [0, 0, 0]; const M = p[0] || p[1] || p[2] ? mul(m, move(p.map((v) => -v))) : m;
-    for (const e of b.entities || []) draw(e, M, parent, depth + 1);
+    clipping(clip, M, () => { for (const e of b.entities || []) draw(e, M, parent, depth + 1); });
   }
-  function draw(e, m, parent, depth) {
+  function draw(e, m, parent, depth) { if (!watch) return draw0(e, m, parent, depth); trail.push(e); try { return draw0(e, m, parent, depth); } finally { trail.pop(); } }
+  function draw0(e, m, parent, depth) {
     if (e.isVisible === false) return; const t = String(e.type || "").toUpperCase(); let l = layer(e.layer || "0"); if (parent && (l.name === "0" || parent.frozen)) l = parent.l;
     // colour 256 follows the layer, 0 the block it stands in
     const ctx = { l, color: e.color != null ? e.color : e.colorIndex === 0 ? parent?.color ?? 0xffffff : e.colorIndex > 0 && e.colorIndex < 256 ? aci(e.colorIndex) : l.color };
@@ -124,7 +177,8 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
       case "SPLINE": { const src = (e.fitPoints?.length ? e.fitPoints : e.controlPoints) || [], closed = src.length > 2 && Math.hypot(src[0].x - src.at(-1).x, src[0].y - src.at(-1).y) < 1e-9;
         return run(splinePts({ degree: +e.degree || 3, knots: e.knots || [], ctrl: (e.controlPoints || []).map(xyz), fit: (e.fitPoints || []).map(xyz), weights: e.weights?.length ? e.weights : [], closed, t0: e.startTangent && xyz(e.startTangent), t1: e.endTangent && xyz(e.endTangent) }), ctx, m); }
       case "HATCH": case "MPOLYGON": return hatch(e, ctx, own());
-      case "POINT": { if (parent && l.name.toUpperCase() === "DEFPOINTS") return; const p = xyz(e.position || e.point), r = 0.15 / unit; if (!parent?.quiet && marks.length < MAX_MARKS) { const w = at(m, p); if (ok(w)) marks.push({ point: true, layer: l.name, at: w, ...(parent ? { in: parent.name } : {}) }); } run([[p[0] - r, p[1], p[2]], [p[0] + r, p[1], p[2]]], ctx, m); return run([[p[0], p[1] - r, p[2]], [p[0], p[1] + r, p[2]]], ctx, m); }
+      case "POINT": { if (parent && l.name.toUpperCase() === "DEFPOINTS") return; const p = xyz(e.position || e.point), r = 0.15 / unit; if (!parent?.quiet && marks.length < MAX_MARKS) { const w = at(m, p); if (ok(w)) marks.push({ point: true, layer: l.name, at: w, ...(parent ? { in: parent.name } : {}) }); } // the cross is a marker of a fixed size (0.3 m) at the point's place: drawn through the block's own scale, a point in a block stretched 1200 times along one axis became a line of 360 m
+        const w = at(m, p); if (!ok(w)) return; run([[w[0] - r, w[1], w[2]], [w[0] + r, w[1], w[2]]], ctx, I); return run([[w[0], w[1] - r, w[2]], [w[0], w[1] + r, w[2]]], ctx, I); }
       case "SOLID": case "TRACE": { const c = [e.corner1, e.corner2, e.corner4 || e.corner3, e.corner3].map((p) => [+p.x, +p.y, +p.z || +e.elevation || 0]); return run([...c, c[0]], ctx, own()); } // corners 3 and 4 are stored crosswise
       case "3DFACE": { const c = [e.corner1, e.corner2, e.corner3, e.corner4 || e.corner3].map(xyz); return run([...c, c[0]], ctx, m); }
       case "LEADER": return run((e.vertices || []).map(xyz), ctx, m);
@@ -139,9 +193,9 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
       case "INSERT": { const name = String(e.name || ""), key = name.toUpperCase(), b = blocks.get(key), p = { ...ctx, frozen: l.frozen, name, quiet: parent?.quiet };
         if (key in xrefs) { nested.set(name, xrefs[key]); if (!b?.entities?.length) return; } if (!b) return miss("INSERT");
         // every placed block can be found, also one that stands inside another block (not the arrowheads of dimensions)
-        if (!parent?.quiet && !(key in xrefs) && marks.length < MAX_MARKS) { const w = at(own(), xyz(e.insertionPoint)); if (ok(w)) marks.push({ block: name, layer: l.name, at: w, ...(parent ? { in: parent.name } : {}), ...(e.attribs?.length ? { values: e.attribs.map((a) => codes(String((typeof a.text === "object" ? a.text.text : a.text) ?? "")).trim()).filter(Boolean) } : {}) }); }
-        const place = mul(own(), mul(move(xyz(e.insertionPoint)), turn(+e.rotation || 0))), s = size(e.xScale || 1, e.yScale || 1, e.zScale || 1);
-        for (let r = 0; r < Math.max(1, e.rowCount || 1); r++) for (let c = 0; c < Math.max(1, e.columnCount || 1); c++) insert(b, mul(mul(place, move([c * (+e.columnSpacing || 0), r * (+e.rowSpacing || 0), 0])), s), p, depth);
+        if (!parent?.quiet && !(key in xrefs) && marks.length < MAX_MARKS) { const w = at(own(), xyz(e.insertionPoint)); if (ok(w) && seen(w)) marks.push({ block: name, layer: l.name, at: w, ...(parent ? { in: parent.name } : {}), ...(e.attribs?.length ? { values: e.attribs.map((a) => codes(String((typeof a.text === "object" ? a.text.text : a.text) ?? "")).trim()).filter(Boolean) } : {}) }); }
+        const place = mul(own(), mul(move(xyz(e.insertionPoint)), turn(+e.rotation || 0))), s = size(e.xScale || 1, e.yScale || 1, e.zScale || 1), clip = clipOf(e);
+        for (let r = 0; r < Math.max(1, e.rowCount || 1); r++) for (let c = 0; c < Math.max(1, e.columnCount || 1); c++) insert(b, mul(mul(place, move([c * (+e.columnSpacing || 0), r * (+e.rowSpacing || 0), 0])), s), p, depth, clip);
         for (const a of e.attribs || []) { if (a.flags & 1 || a.isVisible === false) continue; const al = layer(a.layer || "0"), tx = typeof a.text === "object" ? a.text : a; text(tx, { l: al.name === "0" || l.frozen ? l : al, color: a.color != null ? a.color : a.colorIndex > 0 && a.colorIndex < 256 ? aci(a.colorIndex) : a.colorIndex === 0 ? ctx.color : (al.name === "0" ? l : al).color }, m); } return; }
       case "ATTDEF": if (parent) return; return miss(t); // the insert carries the value
       case "VIEWPORT": case "ATTRIB": return;
@@ -153,11 +207,11 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
   for (const [k, path] of Object.entries(xrefs)) if (![...nested.keys()].some((n) => n.toUpperCase() === k)) nested.set(blocks.get(k)?.name || k, path);
   if (total > all.length) skip["kinds the reader does not know"] = total - all.length;
   if (cut) skip[`linework beyond ${most / 1e6} million lines`] = 1;
-  if (cutOff) skip[`linework on layers that are off or frozen, beyond ${most / 3e6} million lines`] = 1;
+  if (cutOff) skip[`linework on layers that are off or frozen, beyond ${mostOff / 1e6} million lines`] = 1;
   // how many line ends carry a level, and where most of them are (0 means that no level was drawn)
   zs.sort((x, y) => x - y); const zq = (f) => zs[Math.round((zs.length - 1) * f)], below = (z) => { let a = 0, b = zs.length; while (a < b) { const m = (a + b) >> 1; if (zs[m] < z) a = m + 1; else b = m; } return a; };
   // between: the share of the levels in the middle half of the usual range (next to none when two groups of levels are mixed); p1 and p99 show how far the tails reach
   const lo = zq(0.05), hi = zq(0.95), levels = zs.length ? { share: high / ends, low: lo, mid: zq(0.5), high: hi, min: zs[0], max: zs.at(-1), p1: zq(0.01), p99: zq(0.99), between: (below(hi - (hi - lo) / 4) - below(lo + (hi - lo) / 4)) / zs.length } : null;
   const out = [...layers.values()].filter((l) => l.c.length).sort((a, b) => a.name.localeCompare(b.name)).map((l) => ({ name: l.name, color: l.color, on: l.on, frozen: l.frozen, ...(l.partial ? { partial: true } : {}), segs: Float64Array.from(l.s), cols: Uint32Array.from(l.c) }));
-  return { layers: out, labels, marks, box: segments ? box : null, thawed: thawed[0] <= thawed[2] ? thawed : null, zmin: Number.isFinite(zmin) ? zmin : null, levels, segments, entities, nested: [...nested].map(([name, path]) => ({ name, path })), not_shown: skip };
+  return { layers: out, labels, marks, box: segments ? box : null, thawed: thawed[0] <= thawed[2] ? thawed : null, zmin: Number.isFinite(zmin) ? zmin : null, levels, segments, entities, clipped, nested: [...nested].map(([name, path]) => ({ name, path })), not_shown: skip };
 }
