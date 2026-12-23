@@ -9,7 +9,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     defaults: { run: { shell: pwsh } }
-    env: { GH_TOKEN: "${{ github.token }}", TC_TAG: v0.0.23, APP_REF: 686e099 }
+    env: { GH_TOKEN: "${{ github.token }}", TC_TAG: v0.0.23, APP_REF: 686e099483ac85d8866504fa186fecbde9100270 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
