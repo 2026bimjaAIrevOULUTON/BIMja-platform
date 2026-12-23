@@ -47,6 +47,10 @@ const reachable = async (url) => { try { await fetch(url, { signal: AbortSignal.
 /** The app's address, started first when it is this copy's own dev server and nothing answers there. */
 async function startApp(app, explicit, log) {
   const u = new URL(app);
+  // An unzipped package has no dev server: its start window (plugin/chatgpt/connect.mjs) serves the built app, at an address of
+  // its own choosing, and is started unseen when it is not running. It lives as long as BIMJA_KEEPER (the program that started
+  // this agent) or this process does.
+  if (!explicit) try { const { packed, ensureStart } = await import("../plugin/chatgpt/local.mjs"); if (packed()) { const s = await ensureStart({ keeper: Number(process.env.BIMJA_KEEPER) || process.pid, log }); if (s) return s.app; log("BIMja's local server did not start in 40 s"); } } catch (e) { log(e.message); }
   if (!/^(localhost|127\.0\.0\.1)$/.test(u.hostname) || await reachable(app)) return app;
   const vite = join(REPO, "node_modules", "vite", "bin", "vite.js");
   if (existsSync(vite)) {
@@ -178,7 +182,7 @@ export async function openLink({ app, port = DEFAULT_PORT, token: given = "", na
       let l = await line(); if ((await l.info())?.connected) return { how: "already connected" };
       if ((paired || given) && await l.wait(helloMs)) return { how: "an open BIMja tab answered" };
       if (!launch) return null;
-      launching ||= (async () => { const base = await startApp(app, explicit, log); l = await line(); if ((await l.info())?.connected) return { how: "an open BIMja tab answered" };
+      launching ||= (async () => { const base = await startApp(app, explicit, log); try { origins.add(new URL(base).origin); } catch { /* not an address */ } l = await line(); if ((await l.info())?.connected) return { how: "an open BIMja tab answered" };
         log("opening BIMja"); openBrowser(url(base), log); return (await l.wait(launchMs)) ? { how: "BIMja was opened" } : null; })().finally(() => { launching = null; });
       return launching;
     },

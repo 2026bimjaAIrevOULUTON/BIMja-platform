@@ -15,3 +15,6 @@ artifacts/
 # OpenAI tunnel-client and Node.js for a packed folder are never committed (scripts/pack-office.mjs)
 /tunnel-client/
 /tools/node/
+
+# Written by INSTALL-BIMJA-IN-CHATGPT.cmd: the form values for the folder it is in
+/CHATGPT-DESKTOP-VALUES.txt

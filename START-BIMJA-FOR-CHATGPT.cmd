@@ -1,5 +1,5 @@
 @echo off
-rem Starts BIMja with its ChatGPT connection: Settings, ChatGPT connection takes the tunnel ID and key. See docs\CHATGPT.md.
+rem Starts BIMja with its ChatGPT connection: Settings, ChatGPT connection takes the tunnel ID and key. See README-FIRST.txt (package) or docs\CHATGPT.md (repository).
 rem In an unzipped package (scripts\pack-office.mjs) this needs nothing installed: Node.js is in tools\node, the built app in dist.
 rem The terminal route still works: node plugin\chatgpt\start.mjs
 setlocal

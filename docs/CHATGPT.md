@@ -116,13 +116,44 @@ Windows key + R, `shell:startup`, delete `BIMja ChatGPT connection.cmd`.
 
 ## Route 2: the ChatGPT desktop app, local, no tunnel
 
-1. Double-click `INSTALL-BIMJA-IN-CHATGPT.cmd` (or `node plugin/chatgpt/install-local.mjs`). It installs the
-   platform's packages on first run (`npm ci`) and adds one entry, `bimja-agent`, to the app's configuration file
-   `~/.codex/config.toml` (the earlier file is kept as `config.toml.bimja-backup`). `--check` only reports;
-   `--remove` takes the entry out.
-2. Restart the ChatGPT desktop app: Settings > MCP servers shows `bimja-agent`. To have the skill too, open the
-   Plugins Directory, choose the marketplace `bimja-local` (`.agents/plugins/marketplace.json` in this folder) and
-   install BIMja-agent.
+The desktop app starts BIMja-agent itself as a local server (STDIO). No tunnel ID, no key and no start window are
+needed. The packaged folder (above) can sit anywhere, for example `D:\BIMja`: unzip, move the folder named `BIMja`
+to where it stays, and do step 1 again whenever it is moved.
+
+1. Double-click `INSTALL-BIMJA-IN-CHATGPT.cmd` (or `node plugin/chatgpt/install-local.mjs`). It shows what the
+   app's form takes for the folder it is in and, in a packaged folder, writes that to `CHATGPT-DESKTOP-VALUES.txt`
+   and opens it. Then it asks: `Y` adds one entry, `bimja-agent`, to the app's configuration file
+   `~/.codex/config.toml` (the earlier file is kept as `config.toml.bimja-backup`); only Enter changes nothing.
+   `--values` only shows and writes the values, `--check` only reports, `--yes` does not ask, `--remove` takes the
+   entry out. In a clone, the platform's packages are installed on first run (`npm ci`).
+2. Or fill in the app's form "Connect to a custom MCP" by hand. Use the form or the automatic entry, not both.
+
+   | Field | Value |
+   | --- | --- |
+   | Name | `BIMja-agent` |
+   | Type | STDIO |
+   | Command to launch | the Node.js that runs BIMja: `<folder>\tools\node\node.exe` in a packaged folder |
+   | Arguments | one: `<folder>\plugin\chatgpt\gateway.mjs` |
+   | Environment variables | none needed |
+   | Environment variable passthrough | none |
+   | Working directory | `<folder>` |
+
+3. Restart the desktop app. To have the skill too, open the Plugins Directory, choose the marketplace
+   `bimja-local` (`.agents/plugins/marketplace.json` in this folder) and install BIMja-agent.
+
+**Arguments and variables.** BIMja needs the one argument and no variable: the model lives in the BIMja window,
+so there is no tool path or export folder to name, and files it exports are saved by the browser. One variable is
+optional, `BIMJA_BROWSER`: the full path of a browser, when BIMja should open in another one than the default.
+
+**Which window.** At its first request BIMja-agent starts the folder's own local server unseen (the same one the
+start file runs; it ends when the desktop app has stopped the last BIMja-agent that used it) and opens BIMja in a new, empty window. To let
+ChatGPT work in a window that is already open: in that window, Settings, ChatGPT connection, "ChatGPT desktop
+app", **Let the desktop app work in this window**. The start window notes that window's one-time address in
+`~/.bimja/chatgpt-local-link.json` (this user only, removed when the choice ends), the gateway reads it within a
+few seconds, and from then on works in that window and in no other; a reload keeps it. **Let go of this window**
+goes back to a new, empty window. A window is used by the tunnel or by the desktop app, never by both: connecting
+the tunnel into a window ends the desktop app's hold on it, and while the tunnel works in a window the desktop
+app is not given one. The section also shows the three values for the folder, with Copy buttons.
 
 What OpenAI's pages say about this route: local tools work "only in threads that run locally"
 ([source](https://developers.openai.com/plugins/deploy/desktop-only)); the pages do not name Chat or Instant. A
@@ -195,12 +226,26 @@ it then works in a separate workspace folder, paths outside it are refused, and 
   from a packed folder: Connected when the control plane accepts, and the plain reason when it answers 401, 403 or
   404 or when a proxy asks for a sign-in; no key and no proxy name or password on screen; a second start of the
   same folder only opens BIMja; a page opened with the link of a start window that is gone finds the running one.
+- `node tests/chatgpt-desktop.mjs`, from a packed folder moved after unpacking, with the desktop app's side and
+  the windows played by the test: nothing starts before the first use; then the folder's server starts unseen and
+  a new window is opened at its address; a window chosen in Settings answers the next call and no window is
+  opened; a reload keeps it; letting go leads to a new window; the tunnel and the desktop app never hold a window
+  together; the unseen server stays while a second gateway uses it and ends with the last; the values file names
+  the folder. The same in Chromium with
+  the real app: the three values shown in Settings, four walls drawn by a call in the chosen window, the first
+  window let go, a reload, letting go, a new window. Not run: the ChatGPT desktop app itself, and none of this on
+  Windows.
 - On Windows, once, with OpenAI's `tunnel-client.exe` and a made-up tunnel ID and key: it started, and the section
   showed "Started, but not connected to OpenAI" with the 401 reason; Disconnect ended it; the key was not on disk.
 - `node tests/chatgpt-proxy.mjs`: which proxy is found from Windows' answers, played in the test (fixed proxy,
   per-protocol list, exceptions, an automatic script answered by Windows, an unreadable script, a proxy set by hand).
-- Not run: the Windows package workflow (it can be started only once it is on the main branch); the start at
-  sign-in on a real Windows sign-in; reading the proxy on a real Windows PC behind a company proxy (on a PC
+- The Windows package workflow, on GitHub: it made the zip and a draft release, and the zip was unpacked and
+  started on a Windows runner with no Node.js installed.
+- Not run: the start at sign-in on a real Windows sign-in; reading the proxy on a real Windows PC behind a company proxy (on a PC
   without a proxy the question put to Windows was answered in under two seconds; a proxy's answers were played in
   the test).
-- Not run: ChatGPT on the web, the ChatGPT desktop app, a tunnel key that OpenAI accepts.
+- Route 1 by the owner, once, with the packaged folder on a Windows PC and a personal ChatGPT account: Settings
+  showed Connected, the plugin was created in ChatGPT, and ChatGPT drew walls in the open BIMja window. A tunnel
+  whose organisation is not linked to the ChatGPT workspace was refused by ChatGPT when the plugin was created
+  ("The MCP server denied access").
+- Not run: the ChatGPT desktop app with BIMja-agent (Route 2); either route in an Enterprise workspace.
