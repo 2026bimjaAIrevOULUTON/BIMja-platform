@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Connect ChatGPT, from inside the BIMja app: a small local companion for the app's "Connect ChatGPT" panel.
+// ChatGPT connection, from inside the BIMja app: a small local companion for Settings > ChatGPT connection.
 //   node plugin/chatgpt/connect.mjs        (Windows: double-click START-BIMJA-FOR-CHATGPT.cmd)
-// It opens BIMja with a private link. The panel there takes the tunnel ID and the tunnel key and sends them to this
+// It opens BIMja on Settings (ChatGPT connection). The section there takes the tunnel ID and the tunnel key and sends them to this
 // process only, over 127.0.0.1. This process then runs OpenAI's tunnel-client (init, doctor, run) with the BIMja-agent
-// gateway, and reports the state back to the panel.
+// gateway, and reports the state back to that section.
 // The tunnel ID is remembered in ~/.bimja/chatgpt.json. The key is held in memory, handed to tunnel-client in its
 // environment, and never written to disk, to the browser's storage or to a log line (it is blanked out of all output).
 // A web page cannot start a program, which is why this companion exists; the terminal route (start.mjs) still works.
@@ -18,8 +18,9 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = resolve(HERE, "..", "..");
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : true; };
 const FILE = process.env.BIMJA_CHATGPT_CONFIG || join(homedir(), ".bimja", "chatgpt.json");
-const APP = String(opt("app", process.env.BIMJA_APP || "http://localhost:5173/")), PORT = Number(opt("port", 0)), WIN = process.platform === "win32";
-const ORIGINS = new Set([new URL(APP).origin, "http://localhost:5173", "http://127.0.0.1:5173", "https://2026bimjaairevouluton.github.io"]);
+const APP = String(opt("app", process.env.BIMJA_APP || "http://localhost:5173/")), PORT = Number(opt("port", process.env.BIMJA_CHATGPT_PORT || 47616)), WIN = process.platform === "win32";
+// Who may connect: BIMja opened from this PC (localhost, any port) or from the BIMja website. A browser sets Origin itself, so another site cannot pass.
+const allowed = (origin) => { try { const u = new URL(origin); return (u.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(u.hostname)) || origin === "https://2026bimjaairevouluton.github.io" || origin === new URL(APP).origin; } catch { return false; } };
 const log = (m) => process.stderr.write(`[bimja-chatgpt] ${m}\n`);
 const ID = /^tunnel_[0-9a-zA-Z]{8,}$/, PROFILE = "bimja-agent";
 const settings = () => { try { return JSON.parse(readFileSync(FILE, "utf8")); } catch { return {}; } };
@@ -63,8 +64,10 @@ function stop() { if (!child) return set("idle"); state = "stopping"; try { chil
 const token = randomBytes(18).toString("base64url");
 const http = createServer((req, res) => { res.writeHead(404); res.end(); });
 const { WebSocketServer } = await import("ws");
-const wss = new WebSocketServer({ server: http, verifyClient: ({ origin, req }) => ORIGINS.has(origin) && req.url === `/${token}` });
-await new Promise((r) => http.listen(PORT, "127.0.0.1", r));
+const wss = new WebSocketServer({ server: http, verifyClient: ({ origin, req }) => allowed(origin) && (req.url === `/${token}` || req.url === "/pair") });
+wss.on("error", () => {}); // a taken port is handled below
+// The usual port lets Settings in an already open BIMja find this window; if it is taken, the private link still works.
+await new Promise((r) => { http.once("error", () => { log(`port ${PORT} is in use (is another start window open?), using a free one`); http.listen(0, "127.0.0.1", r); }); http.listen(PORT, "127.0.0.1", r); });
 wss.on("connection", (sock) => {
   if (tab) tab.close(4000, "another tab connected"); tab = sock; push();
   sock.on("message", (buf) => { let m; try { m = JSON.parse(buf); } catch { return; } if (m.type === "cg.connect") connect(m); else if (m.type === "cg.stop") stop(); else if (m.type === "cg.status") push(); });
@@ -84,7 +87,7 @@ if (!opt("no-open", false)) {
   const [cmd, args] = process.env.BIMJA_BROWSER ? [process.env.BIMJA_BROWSER, [url]] : WIN ? ["cmd", ["/c", "start", "", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
   try { spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch { /* the link is printed below */ }
 }
-log(`BIMja opens with the Connect ChatGPT panel. If it did not, open this link (private, this computer only):\n  ${url}`);
+log(`BIMja opens on Settings, ChatGPT connection. In a BIMja that is already open: Settings, ChatGPT connection, Look again.\nIf nothing opened, use this link (private, this computer only):\n  ${url}`);
 log("Leave this window open while ChatGPT is connected. Close it to disconnect.");
 const bye = () => { try { child?.kill(); } catch { /* gone */ } process.exit(0); };
 process.on("SIGINT", bye); process.on("SIGTERM", bye);

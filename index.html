@@ -428,6 +428,8 @@ addEventListener("error", function (e) {
   <div class="row" id="ctxKeyRow"><input id="ctxKey" type="password" autocomplete="off" aria-label="ArcGIS key" style="flex:1"><button class="btn" id="ctxKeySave">Save key</button><a class="note" href="https://location.arcgis.com" target="_blank" rel="noopener">Get a free key</a></div>
   <p class="note">With your ArcGIS key the ground is Esri’s sharp satellite picture. Without a key it is the OpenStreetMap street map. A free satellite picture (Sentinel-2, 10 m per pixel, so not sharp at building scale) can be picked under Site, Map context. The key stays in this browser and is sent only to Esri.</p>
   <div class="row"><button class="btn ghost" id="ctxKeyClear">Remove the key</button></div>
+  <h4>ChatGPT connection</h4>
+  <div id="setChatgpt"><p class="note">Loading…</p></div>
 </dialog>
 <dialog id="palette">
   <form method="dialog" id="paletteForm">

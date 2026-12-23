@@ -14,7 +14,7 @@ require("fs").appendFileSync(${JSON.stringify(rec)}, JSON.stringify({ a, k: !!k 
 if (a[0] === "doctor" && k === "bad") { console.error("401 unauthorized for key " + k); process.exit(1); }
 if (a[0] === "run") { const half = Math.floor(k.length / 2); process.stdout.write("connected with " + k.slice(0, half)); setTimeout(() => { process.stdout.write(k.slice(half) + "\\n"); }, 300); setInterval(() => {}, 1000); }
 `, { mode: 0o755 });
-const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open"], { env: { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake }, stdio: ["ignore", "ignore", "pipe"] });
+const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open", "--port", "0"], { env: { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake }, stdio: ["ignore", "ignore", "pipe"] });
 let err = ""; p.stderr.on("data", (d) => { err += d; });
 const until = async (f, what, ms = 15000) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`timed out: ${what}\n${err}`); await new Promise((r) => setTimeout(r, 50)); } };
 try {
@@ -22,6 +22,9 @@ try {
   const refused = (url, origin) => new Promise((r) => { const w = new WebSocket(url, { origin }); w.on("open", () => { w.close(); r(false); }); w.on("error", () => r(true)); });
   assert.equal(await refused(link, "https://evil.example"), true, "another site is refused");
   assert.equal(await refused(link.replace(/[\w-]+$/, "wrongtoken"), "http://localhost:5173"), true, "a wrong token is refused");
+  const pair = link.replace(/[\w-]+$/, "pair");
+  assert.equal(await refused(pair, "https://evil.example"), true, "another site is refused on the usual address too");
+  assert.equal(await refused(pair, "http://localhost:5274"), false, "BIMja served on another local port gets in (Settings in an app that is already open)");
   const ws = new WebSocket(link, { origin: "http://localhost:5173" }); let st = null; const seen = [];
   ws.on("message", (b) => { seen.push(String(b)); st = JSON.parse(b).status; });
   await until(() => st, "first status"); assert.equal(st.state, "idle"); assert.equal(st.tunnelClient, true);
@@ -41,7 +44,9 @@ try {
   say({ type: "cg.stop" }); await until(() => st.state === "idle", "disconnected");
   ws.close();
   const page = readFileSync(join(REPO, "src", "app", "chatgpt-connect.js"), "utf8");
-  assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(page.replace(/\/\/.*$/gm, "")), "the panel stores nothing in the browser");
-  assert.match(readFileSync(join(REPO, "src", "main.js"), "utf8"), /import\("\.\/app\/chatgpt-connect\.js"\)/, "the panel is loaded on demand only");
+  assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(page.replace(/\/\/.*$/gm, "")), "the section stores nothing in the browser");
+  assert.match(readFileSync(join(REPO, "src", "app", "layout-ui.js"), "utf8"), /import\("\.\/chatgpt-connect\.js"\)/, "the section is loaded on demand only");
+  assert.ok(!/^import .*chatgpt-connect/m.test(readFileSync(join(REPO, "src", "main.js"), "utf8") + readFileSync(join(REPO, "src", "app", "layout-ui.js"), "utf8")), "never part of the first load");
+  assert.match(readFileSync(join(REPO, "index.html"), "utf8"), /<h4>ChatGPT connection<\/h4>\s*<div id="setChatgpt">/, "Settings has the ChatGPT connection section");
   console.log("ok chatgpt-connect: private link only, tunnel program run in order, ID remembered, key never saved, shown or passed as an argument, disconnect stops it");
 } finally { p.kill(); }
