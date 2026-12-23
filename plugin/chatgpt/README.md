@@ -28,7 +28,7 @@ add the server a second time: it holds the skills, the name, the icon and the sa
 ## Fields for the plugin's Details page
 
 - Name: `BIMja-agent`
-- Summary: `Drive the BIMja platform on your PC`
+- Summary: `Drive BIMja on your PC`
 - Description: the `longDescription` in `plugin.json`
 - Sample prompt: `Draw a 6 m by 4 m room with a door and a window in BIMja and tell me its floor area.`
 - Icon: `assets/bimja-icon.png`

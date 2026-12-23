@@ -1,6 +1,6 @@
 ---
 name: bimja-agent
-description: Use when the person asks to model, check, measure, document or export a building with the BIMja platform on their PC (walls, floors, levels, families, clashes, schedules, drawings, IFC). Start here for any BIMja request.
+description: Use when the person asks to model, check, measure, document or export a building with the BIMja platform on their PC, such as walls, floors, levels, families, clashes, schedules, drawings or IFC. Start here for any BIMja request.
 ---
 # BIMja-agent
 

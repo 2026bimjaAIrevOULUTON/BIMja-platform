@@ -164,6 +164,21 @@ names no path. A plugin a member makes starts private; sharing it or showing it 
 separate steps with their own permissions, and none of them is a review or an approval of the plugin
 ([Plugins in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)).
 
+**The plugin with the server inside.** A chat can show the plugin and still have none of its tools: the skills are
+there, the server added by hand is not offered to that chat. For that case the plugin can carry the server entry
+itself. `node plugin/chatgpt/plugin-server.mjs --out <new folder>` (in the Windows package:
+`tools\node\node.exe plugin\chatgpt\plugin-server.mjs --out <new folder>`) writes the same plugin with `mcp.json` (type
+`stdio`, as OpenAI's page on [desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only)
+shows it) and the same entry as `.mcp.json`, named by `mcpServers` in `.codex-plugin/plugin.json`. The entry names
+this folder's Node.js, the gateway file and the folder as working directory, so such a plugin works on the PC it was
+made on and is made again when the folder moves; `node scripts/pack-chatgpt-plugin.mjs --out <folder> --server
+D:\BIMja` makes one for a folder on another PC. It passes on no variable and holds no key. Zip the folder
+`bimja-agent`, upload it in the ChatGPT desktop app, and switch off the `bimja-agent` entry that was added by hand, so
+BIMja is listed once. Uploading a plugin that carries a server needs the workspace permission "Create plugins with
+MCPs", which is off by default in Enterprise workspaces (the help page above). OpenAI's page says such a plugin is
+"Desktop only": it does not run in ChatGPT in the browser. Not run in ChatGPT: whether its tools then reach an
+ordinary chat is not known.
+
 What OpenAI's pages say about this route: local tools work "only in threads that run locally"
 ([source](https://developers.openai.com/plugins/deploy/desktop-only)); the pages do not name Chat or Instant. A
 community report (November to December 2026) found a local server listed in Instant chat whose tools never ran
@@ -245,8 +260,13 @@ it then works in a separate workspace folder, paths outside it are refused, and 
   window let go, a reload, letting go, a new window. Not run: the ChatGPT desktop app itself, and none of this on
   Windows.
 - `node tests/chatgpt-plugin.mjs`: the plugin folder (no MCP entry, program, path or key; both manifests alike;
-  skills name only the server's tools and existing commands). Every example in the skills was run through the
-  gateway against the app in Chromium and answered without a refusal. Not run: the plugin inside ChatGPT.
+  every skill's front matter read strictly, after ChatGPT refused a description with a colon in it; a summary of 30
+  characters or less and an icon under 10 KB; skills name only the server's tools and existing commands). The
+  plugin with the server inside: the entry for a folder in both layouts, and started exactly as the entry says, the
+  server lists its three tools. Every example in the skills was run through the gateway against the app in Chromium
+  and answered without a refusal. ChatGPT took the first package (14 files, 5 skills) as a private workspace plugin
+  and reported the front matter and the summary; the plugin's tools did not reach that chat. Not run: a tool call
+  from the plugin in ChatGPT, and the plugin with the server inside.
 - On Windows, once, with OpenAI's `tunnel-client.exe` and a made-up tunnel ID and key: it started, and the section
   showed "Started, but not connected to OpenAI" with the 401 reason; Disconnect ended it; the key was not on disk.
 - `node tests/chatgpt-proxy.mjs`: which proxy is found from Windows' answers, played in the test (fixed proxy,

@@ -1,6 +1,6 @@
 ---
 name: bimja-model-building
-description: Use when the person asks to draw or change a building in BIMja: rooms, walls, doors, windows, floors, levels, roofs, columns, beams, stairs, or to move, copy, rotate or delete elements.
+description: Use when the person asks to draw or change a building in BIMja, such as rooms, walls, doors, windows, floors, levels, roofs, columns, beams or stairs, or to move, copy, rotate or delete elements.
 ---
 # Model a building in BIMja
 

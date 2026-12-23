@@ -1,7 +1,7 @@
 {
  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
  "name": "bimja-agent",
- "version": "1.1.0",
+ "version": "1.1.1",
  "description": "Model, check, document and export buildings in the BIMja platform running on this PC, from the chat.",
  "author": {
   "name": "BIMja"
@@ -18,7 +18,7 @@
   "com.openai": {
    "interface": {
     "displayName": "BIMja-agent",
-    "shortDescription": "Drive the BIMja platform on your PC",
+    "shortDescription": "Drive BIMja on your PC",
     "longDescription": "Model, check, measure and document buildings in the BIMja platform that runs on this PC. The skills use the local MCP server bimja-agent to find and run BIMja commands in the BIMja window you watch: walls, doors, windows, floors, levels and structure, schedules and clash checks, drawing sets and IFC export. A change waits for you to apply it unless you ask for it to be applied. Results are concept design until a qualified person checks them.",
     "category": "Productivity",
     "capabilities": [
