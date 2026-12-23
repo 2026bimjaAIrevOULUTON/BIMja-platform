@@ -43,12 +43,12 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
       if (i % SLICE === SLICE - 1) { await breathe(); if (shown.get(l.id) !== c) return null; } }
     const geom = new THREE.BufferGeometry(); geom.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geom.setAttribute("color", new THREE.BufferAttribute(col, 3));
     geom.boundingBox = c.core.clone(); // what a view of the site counts; the lines themselves are all drawn
-    const m = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !terrain })); m.renderOrder = 3; m.userData = { siteLine: true, link: l.id, layer: y.name, frame: c.frame, core: c.core }; return m;
+    const m = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !terrain })); m.renderOrder = 3; m.userData = { siteLine: true, link: l.id, layer: y.name, n, frame: c.frame, core: c.core }; return m;
   }
   async function pump() {
     if (pumping) return; pumping = true;
     try { while (jobs.length) { const { id, name, key } = jobs.shift(), l = byId(id), c = shown.get(id), s = l && K.sceneOf(bus, l), y = s?.layers.find((k) => k.name === name);
-        if (!c || c.key !== key || !y || c.built.has(name) || !(l.layers[name] ?? y.on)) continue;
+        if (!c || c.key !== key || !y || y.held === false || c.built.has(name) || !(l.layers[name] ?? y.on)) continue;
         working = `Drawing ${l.name}…`; status(); const m = await lines(l, c, y, c.P, c.o, c.terrain); if (!m) continue;
         if (shown.get(id) !== c) { m.geometry.dispose(); m.material.dispose(); continue; }
         const now = byId(id); m.visible = !!now && (now.layers[name] ?? y.on); c.built.set(name, m); c.g.add(m); attach(); viewer.touch?.(); await breathe(); } }
@@ -65,13 +65,13 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     const where = JSON.stringify([bus.extra.geo?.anchor, ground()]), terrain = !!bus.extra.site?.points?.length;
     for (const id of [...shown.keys()]) { const l = byId(id); if (!l || !l.loaded || !K.sceneOf(bus, l)) drop(id); }
     for (const l of links()) { const s = l.loaded && K.sceneOf(bus, l); if (!s) continue;
-      const key = JSON.stringify([l.file.hash, l.offset, l.rotation, l.scale, l.coords, l.levels, l.base, where]); let c = shown.get(l.id);
+      const key = JSON.stringify([l.file.hash, s.rev, l.offset, l.rotation, l.scale, l.coords, l.levels, l.base, where]); let c = shown.get(l.id);
       if (c?.key !== key) { drop(l.id); const P = K.placer(bus, l), o = P([...l.file.middle, 0]), g = new THREE.Group(); g.name = l.name; g.position.set(o[0], 0, -o[1]); // positions near zero keep millimetres on the graphics card
         const boxOf = ([x0, y0, x1, y1]) => new THREE.Box3().setFromPoints([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((q) => { const p = P([...q, 0]); return new THREE.Vector3(p[0] - o[0], 0, -(p[1] - o[1])); }));
         // Zoom shows the drawing; a view of the whole site counts only where its linework is dense, so that one wide survey does not push the site out of sight
         c = { key, g, P, o, terrain, built: new Map(), frame: boxOf(l.file.view), core: boxOf(K.frameOf(s.layers, l.file.view).core) }; shown.set(l.id, c); root.add(g); }
       c.g.visible = !l.hidden;
-      for (const y of s.layers) { const on = l.layers[y.name] ?? y.on, m = c.built.get(y.name); if (m) m.visible = on; else if (on && !l.hidden && !jobs.some((j) => j.id === l.id && j.name === y.name && j.key === key)) jobs.push({ id: l.id, name: y.name, key }); } }
+      for (const y of s.layers) { const on = l.layers[y.name] ?? y.on; let m = c.built.get(y.name); if (m && (y.held === false || m.userData.n !== y.cols.length)) { c.g.remove(m); m.geometry.dispose(); m.material.dispose(); c.built.delete(y.name); m = null; } /* read again and this layer is not held, or holds other lines than those drawn (cut at the limit elsewhere): what is drawn follows what is held */ if (m) m.visible = on; else if (on && y.held === false) continue; /* not read: the row says what to press, and that reading replaces the linework and the record together */ else if (on && !l.hidden && !jobs.some((j) => j.id === l.id && j.name === y.name && j.key === key)) jobs.push({ id: l.id, name: y.name, key }); } }
     attach(); viewer.touch?.(); reachOut(); pump();
   }
   /** Show a whole drawing (or all of them). */
@@ -93,17 +93,19 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   let line = Promise.resolve();
   function reading(name, u8, opt) {
     const go = async () => { const t0 = Date.now(), say = () => { working = `Reading ${name}… ${Math.round((Date.now() - t0) / 1000)} s (${(u8.length / 1e6).toFixed(1)} MB)`; status(); }, tick = setInterval(say, 1000); say();
-      try { return await parse(u8, opt); } finally { clearInterval(tick); working = ""; status(); } };
+      try { return await parse(u8, bus.dwgLimits ? { ...opt, ...bus.dwgLimits } : opt); /* dwgLimits ({ keepOff, most }): for tests, a small drawing that behaves as a large one */ } finally { clearInterval(tick); working = ""; status(); } };
     const r = line.then(go, go); line = r.catch(() => {}); return r;
   }
   bus.readDWG = (u8, opt, name = "drawing") => reading(name, u8, opt); // commands that bring a DWG as base64 are read here too, off the page's thread
   /** Reads the file and brings the link up to date. The project changes only when the drawing did. */
   async function take(file, id, opts = {}) {
     if (!/\.dwg$/i.test(file.name)) throw new Error(`${file.name}: choose .dwg files (a DXF goes through Import site plan)`);
-    const stamp = stampOf(file), u8 = new Uint8Array(await file.arrayBuffer()), l0 = id && byId(id), read = await reading(file.name, u8, { scale: l0?.scale_given ? l0.scale : undefined });
+    const stamp = stampOf(file), u8 = new Uint8Array(await file.arrayBuffer()), l0 = id && byId(id), opt = { scale: l0?.scale_given ? l0.scale : undefined, layers: l0 ? { ...l0.layers } : undefined };
+    let read = await reading(file.name, u8, opt); const all = K.shared(bus, read.file.hash, id, opt.layers); if (all) read = await reading(file.name, u8, { ...opt, layers: all }); // another link shows the same file with other layers: read for both
     const l = id && byId(id); if (id && !l) return null; // removed meanwhile
     K.keepScene(bus, read.file.hash, read.scene); if (l) at(id).stamp = stamp;
-    if (l && read.file.hash === K.fileOf(l).hash) { if (!l.loaded) await run("dwg_link_set", { id, loaded: true }); draw(); return { same: true, name: l.name }; }
+    const told = (f) => JSON.stringify(f); // the same bytes read with other layers give another record (what is cut, where the linework is for Zoom): linework and record are replaced together
+    if (l && read.file.hash === K.fileOf(l).hash && told(read.file) === told(K.fileOf(l))) { if (!l.loaded) await run("dwg_link_set", { id, loaded: true }); draw(); return { same: true, name: l.name }; }
     const d = must(await run("dwg_link", { ...(id ? { id } : {}), name: file.name, modified: new Date(file.lastModified).toISOString(), file: read.file, ...opts }));
     at(d.id).stamp = stamp; draw(); return d;
   }
@@ -153,8 +155,11 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   const $list = el("div", { id: "dwgList" }), $busy = el("div", { id: "dwgBusy", className: "note" }), $btn = document.querySelector("#dwgBtn"); let count = "";
   const act = (fn) => async () => { try { await fn(); } catch (e) { toast(e.message); } };
   const set = (args) => act(async () => { must(await run("dwg_link_set", args)); });
+  // what the row says of a drawing's size: what is shown of what the file holds, so that the file's total is not taken for what is loaded
+  const big = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n.toLocaleString());
+  const sizeOf = (d) => { if (!d.complete) return `${most(d)} shown of ${big(d.lines)} lines`; const on = d.layers ? d.layers.reduce((n, y) => n + (y.on && !y.not_read ? y.lines : 0), 0) : d.lines; return on < d.lines ? `${big(on)} shown of ${big(d.lines)} lines, the rest on hidden layers` : `${d.lines.toLocaleString()} lines`; };
   // a drawing that is cut: the limit it was cut at (the count kept beside it also holds lines on hidden layers, so it is not the size of the file)
-  const most = (d) => (d.warnings.find((w) => w.startsWith("INCOMPLETE"))?.match(/\(([\d.]+ million) lines\)/)?.[1] || d.lines.toLocaleString());
+  const most = (d) => (d.warnings.find((w) => w.startsWith("INCOMPLETE"))?.match(/\(([\d.]+ million) lines/)?.[1] || d.lines.toLocaleString());
   const all = (visible) => act(async () => { const c = links().filter((l) => !l.hidden !== visible).map((l) => ({ name: "dwg_link_set", args: { id: l.id, visible } })); if (c.length) must(await run("script", { commands: c })); const off = links().filter((l) => !l.loaded).length; if (visible && off) toast(`${off} unloaded drawing${off > 1 ? "s stay" : " stays"} unloaded: press Load on ${off > 1 ? "each" : "it"}`); });
   const bb = (text, title, fn, cls = "") => el("button", { className: `btn mini ${cls}`, textContent: text, title, onclick: act(fn) });
   const $panel = el("div", { id: "dwgPanel", hidden: true }, el("header", {}, el("b", { textContent: "Drawings" }), bb("Close", "Close this list. The drawings stay.", () => show(false))),
@@ -178,9 +183,9 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
         d.state === "unloaded" ? bb("Load", x.handle || K.sceneOf(bus, l) ? "Read the file and show the drawing again" : "Show the drawing again. BIMja asks for the file, because it is not connected to it.", async () => { must(await run("dwg_link_set", { id: d.id, loaded: true, visible: true })); if (!K.sceneOf(bus, byId(d.id)) || at(d.id).handle) await reload(d.id, { ask: true }); }, "eye") : !loaded && d.visible && l.file == null ? "" : bb(d.visible ? "Hide" : "Show", d.visible ? "Hide this drawing. It stays loaded, so Show is instant." : "Show this drawing", () => run("dwg_link_set", { id: d.id, visible: !d.visible }), "eye"), // nothing to hide of a link that lost its drawing
         el("b", { textContent: d.name, title: d.name }), ...(loaded && d.visible ? [bb("Zoom", "Show the whole drawing", () => { const c = shown.get(d.id); if (c) zoom(c.g); })] : []),
         bb(opened.has(d.id) ? "Less" : "More", "Reload, unload, remove, heights and layers", () => { if (!opened.delete(d.id)) opened.add(d.id); render(); })),
-        el("div", { className: "note", textContent: `${state}${d.modified ? ` · saved ${new Date(d.modified).toLocaleString()}` : ""} · ${d.complete ? d.lines.toLocaleString() : `more than ${most(d)}`} lines · ${d.units}` }));
+        el("div", { className: "note", textContent: `${state}${d.modified ? ` · saved ${new Date(d.modified).toLocaleString()}` : ""} · ${sizeOf(d)} · ${d.units}` }));
       if (fix) card.append(el("div", { className: "row" }, fix));
-      if (!d.complete) { card.dataset.complete = "false"; card.append(el("div", { className: "note", style: "color:#E63346;font-weight:600", textContent: `INCOMPLETE: only the first ${most(d)} lines of this drawing are shown. The rest of the file is missing here, and how much that is was not counted. Split the drawing in CAD, or freeze and purge what is not needed, then Reload.` })); }
+      if (!d.complete) { card.dataset.complete = "false"; card.append(el("div", { className: "note", style: "color:#E63346;font-weight:600", textContent: `INCOMPLETE: only the first ${most(d)} lines of this drawing are shown. The rest is missing here: its visible layers hold ${(d.lines_on_visible_layers ?? d.lines).toLocaleString()} lines. Split the drawing in CAD, or freeze and purge what is not needed, then Reload.` })); }
       const inside = d.nested.filter((k) => !k.linked); // those that are linked as their own entries are shown
       if (inside.length) card.append(el("div", { className: "note", style: "color:#E63346;font-weight:600", textContent: `${inside.length} drawing${inside.length > 1 ? "s" : ""} inside this one ${inside.length > 1 ? "are" : "is"} NOT shown: ${inside.map((k) => k.path.split(/[\\/]/).pop() || k.name).join(", ")}. Add ${inside.length > 1 ? "them" : "it"} too; until then this drawing's extents are smaller than in CAD.` }));
       if (opened.has(d.id)) { const more = el("div", { className: "more" });
@@ -193,7 +198,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
           more.append(row, el("div", { className: "note", textContent: v.mode === "flat" ? `Heights: flat on the ground (${v.chosen === "by BIMja" ? v.why : "your choice"}).` : `Heights: drawn levels, ${v.base_m.toFixed(2)} m stands at the ground (${v.base_from}).` })); card.dataset.level = v.mode; }
         for (const w of d.warnings) if (!/referred to inside this one/.test(w)) more.append(el("div", { className: "note", textContent: `Note: ${w}.` }));
         if (d.layers) { const box = el("details", { open: layersOpen.has(d.id) }, el("summary", { textContent: `Layers (${d.layers.filter((y) => y.on).length} of ${d.layers.length} on)` })); box.dataset.id = d.id;
-          for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}${y.partial ? " (cut: more lines than BIMja keeps of a layer that is off in the file)" : ""}`)); more.append(box); }
+          for (const y of d.layers) box.append(el("label", { className: "note", style: "display:block" }, el("input", { type: "checkbox", checked: y.on, onchange: (e) => set({ id: d.id, layers: { [y.name]: e.target.checked } })() }), ` ${y.name}${y.not_read && y.on ? (x.handle ? " (not read yet: press Reload under More)" : " (not read yet: press Find file… above and choose this DWG)") : y.cut ? " (cut at the limit)" : ""}`)); more.append(box); }
         card.append(more); }
       else if (d.levels) card.dataset.level = d.levels.mode;
       $list.append(card); }
@@ -202,7 +207,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   if ($btn) $btn.onclick = () => show($panel.hidden);
   document.querySelector("#dwgLink").onclick = act(async () => { show(true); if (!links().length) await pick(); });
   let reopen = ""; try { reopen = sessionStorage.getItem(OPEN); } catch { /* no storage */ } // the list was open before the page was refreshed: open it again once the project is back
-  let was = ""; const sync = () => { if (reopen && links().length) { reopen = ""; show(true); } const k = links().length ? JSON.stringify([links(), links().map((l) => !!K.sceneOf(bus, l)), bus.extra.geo?.anchor, ground()]) : "[]"; if (k !== was) { was = k; K.dropUnloaded(bus); draw(); render(); reconnect(); } };
+  let was = ""; const sync = () => { if (reopen && links().length) { reopen = ""; show(true); } const k = links().length ? JSON.stringify([links(), links().map((l) => K.sceneOf(bus, l)?.rev ?? 0), bus.extra.geo?.anchor, ground()]) : "[]"; if (k !== was) { was = k; K.dropUnloaded(bus); draw(); render(); reconnect(); } };
   bus.onSettled(sync); sync(); status();
   table("readwrite").then(async (t) => { for (const k of await wrap(t.getAllKeys())) { const v = await wrap(t.get(k)); if (Date.now() - v.at > KEEP_DAYS * 864e5) t.delete(k); } }).catch(() => {});
 }

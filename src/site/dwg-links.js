@@ -19,11 +19,21 @@ const find = (bus, id) => list(bus).find((l) => l.id === id) || fail(`no linked 
 const UNIT_NAME = { 1: "inches", 2: "feet", 4: "millimetres", 5: "centimetres", 6: "metres", 7: "kilometres", 10: "yards", 21: "US survey feet" };
 const r3 = (v) => +v.toFixed(3);
 /** Keep a drawing's linework in memory under its fingerprint. The last two replaced versions stay for undo, unless they are large. */
-export function keepScene(bus, hash, scene) { const keep = scenes(bus); keep.delete(hash); keep.set(hash, scene); const spare = [...keep.keys()].filter((h) => h !== hash && !list(bus).some((l) => fileOf(l).hash === h)); for (const [i, h] of spare.entries()) if (i < spare.length - 2 || keep.get(h).segments > 300000) keep.delete(h); } // a large replaced version is let go at once: it would hold hundreds of megabytes
+export function keepScene(bus, hash, scene) { const keep = scenes(bus); keep.delete(hash); keep.set(hash, scene); scene.rev = bus.dwgRev = (bus.dwgRev || 0) + 1; /* each reading has its number, so that the app draws what was read last even when the record did not change */ const spare = [...keep.keys()].filter((h) => h !== hash && !list(bus).some((l) => fileOf(l).hash === h)); for (const [i, h] of spare.entries()) if (i < spare.length - 2 || keep.get(h).segments > 300000) keep.delete(h); } // a large replaced version is let go at once: it would hold hundreds of megabytes
 /** Forget the linework of drawings that are unloaded, so that they cost nothing. */
 export function dropUnloaded(bus) { const used = new Set(list(bus).filter((l) => l.loaded).map((l) => fileOf(l).hash)); for (const l of list(bus)) if (!l.loaded && !used.has(fileOf(l).hash)) scenes(bus).delete(fileOf(l).hash); }
 /** Read a DWG (Uint8Array) for linking: keeps its linework in memory and returns what the record needs. */
-export function readLink(bus, u8, opt) { let r; try { r = parseLink(u8, opt); } catch (e) { fail(e.message, e.code); } keepScene(bus, r.file.hash, r.scene); return r.file; }
+export function readLink(bus, u8, opt, id) { let r; try { r = parseLink(u8, { ...opt, ...bus.dwgLimits }); const all = shared(bus, r.file.hash, id, opt?.layers); if (all) r = parseLink(u8, { ...opt, ...bus.dwgLimits, layers: all }); } catch (e) { fail(e.message, e.code); } keepScene(bus, r.file.hash, r.scene); return r.file; }
+/**
+ * Two links to the same file share its linework, and a large drawing holds only the layers that are shown: so what is read has to serve every link to those bytes.
+ * → the layers to read for (shown where any of the links shows them), or null when no other link shares the file or `own` already says the same.
+ */
+export function shared(bus, hash, id, own) {
+  const others = list(bus).filter((l) => l.id !== id && l.loaded && fileOf(l).hash === hash); if (!others.length) return null;
+  const mine = own || {}, names = new Set([mine, ...others.map((l) => l.layers || {})].flatMap((o) => Object.keys(o))), all = {};
+  for (const k of names) { const v = [mine[k], ...others.map((l) => (l.layers || {})[k])]; if (v.some((x) => x === true)) all[k] = true; else if (v.every((x) => x === false)) all[k] = false; } // hidden only where every link hides it; where one says nothing, the file decides
+  const same = (a, b) => Object.keys({ ...a, ...b }).every((k) => a[k] === b[k]); return same(all, Object.fromEntries(Object.entries(mine).filter(([, v]) => typeof v === "boolean"))) ? null : all;
+}
 export const sceneOf = (bus, l) => scenes(bus).get(fileOf(l).hash) || null;
 
 /** Drawing coordinates → map (or the drawing's own) metres. */
@@ -75,13 +85,17 @@ function report(bus, l, full) {
   const lv = s ? levelsOf(bus, l) : null, m2 = (z) => z.toFixed(2); if (lv?.mode === "flat" && !lv.set && lv.drawn.share_with_level > 0) warnings.push(`drawn flat on the ground, because ${lv.why}: set levels to drawn to see them (${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m)`);
   if (lv?.mode === "drawn" && (lv.drawn.lowest_m < lv.keep[0] || lv.drawn.highest_m > lv.keep[1])) warnings.push(`levels outside ${m2(lv.keep[0])} to ${m2(lv.keep[1])} m are far from the rest (the drawing has ${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m): those lines are drawn on the ground`);
   if (lv?.drawn.highest_m - lv?.drawn.lowest_m > 1000) warnings.push(`the drawn levels span ${((lv.drawn.highest_m - lv.drawn.lowest_m) / 1000).toFixed(1)} km (${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m): some of them cannot be real levels`);
-  const cutAt = Object.keys(f.not_shown).find((k) => k.startsWith("linework beyond")), cutOff = Object.keys(f.not_shown).find((k) => k.startsWith("linework on layers that are off")), no = Object.entries(f.not_shown).filter(([k]) => k !== cutAt && k !== cutOff).map(([k, n]) => `${k} ${n}`);
-  if (cutOff) warnings.push(`the layers that are off or frozen in the file hold more lines than BIMja keeps of them (${cutOff.split("beyond ")[1]}): what is shown is whole, but a layer marked partial is cut when it is switched on`);
-  if (cutAt) warnings.unshift(`INCOMPLETE: the drawing has more lines than BIMja shows of one drawing (${cutAt.replace("linework beyond ", "")}). What comes after them in the file is missing here, so do not check or measure against this drawing as a whole; split it in CAD, or freeze and purge what is not needed, and reload`);
+  // Cut at the limit? The linework in memory says it for this link: one of the layers it shows is cut. (Links to the same file share the linework, which is read for all of them, so the record of one reading cannot say it for each.) Without linework, the record of the last reading stands.
+  const beyond = (o) => Object.keys(o || {}).find((k) => k.startsWith("linework beyond")), noted = beyond(f.not_shown), cutAt = s ? (s.layers.some((y) => y.cut && (l.layers[y.name] ?? y.on)) ? noted || beyond(s.not_shown) || "linework beyond the limit" : undefined) : noted, linesOn = s ? s.layers.reduce((n, y) => n + ((l.layers[y.name] ?? y.on) ? y.lines ?? y.cols.length : 0), 0) : f.lines_on; // of the layers this link shows, whatever was read for another link to the same file
+  const no = Object.entries(f.not_shown).filter(([k]) => k !== noted).map(([k, n]) => `${k} ${n}`);
+  // a large drawing keeps no lines of its hidden layers: one that is switched on has to be read from the file
+  const unread = s ? s.layers.filter((y) => y.held === false && (l.layers[y.name] ?? y.on)).map((y) => y.name) : [];
+  if (unread.length) warnings.push(`${unread.length === 1 ? `layer ${unread[0]} is` : `${unread.length} layers are`} switched on but not read yet: this drawing is large, so the lines of its hidden layers are read from the file when they are wanted. nothing that is shown changes meanwhile. Press Reload under More on its row (Find file… where the row offers that instead) and BIMja reads the whole file again, or send the drawing again with dwg_link and this id`);
+  if (cutAt) warnings.unshift(`INCOMPLETE: the drawing has more lines than BIMja shows of one drawing (${cutAt.replace("linework beyond ", "")}${linesOn ? `; the layers shown hold ${linesOn.toLocaleString("en")}` : ""}). What comes after them in the file is missing here, so do not check or measure against this drawing as a whole; split it in CAD, or freeze and purge what is not needed, and reload`);
   if (no.length) warnings.push(`not drawn: ${no.join(", ")}`);
   return { id: l.id, name: l.name, ...(l.path ? { path: l.path } : {}), state: !l.loaded ? "unloaded" : s ? "loaded" : "not found", visible: !l.hidden, complete: !cutAt, modified: l.modified || null, auto: l.auto, version: f.version, units: UNIT_NAME[f.units] || "not stated", metres_per_unit: l.scale, coords: l.coords, offset: l.offset, rotation: l.rotation, ...(lv ? { levels: { mode: lv.mode, chosen: lv.set ? "set on the link" : "by BIMja", ...(lv.mode === "drawn" ? { base_m: r3(lv.base), base_from: lv.base_from } : { why: lv.why }), ...lv.drawn } } : {}),
     extents_m: span(b), ...(part ? { extents_all_m: span(f.box) } : {}), ...(f.saved ? { saved_extents_m: span(f.saved), saved_extents_note: "as written in the file when it was last saved; AutoCAD works them out again on opening, so these can be out of date" } : {}),
-    entities: f.entities, lines: f.segments, nested, not_shown: f.not_shown, warnings, ...(full && s ? { layers: s.layers.map((y) => ({ name: y.name, on: l.layers[y.name] ?? y.on, ...(y.frozen ? { frozen: true } : {}), ...(y.partial ? { partial: true } : {}), lines: y.cols.length })) } : {}) };
+    entities: f.entities, lines: f.lines ?? f.segments, ...(cutAt && linesOn ? { lines_on_visible_layers: linesOn } : {}), nested, not_shown: f.not_shown, warnings, ...(full && s ? { layers: s.layers.map((y) => ({ name: y.name, on: l.layers[y.name] ?? y.on, ...(y.frozen ? { frozen: true } : {}), ...(y.held === false ? { not_read: true } : {}), ...(y.cut ? { cut: true } : {}), lines: y.lines ?? y.cols.length })) } : {}) };
 }
 
 function place(a, l) {
@@ -96,17 +110,18 @@ function place(a, l) {
   if (a.base !== undefined) { if (a.base === null || a.base === "auto") delete l.base; else if (Number.isFinite(+a.base)) l.base = +a.base; else fail("base: the drawn level, in metres, that stands at the model's zero (or null to let BIMja choose)"); }
 }
 
+const wantLayers = (a) => { if (a.layers == null) return {}; if (typeof a.layers !== "object" || Array.isArray(a.layers)) fail("layers is {name: true or false}"); return Object.fromEntries(Object.entries(a.layers).map(([k, on]) => [k, !!on])); };
 export function dwg_link(bus, a) {
   const old = a.id ? find(bus, a.id) : null;
   if (!a.file) { // the log keeps what was read, not the file
     if (a.base64 == null) fail("give the DWG as base64"); const bin = atob(a.base64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    a.file = readLink(bus, u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined) }); delete a.base64;
+    a.file = readLink(bus, u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined), layers: { ...old?.layers, ...wantLayers(a) } }, old?.id); delete a.base64;
   }
   const f = a.file; if (!f.hash) fail("give the DWG as base64");
-  if (!f.segments) fail(fileOf(old).segments ? `${old.name} reads as empty now, so the version already shown stays (is it still being saved?)` : "nothing to show: the model space of this DWG is empty, or the file is damaged");
+  if (!(f.lines ?? f.segments)) fail(fileOf(old).segments ? `${old.name} reads as empty now, so the version already shown stays (is it still being saved?)` : "nothing to show: the model space of this DWG is empty, or the file is damaged");
   const L = (bus.extra.dwgLinks ||= { list: [] }).list, unit = UNIT_M[f.units] ?? 1;
   const l = old || { id: (a.new_id ||= `X${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`), loaded: true, auto: true, layers: {}, offset: [0, 0], rotation: 0, scale: unit, coords: Math.max(Math.abs(f.middle[0]), Math.abs(f.middle[1])) * (a.scale ?? unit) > 20000 ? "map" : "local" };
-  l.name = String(a.name || l.name || "drawing.dwg").slice(0, 120); l.modified = a.modified || null; l.file = f; l.loaded = true; if (!l.scale_given) l.scale = unit; place(a, l);
+  l.name = String(a.name || l.name || "drawing.dwg").slice(0, 120); l.modified = a.modified || null; l.file = f; l.loaded = true; if (!l.scale_given) l.scale = unit; place(a, l); Object.assign(l.layers, wantLayers(a));
   if (!old) L.push(l);
   const site = (bus.extra.site ||= { origin: null, points: [], sources: [] }); if (l.coords === "map" && !Number.isFinite(bus.extra.geo?.anchor?.easting) && !site.origin) site.origin = f.middle.map((v) => Math.round(v * l.scale)); // as survey_import does: the project gets one origin
   return { reloaded: !!old, ...report(bus, l) };
