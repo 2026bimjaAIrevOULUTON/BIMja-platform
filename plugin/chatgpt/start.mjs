@@ -27,7 +27,7 @@ function askHidden(q) { // the key is typed without being shown
 const isPlatform = (d) => existsSync(join(d, "mcp", "bimja-mcp.mjs")), isRender = (d) => existsSync(join(d, "bin", "bimja-render.mjs"));
 function findTunnel() {
   const exe = WIN ? "tunnel-client.exe" : "tunnel-client";
-  for (const p of [cfg.tunnelClient, process.env.BIMJA_TUNNEL_CLIENT, join(homedir(), ".bimja", "tunnel-client", exe), join(HERE, exe)]) if (p && existsSync(p)) return p;
+  for (const p of [cfg.tunnelClient, process.env.BIMJA_TUNNEL_CLIENT, join(HERE, "..", "..", "tunnel-client", exe), join(homedir(), ".bimja", "tunnel-client", exe), join(HERE, exe)]) if (p && existsSync(p)) return p;
   const r = spawnSync(WIN ? "where" : "which", ["tunnel-client"], { encoding: "utf8" }); const hit = r.status === 0 && r.stdout.split(/\r?\n/)[0].trim();
   return hit || null;
 }

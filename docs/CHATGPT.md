@@ -25,6 +25,9 @@ It is written for a ChatGPT Enterprise workspace and a user who is not its admin
 > 2. Grant my account Tunnels Read and Use, so I can run the tunnel and select it in ChatGPT.
 > 3. Give me a runtime API key for tunnel-client from that organisation, or permission to create one.
 > 4. In the ChatGPT workspace, allow my role to add and use custom MCP servers.
+> 5. BIMja's folder runs three programs from my user account, with no admin rights: `node.exe` (Node.js), and
+>    OpenAI's `tunnel-client.exe` with `cloudflared.exe` from OpenAI's release. The last two are not signed, so
+>    Windows SmartScreen may warn, and a PC that allows only signed programs blocks them until they are allowed.
 >
 > The tunnel connects ChatGPT only to a program running on my PC. No port is opened to the internet. What ChatGPT
 > asks and what the tool answers passes through OpenAI.
@@ -38,8 +41,8 @@ minutes to arrive. One tunnel connects from one PC at a time, so each user's PC 
 1. Have your tunnel ID (`tunnel_...`) and your runtime key from the admin. Keep the key to yourself.
 2. Get BIMja: `BIMja-windows.zip` from the releases page (nothing to install, `tunnel-client` is inside; skip
    step 3), or this repository with Node.js 20 or later.
-3. Download `tunnel-client` (the Windows release archive, not the source code) from the link on that page and unzip
-   it into a folder named `tunnel-client` in the BIMja folder, or into `%USERPROFILE%\.bimja\tunnel-client`. One
+3. Download `tunnel-client` (the Windows release archive, not the source code) from the OpenAI Tunnels page and unzip
+   it into a folder named `tunnel-client` next to `START-BIMJA-FOR-CHATGPT.cmd` (Settings names the full path). One
    tunnel can be connected from one PC at a time, so each PC in use needs its own tunnel ID.
 4. Double-click `START-BIMJA-FOR-CHATGPT.cmd` in the BIMja platform folder (or `node plugin/chatgpt/connect.mjs`).
    It installs the packages the first time and opens BIMja on **Settings, ChatGPT connection**. In a BIMja that is
@@ -69,7 +72,10 @@ minutes to arrive. One tunnel connects from one PC at a time, so each user's PC 
 writes a folder that needs no GitHub, npm or installed Node.js: the built app, the connection, Node.js in
 `tools\node` (`--node`, on Windows the one running the script) and OpenAI's `tunnel-client` with its LICENSE and
 NOTICE (`--tunnel-client`; Apache 2.0, refused without the licence file). On the other PC: unzip, double-click
-`START-BIMJA-FOR-CHATGPT.cmd`; the start window serves the app at `http://localhost:5173/` to that PC only. The
+`START-BIMJA-FOR-CHATGPT.cmd`; the start window serves the app at `http://localhost:5173/` to that PC only. If
+another program, or another copy of BIMja, already answers there, it is not used: the start window takes the next
+free port and says so. Settings can be open in several BIMja windows at once; each shows the state and each can
+disconnect. The
 folder holds no tunnel key, no tunnel ID and no settings: each person types their own. Neither program is
 committed to this repository.
 
