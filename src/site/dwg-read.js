@@ -9,8 +9,8 @@ export function print(u8) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; 
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return `${(b >>> 0).toString(16).padStart(8, "0")}${(a >>> 0).toString(16).padStart(8, "0")}`; }
 
 /** Where a drawing is, what Zoom frames (view) and where its linework is dense (core), from a sample of its line ends. Typical positions, not the extents: one stray line at 0,0 must not decide where the drawing belongs. */
-export function frameOf(all, b) {
-  const shown = all.filter((l) => l.on !== false), layers = shown.length ? shown : all, ends = layers.flatMap((l) => { const n = l.segs.length / 6, k = Math.max(1, Math.floor(n / 50)), out = []; for (let i = 0; i < n; i += k) for (const e of [0, 3]) out.push([l.segs[i * 6 + e], l.segs[i * 6 + e + 1]]); return out; });
+export function frameOf(all, b, wanted) { // wanted: what the link shows where that differs from the file
+  const shown = all.filter((l) => (typeof wanted?.[l.name] === "boolean" ? wanted[l.name] : l.on) !== false), layers = shown.length ? shown : all, ends = layers.flatMap((l) => { const n = l.segs.length / 6, k = Math.max(1, Math.floor(n / 50)), out = []; for (let i = 0; i < n; i += k) for (const e of [0, 3]) out.push([l.segs[i * 6 + e], l.segs[i * 6 + e + 1]]); return out; });
   const row = [0, 1].map((i) => ends.map((p) => p[i]).sort((x, y) => x - y)), q = (i, f, round = Math.floor) => row[i][round((ends.length - 1) * f)] ?? 0;
   const lo = [q(0, 0.05), q(1, 0.05)], hi = [q(0, 0.95, Math.ceil), q(1, 0.95, Math.ceil)], span = [hi[0] - lo[0], hi[1] - lo[1]], middle = [q(0, 0.5), q(1, 0.5)];
   if (!ends.length && b) return { middle: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], view: b, core: b }; // nothing is held (a large drawing with every layer hidden): its extents still say where it is
@@ -23,6 +23,6 @@ export function frameOf(all, b) {
 export function parseLink(u8, { scale, layers, keepOff, most } = {}) { // `layers`: what the link shows where that differs from the file, so that a hidden layer that was switched on is read
   const r = readDWGdb(u8); if (!r.ok) throw Object.assign(new Error(r.error), { code: r.code || "bad_arg" });
   const unit = scale ?? UNIT_M[r.units] ?? 1, s = buildScene(r.db, { xrefs: r.xrefs, unit, total: r.total, layers, ...(keepOff != null ? { keepOff } : {}), ...(most != null ? { most } : {}) }), hash = print(u8);
-  const f = frameOf(s.layers, s.box), H = r.db.header || {}, lo = H.EXTMIN, hi = H.EXTMAX, saved = lo && hi && [lo.x, lo.y, hi.x, hi.y].every((v) => Number.isFinite(v) && Math.abs(v) < 1e19) && hi.x >= lo.x && hi.y >= lo.y ? [lo.x, lo.y, hi.x, hi.y] : null; // the extents the CAD program wrote when it saved
+  const f = frameOf(s.layers, s.box, layers), H = r.db.header || {}, lo = H.EXTMIN, hi = H.EXTMAX, saved = lo && hi && [lo.x, lo.y, hi.x, hi.y].every((v) => Number.isFinite(v) && Math.abs(v) < 1e19) && hi.x >= lo.x && hi.y >= lo.y ? [lo.x, lo.y, hi.x, hi.y] : null; // the extents the CAD program wrote when it saved
   return { scene: s, file: { hash, bytes: u8.length, version: r.version, units: r.units, entities: s.entities, segments: s.segments, lines: s.lines, lines_on: s.lines_on, box: s.box, thawed: s.thawed, saved, view: f.view, middle: f.middle, nested: s.nested, not_shown: s.not_shown } };
 }
