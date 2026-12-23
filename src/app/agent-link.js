@@ -55,7 +55,7 @@ export function installAgentLink({ bus, run, toast, link }) {
   }
 
   // ---------- connections ----------
-  let sock = null, timer = null, handed = null, claim = false;
+  let sock = null, timer = null, handed = null, claim = false, want = null; // want: the address of the agent this window was chosen for
   const pairing = () => { try { const p = JSON.parse(store(local, PAIR)); return Number.isInteger(p?.port) && /^[\w-]{24,}$/.test(p.key) ? p : null; } catch { return null; } };
   /** `url` carries its own token (a link); without it the remembered pairing is used, and both sides prove they hold it. */
   function open(url, quiet) {
@@ -100,12 +100,12 @@ export function installAgentLink({ bus, run, toast, link }) {
   // request whether anything answers on the port. The hosted app does not: there a request could raise a permission question.
   const near = /^(localhost|127\.0\.0\.1)$/.test(location.hostname); let asking = false;
   const look = async () => {
-    if (me.off || me.connected || sock || asking || !pairing()) return;
-    if (near) { asking = true; try { await fetch(`http://127.0.0.1:${pairing().port}/ping`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(4000) }); } catch { return again(); } finally { asking = false; } if (me.off || me.connected || sock || !pairing()) return; }
+    if (want || me.off || me.connected || sock || asking || !pairing()) return; // a window chosen for ChatGPT takes no other agent
+    if (near) { asking = true; try { await fetch(`http://127.0.0.1:${pairing().port}/ping`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(4000) }); } catch { return again(); } finally { asking = false; } if (want || me.off || me.connected || sock || !pairing()) return; }
     clearTimeout(timer); open();
   };
   let clock = null; try { clock = new Worker(URL.createObjectURL(new Blob(["onmessage=()=>setTimeout(postMessage,2000,0)"]))); clock.onmessage = look; clock.onerror = () => { clock = null; }; } catch { /* its own timer does */ }
-  function again() { clearTimeout(timer); if (me.off || me.connected || !pairing()) return; clock?.postMessage(0); timer = setTimeout(look, clock ? 5000 : 2000); }
+  function again() { clearTimeout(timer); if (want || me.off || me.connected || !pairing()) return; clock?.postMessage(0); timer = setTimeout(look, clock ? 5000 : 2000); }
   const now = () => { if (!document.hidden) look(); };
   addEventListener("focus", now); document.addEventListener("visibilitychange", now);
 
@@ -113,7 +113,7 @@ export function installAgentLink({ bus, run, toast, link }) {
   // The address comes from the start window on this computer and is good for one connection of the tunnel. This window keeps
   // looking for the agent behind it (it starts when the tunnel does, and again after a restart) until the person lets go.
   // The worker keeps the time, as above. Kept for this tab only, so a reload stays connected and another tab never is.
-  let want = null, seeker = null, seeking = false;
+  let seeker = null, seeking = false;
   async function seek() {
     if (!want || me.connected || sock || seeking) return; seeking = true;
     try { await fetch(`http://127.0.0.1:${new URL(want).port}/ping`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(3000) }); if (want && !me.connected && !sock) open(want, true); }
