@@ -140,7 +140,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
       if (!x.handle) { if (ask) { x.busy = false; return await pick(id); } x.state = K.sceneOf(bus, l) ? "" : "missing"; return; }
       let p = await x.handle.queryPermission({ mode: "read" }); if (p === "prompt" && ask) p = await x.handle.requestPermission({ mode: "read" }); if (p !== "granted") { x.state = "ask"; return; }
       x.reading = again; render(); const d = await take(await x.handle.getFile(), id); x.state = ""; x.next = null; if (d && (ask || !d.same)) toast(d.same ? `${l.name} is up to date` : `${l.name} reloaded`);
-    } catch (e) { say(id, e); if (ask && at(id).state === "missing") toast(`${l.name} is not where it was. Press Find file.`); } finally { x.busy = false; x.reading = false; render(); }
+    } catch (e) { say(id, e); if (ask && at(id).state === "missing") toast(`${l.name} is not where it was. Press Find file.`); } finally { x.busy = false; x.reading = false; render(); draw(); } // draw: a layer that was switched on while this reading ran was not part of it, and is asked for now
   }
   /** Bring back the drawings of a project that has just been opened, as far as this browser may without a click. One after the other. */
   let coming = false; async function reconnect() { if (coming) return; coming = true; try { for (const l of links()) if (l.loaded && !K.sceneOf(bus, l) && !live.get(l.id)?.state) await reload(l.id); } finally { coming = false; } }
