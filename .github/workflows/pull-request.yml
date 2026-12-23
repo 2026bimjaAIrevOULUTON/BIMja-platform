@@ -58,6 +58,18 @@ jobs:
           name: validation-evidence
           path: artifacts/
           if-no-files-found: warn
+  windows:
+    # The folder for a Windows PC and the ChatGPT desktop app's local server, on Windows itself (stand-in app, no key, no OpenAI).
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node tests/chatgpt-desktop.mjs
+      - run: node tests/office-pack.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

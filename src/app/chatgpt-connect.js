@@ -9,6 +9,8 @@ const A = 'style="color:var(--sel,#3aa0ff)"';
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const WORDS = { idle: "Not connected", checking: "Checking…", running: "Connected", stopping: "Disconnecting…", failed: "Not connected" };
 
+import { mountDesktop } from "./chatgpt-desktop.js";
+
 export const DEFAULT_LINK = "ws://127.0.0.1:47616/pair";
 
 /** Builds the section inside `host`. `link` is the companion's address: its private link, or the usual local one. */
@@ -30,7 +32,7 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
     <p id="cgHelp" style="margin:8px 0 0"></p>
     <pre id="cgLog" style="margin:8px 0 0;max-height:110px;overflow:auto;white-space:pre-wrap;font:11px var(--mono,monospace);opacity:.8"></pre>
     <p class="note">Puts BIMja-agent into ChatGPT through OpenAI's Secure MCP Tunnel. The tunnel ID is remembered on this PC. One tunnel can be connected from one PC at a time, so each PC in use needs its own tunnel ID. The key is not saved anywhere: it goes once to the start window on this PC, and you type it again next time. What ChatGPT asks and what BIMja answers passes through OpenAI. With "This window", that includes whatever is open in this window, so choose it only for a project that may go there.</p>`;
-  const $ = (s) => box.querySelector(s); let ws = null, st = null, typedId = false, hint = "", given = ""; // given: the address handed to this window
+  const $ = (s) => box.querySelector(s); let ws = null, st = null, typedId = false, hint = "", given = "", desk = null; // given: the address handed to this window
   const lk = () => window.__bimjaLink || {};
   addEventListener("bimja-link-chosen", () => render());
   $("#cgId").addEventListener("input", () => { typedId = true; });
@@ -57,6 +59,7 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
     $("#cgAutoNote").textContent = auto; $("#cgAutoNote").hidden = !auto;
     $("#cgHint").textContent = hint; $("#cgHint").hidden = !hint;
     $("#cgLog").textContent = live() ? (st?.log || []).join("\n") : "";
+    desk?.render();
     $("#cgHelp").innerHTML = busy ? "" : !live() ? `A web page cannot start the tunnel by itself. In the BIMja folder on this PC, double-click <code>START-BIMJA-FOR-CHATGPT.cmd</code> (or run <code>node plugin/chatgpt/connect.mjs</code>), leave that window open, then press Look again. It works with BIMja opened from this PC (a localhost address, any port).`
       : st && !st.packages ? `Run <code>npm ci</code> once in the BIMja folder, then start the start file again.`
       : st && !st.tunnelClient ? `OpenAI's <code>tunnel-client</code> was not found. Download it from the <a href="https://platform.openai.com/settings/organization/tunnels" target="_blank" rel="noopener" ${A}>Tunnels page</a> and unzip it into a folder named <code>tunnel-client</code> next to the start file: <code>${esc(st.tunnelClientFolder)}</code>.`
@@ -70,7 +73,7 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
     const key = $("#cgKey").value; $("#cgKey").value = ""; given = ""; // the key leaves the page at once
     if (!send({ type: "cg.connect", tunnelId: $("#cgId").value.trim(), key, target })) { hint = "The start window is not running, so nothing was connected."; render(); }
   };
-  $("#cgStop").onclick = () => { lk().release?.(); given = ""; hint = send({ type: "cg.stop" }) ? "" : "The start window did not answer, so the tunnel may still be running. Press Look again, then Disconnect, or close the start window."; render(); };
+  $("#cgStop").onclick = () => { if (!desk.holds()) lk().release?.(); given = ""; hint = send({ type: "cg.stop" }) ? "" : "The start window did not answer, so the tunnel may still be running. Press Look again, then Disconnect, or close the start window."; render(); };
   for (const r of box.querySelectorAll("[name=cgTarget]")) r.onchange = () => { hint = ""; render(); };
   $("#cgAuto").onchange = (e) => { if (!send({ type: "cg.autostart", on: e.target.checked })) e.target.checked = !e.target.checked; };
   $("#cgHere").onclick = () => { if (given) lk().choose?.(given); render(); };
@@ -82,13 +85,19 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
     if (ws && ws.readyState < 2) return;
     try { ws = new WebSocket(links[i]); } catch { ws = { readyState: 3 }; return i + 1 < links.length ? open(i + 1) : render(); }
     const mine = ws; let opened = false; const upd = () => { if (ws === mine) render(); };
-    ws.onopen = () => { opened = true; upd(); }; ws.onerror = upd;
+    ws.onopen = () => { opened = true; desk.ask(lk().chosenAt || ""); upd(); }; ws.onerror = upd;
     ws.onclose = () => { if (ws === mine && !opened && i + 1 < links.length) { ws = null; return open(i + 1); } upd(); };
-    ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.type === "cg.status") { st = m.status; if (st.state !== "running" && st.state !== "checking") { if (lk().chosen) lk().release?.(); given = ""; } upd(); }
+    ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } const mine = desk.message(m); if (mine === true) return;
+      // A window chosen for the tunnel is let go when the tunnel is not running; one held for the desktop app is not the tunnel's.
+      const idle = () => { if (st && st.state !== "running" && st.state !== "checking") { if (lk().chosen && !desk.holds()) lk().release?.(); given = ""; } };
+      if (mine === "none") { idle(); return upd(); }
+      if (m.type === "cg.status") { st = m.status; idle(); upd(); }
       else if (m.type === "cg.link" && typeof m.url === "string") { given = m.url; lk().choose?.(m.url); upd(); } };
     render();
   }
   $("#cgRetry").onclick = () => open(0);
+  // The ChatGPT desktop app's part (chatgpt-desktop.js): the form values for this folder, and the choice of this window.
+  const deskHost = document.createElement("div"); box.appendChild(deskHost); desk = mountDesktop(deskHost, { send, state: () => st, live });
   open();
   return { retry: () => open(0), state: () => st, connected: live };
 }

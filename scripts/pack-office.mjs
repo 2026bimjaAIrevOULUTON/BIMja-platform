@@ -46,7 +46,7 @@ for (const n of wanted) (function take(name) {
   for (const d of Object.keys(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).dependencies || {})) take(d);
 })(n);
 // The packed copy gets its own short text (README-FIRST.txt, below) and the request to the admins as plain text; docs/CHATGPT.md with its terminal and npm routes stays in the repository.
-for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "LICENSE", "NOTICE", "licenses"]) if (existsSync(join(REPO, f))) copy(join(REPO, f), f);
+for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "INSTALL-BIMJA-IN-CHATGPT.cmd", "LICENSE", "NOTICE", "licenses"]) if (existsSync(join(REPO, f))) copy(join(REPO, f), f);
 writeFileSync(join(OUT, "ADMIN-REQUEST.txt"), readFileSync(join(REPO, "plugin", "chatgpt", "ADMIN-REQUEST.txt"), "utf8").replace(/\r?\n/g, "\r\n"));
 const pkg = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
 writeFileSync(join(OUT, "package.json"), JSON.stringify({ name: pkg.name, version: pkg.version, private: true, type: "module" }, null, 1));
@@ -74,25 +74,47 @@ if (tc) {
 
 writeFileSync(join(OUT, "README-FIRST.txt"), [
   `BIMja ${pkg.version} with the ChatGPT connection`, "",
-  "FIRST RUN, IN ORDER", "",
-  "1. Unzip the whole folder to a place you can write to, for example C:\\BIMja or Documents.",
-  node ? "" : "   Node.js 20 or later must be installed on the PC (https://nodejs.org), or put node.exe into tools\\node.",
+  "WHERE TO PUT IT", "",
+  "Unzip the zip anywhere, for example in Downloads. Inside is one folder named BIMja. Move that folder to the place",
+  "where it should stay, for example D:\\BIMja. Any drive and any folder you can write to works; nothing is installed",
+  "into Windows. Windows may ask before it starts a file, because the folder came from the internet.",
+  node ? "" : "Node.js 20 or later must be installed on the PC (https://nodejs.org), or put node.exe into tools\\node.", "",
+  "There are two ways to connect ChatGPT. Use one.", "",
+  "A. THE CHATGPT DESKTOP APP ON THIS PC (a local server: no tunnel, no key, no admin)", "",
+  "1. Double-click INSTALL-BIMJA-IN-CHATGPT.cmd. It shows the values for the folder it is in, writes them to",
+  "   CHATGPT-DESKTOP-VALUES.txt and opens that file. It then asks whether to add BIMja-agent to the desktop app by",
+  "   itself: press only Enter to change nothing and fill in the form yourself.",
+  "2. In the ChatGPT desktop app open the form \"Connect to a custom MCP\" (in Settings, where local MCP servers are",
+  "   added). Name: BIMja-agent. Type: STDIO. Copy \"Command to launch\", \"Arguments\" and \"Working directory\" from",
+  "   CHATGPT-DESKTOP-VALUES.txt. Leave both environment variable fields empty. Press Save and restart the desktop app.",
+  "3. In a chat write: Use BIMja-agent and list what BIMja can do.",
+  "4. BIMja opens in the browser in a new, empty window when ChatGPT first uses it. To let ChatGPT work in a BIMja",
+  "   window that is already open: in that window, Settings, ChatGPT connection, ChatGPT desktop app, \"Let the",
+  "   desktop app work in this window\".",
+  "Nothing has to be started first: the desktop app starts BIMja-agent, and BIMja's local server runs unseen while it",
+  "does. If the folder is moved or renamed, do step 1 again: the values change with the folder.", "",
+  "B. CHATGPT IN THE BROWSER, THROUGH OPENAI'S TUNNEL (needs a tunnel ID and a tunnel key)", "",
   tc ? "" : "   OpenAI's tunnel-client is not in this folder: download the Windows release from https://platform.openai.com/settings/organization/tunnels and unzip it into a folder named tunnel-client next to this file.",
-  "2. Double-click START-BIMJA-FOR-CHATGPT.cmd and leave its window open. BIMja opens in the browser on",
-  "   Settings, ChatGPT connection. Windows may ask first, because the folder came from the internet.",
-  "3. Your tunnel ID: open https://platform.openai.com/settings/organization/tunnels and copy the ID of your",
+  "1. Double-click START-BIMJA-FOR-CHATGPT.cmd and leave its window open. BIMja opens in the browser on",
+  "   Settings, ChatGPT connection.",
+  "2. Your tunnel ID: open https://platform.openai.com/settings/organization/tunnels and copy the ID of your",
   "   tunnel. It starts with tunnel_. If there is no tunnel yet, create one there if the page lets you.",
-  "4. Your tunnel key (OpenAI calls it a runtime API key): open",
+  "3. Your tunnel key (OpenAI calls it a runtime API key): open",
   "   https://platform.openai.com/settings/organization/api-keys in the same organisation, create a new secret key,",
   "   choose Restricted, set Tunnels to Read and Use (not All, and not an admin key), and copy the key. It is shown once.",
-  "5. In BIMja: paste the tunnel ID and the tunnel key, choose where ChatGPT works (This window, or A new, empty",
+  "4. In BIMja: paste the tunnel ID and the tunnel key, choose where ChatGPT works (This window, or A new, empty",
   "   BIMja window) and press Connect. Wait for \"Connected\". If it says \"Started, but not connected to OpenAI\",",
   "   the line under it says why (for example a wrong key, or a proxy).",
-  "6. In ChatGPT: open https://chatgpt.com/plugins, press +, Add custom MCP server. Name: BIMja-agent.",
+  "5. In ChatGPT: open https://chatgpt.com/plugins, press +, Add custom MCP server. Name: BIMja-agent.",
   "   Connection: Tunnel, then pick your tunnel or paste the tunnel ID. Authentication: No authentication.",
   "   Tick \"I understand and want to continue\", press Create as a plugin, then install the plugin.",
-  "7. In a chat, type @, choose BIMja-agent and ask, for example: List what BIMja can do.", "",
-  "IF SOMETHING IS MISSING", "",
+  "6. In a chat, type @, choose BIMja-agent and ask, for example: List what BIMja can do.", "",
+  "IF SOMETHING IS MISSING IN A", "",
+  "- BIMja-agent is not offered in the chat after a restart: the desktop app lists local servers in its settings; if it",
+  "  is listed there but a chat does not use it, that is decided by the desktop app and the workspace, not by BIMja.",
+  "- The form or local servers are switched off: a workspace admin can do that for an office account. BIMja does not",
+  "  go around it.", "",
+  "IF SOMETHING IS MISSING IN B", "",
   "- The tunnel is not offered in ChatGPT, the Tunnels page shows no associated workspace for it, or",
   "  \"Add custom MCP server\" is not there: that needs an admin. ADMIN-REQUEST.txt is the text to send, in three",
   "  parts: for the owner of the OpenAI organisation, for the ChatGPT workspace admin, and for IT.",
@@ -106,7 +128,8 @@ writeFileSync(join(OUT, "README-FIRST.txt"), [
   `In this folder: the BIMja app${has.length ? `, ${has.join(", ")}` : ""}.`,
   "Not in this folder: any tunnel key or tunnel ID. Each person types their own; the key is never saved.",
   "One tunnel can be connected from one PC at a time, so each PC in use needs its own tunnel ID.",
-  "What ChatGPT asks and what BIMja answers passes through OpenAI. With \"This window\" that includes the project open there.", "",
+  "On both ways, what ChatGPT asks and what BIMja answers passes through OpenAI. When ChatGPT works in an open window,",
+  "that includes the project open there.", "",
 ].filter((l, i, a) => l || a[i - 1]).join("\r\n"));
 rmSync(join(OUT, "plugin", "chatgpt", "download"), { recursive: true, force: true });
 console.log(`Written: ${OUT}\nIncluded: the BIMja app${has.length ? `, ${has.join(", ")}` : ""}.${node ? "" : " Node.js is NOT included."}${tc ? "" : " tunnel-client is NOT included."}`);

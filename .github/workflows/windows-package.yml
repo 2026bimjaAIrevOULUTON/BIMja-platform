@@ -48,6 +48,8 @@ jobs:
           $exe = Get-ChildItem "$env:RUNNER_TEMP\tc" -Recurse -Filter tunnel-client.exe | Select-Object -First 1
           if (-not $exe) { throw "The archive holds no tunnel-client.exe" }
           "TC_DIR=$($exe.DirectoryName)" >> $env:GITHUB_ENV; "$zip checked"; Get-ChildItem $exe.DirectoryName | Select-Object Name, Length
+      - name: The ChatGPT desktop app's local server, from a packed folder on this Windows machine (stand-in app, no key)
+        run: node tests/chatgpt-desktop.mjs
       - name: Pack (the script refuses tunnel-client without its LICENSE file)
         run: node scripts/pack-office.mjs --out "$env:RUNNER_TEMP\BIMja" --node "$env:RUNNER_TEMP\node\node.exe" --tunnel-client "$env:TC_DIR"
       - name: The packed folder answers with its own Node.js, away from the repository
@@ -65,11 +67,14 @@ jobs:
           Compress-Archive -Path "$env:RUNNER_TEMP\BIMja" -DestinationPath BIMja-windows.zip
           $hash = (Get-FileHash BIMja-windows.zip -Algorithm SHA256).Hash.ToLower()
           @(
-            "BIMja $version for Windows. Unzip the whole folder and double-click START-BIMJA-FOR-CHATGPT.cmd. Nothing has to be installed.",
+            "BIMja $version for Windows, build ${{ github.run_number }}. Unzip, move the folder named BIMja to where it should stay (any drive), and read README-FIRST.txt in it. Nothing has to be installed.",
+            "",
+            "ChatGPT desktop app (local server, no tunnel, no key): double-click INSTALL-BIMJA-IN-CHATGPT.cmd. It shows the values for the app's form for the folder it is in and writes them to CHATGPT-DESKTOP-VALUES.txt.",
+            "ChatGPT in the browser (OpenAI's tunnel): double-click START-BIMJA-FOR-CHATGPT.cmd and type the tunnel ID and key in Settings, ChatGPT connection.",
             "",
             "In the zip: the BIMja app, Node.js $(node -p 'process.version') (tools\node) and OpenAI's tunnel-client $env:TC_TAG with its licence files (tunnel-client). Both programs were downloaded from their publishers and checked against the publishers' SHA-256 lists.",
             "Not in the zip: any tunnel key or tunnel ID. Each person types their own in Settings, ChatGPT connection.",
             "",
             "SHA-256 of BIMja-windows.zip: $hash"
           ) | Set-Content notes.md
-          gh release create "v$version-windows.${{ github.run_number }}" BIMja-windows.zip --draft --target "${{ github.sha }}" --title "BIMja $version for Windows" --notes-file notes.md
+          gh release create "v$version-windows.${{ github.run_number }}" BIMja-windows.zip --draft --target "${{ github.sha }}" --title "BIMja $version for Windows (build ${{ github.run_number }})" --notes-file notes.md
