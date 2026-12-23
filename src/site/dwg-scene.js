@@ -4,7 +4,7 @@
 import { splinePts, ellipsePts } from "./curves.js";
 import { glyph, ADVANCE } from "./stroke-font.js";
 
-const TAU = 2 * Math.PI, MAX_SEGMENTS = 6e6, MAX_DEPTH = 24, MAX_MARKS = 4e5;
+const TAU = 2 * Math.PI, MAX_SEGMENTS = 7e6, MAX_OFF = 2e6, /* lines drawn of one drawing: on layers that are on, and on layers that are off or frozen. About 100 bytes of memory a line. */ MAX_DEPTH = 24, MAX_MARKS = 4e5;
 // ---------- 3 x 4 matrices, row by row ----------
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const mul = (a, b) => { const o = new Array(12); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o[r * 4 + c] = a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c] + (c === 3 ? a[r * 4 + 3] : 0); return o; };
@@ -61,7 +61,7 @@ function bulged(vs, closed, tol) {
  * → { layers: [{ name, color, on, frozen, segs: Float64Array (x y z, x y z per line), cols: Uint32Array }], labels and marks (points and blocks) with their positions, box (all linework), thawed (without frozen layers, as AutoCAD's extents), zmin, segments, entities, nested, not_shown }
  */
 export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEGMENTS, watch = null } = {}) {
-  const trail = []; // with `watch` ({ longer, hit }): the entities being drawn, outermost first, so that a line that comes out too long can be traced to its entity (scripts/dwg-doctor.mjs)
+  const mostOff = most === MAX_SEGMENTS ? MAX_OFF : most / 3, trail = []; // with `watch` ({ longer, hit }): the entities being drawn, outermost first, so that a line that comes out too long can be traced to its entity (scripts/dwg-doctor.mjs)
   const tol = 0.002 / unit, flat = 0.001 / unit, // under a millimetre is no level: a turned block leaves such numbers behind
      blocks = new Map(), byHandle = new Map(); for (const b of db.tables?.BLOCK_RECORD?.entries || []) { const k = b.name.toUpperCase(); if (!(blocks.get(k)?.entities?.length >= (b.entities?.length || 1))) blocks.set(k, b); byHandle.set(b.handle, b); } // a name can be listed twice, once empty
   const layers = new Map(); const layer = (name) => { let l = layers.get(name); if (!l) layers.set(name, (l = { name, color: 0xffffff, on: true, frozen: false, s: [], c: [] })); return l; };
@@ -74,7 +74,7 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
     for (const q of pts) { const b = at(m, q); if (!ok(b)) { a = null; continue; }
       if (a && watch && Math.hypot(b[0] - a[0], b[1] - a[1]) > watch.longer) watch.hit(trail.slice(), a, b);
       if (a) { // the limit is for what is shown: layers that are off or frozen have a limit of their own, so that they cannot crowd out the visible drawing
-        if (l.on ? segments - off >= most : off >= most / 3) { if (l.on) cut = true; else { cutOff = true; l.partial = true; } return; } l.s.push(a[0], a[1], a[2], b[0], b[1], b[2]); l.c.push(ctx.color); segments++; if (!l.on) off++; if (!ctx.text) { ends += 2; for (const p of [a, b]) if (Math.abs(p[2]) >= flat) { if (high++ % stride === 0) { zs.push(p[2]); if (zs.length >= 40000) { for (let i = 0; i < 20000; i++) zs[i] = zs[i * 2]; zs.length = 20000; stride *= 2; } } } } for (const o of l.frozen ? [box] : [box, thawed]) for (const p of [a, b]) { if (p[0] < o[0]) o[0] = p[0]; if (p[1] < o[1]) o[1] = p[1]; if (p[0] > o[2]) o[2] = p[0]; if (p[1] > o[3]) o[3] = p[1]; } for (const p of [a, b]) if (p[2] && p[2] < zmin) zmin = p[2]; }
+        if (l.on ? segments - off >= most : off >= mostOff) { if (l.on) cut = true; else { cutOff = true; l.partial = true; } return; } l.s.push(a[0], a[1], a[2], b[0], b[1], b[2]); l.c.push(ctx.color); segments++; if (!l.on) off++; if (!ctx.text) { ends += 2; for (const p of [a, b]) if (Math.abs(p[2]) >= flat) { if (high++ % stride === 0) { zs.push(p[2]); if (zs.length >= 40000) { for (let i = 0; i < 20000; i++) zs[i] = zs[i * 2]; zs.length = 20000; stride *= 2; } } } } for (const o of l.frozen ? [box] : [box, thawed]) for (const p of [a, b]) { if (p[0] < o[0]) o[0] = p[0]; if (p[1] < o[1]) o[1] = p[1]; if (p[0] > o[2]) o[2] = p[0]; if (p[1] > o[3]) o[3] = p[1]; } for (const p of [a, b]) if (p[2] && p[2] < zmin) zmin = p[2]; }
       a = b; }
   }
   /** Lines of text at `p`: ax 0 left, 0.5 centre, 1 right; ay 0 baseline of the last line, 0.5 middle, 1 top of the first. */
@@ -157,7 +157,7 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
   for (const [k, path] of Object.entries(xrefs)) if (![...nested.keys()].some((n) => n.toUpperCase() === k)) nested.set(blocks.get(k)?.name || k, path);
   if (total > all.length) skip["kinds the reader does not know"] = total - all.length;
   if (cut) skip[`linework beyond ${most / 1e6} million lines`] = 1;
-  if (cutOff) skip[`linework on layers that are off or frozen, beyond ${most / 3e6} million lines`] = 1;
+  if (cutOff) skip[`linework on layers that are off or frozen, beyond ${mostOff / 1e6} million lines`] = 1;
   // how many line ends carry a level, and where most of them are (0 means that no level was drawn)
   zs.sort((x, y) => x - y); const zq = (f) => zs[Math.round((zs.length - 1) * f)], below = (z) => { let a = 0, b = zs.length; while (a < b) { const m = (a + b) >> 1; if (zs[m] < z) a = m + 1; else b = m; } return a; };
   // between: the share of the levels in the middle half of the usual range (next to none when two groups of levels are mixed); p1 and p99 show how far the tails reach
