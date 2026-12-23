@@ -9,6 +9,8 @@ const A = 'style="color:var(--sel,#3aa0ff)"';
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const WORDS = { idle: "Not connected", checking: "Checking…", running: "Connected", stopping: "Disconnecting…", failed: "Not connected" };
 
+import { mountOnline } from "./chatgpt-online.js";
+
 export const DEFAULT_LINK = "ws://127.0.0.1:47616/pair";
 
 /** Builds the section inside `host`. `link` is the companion's address: its private link, or the usual local one. */
@@ -90,5 +92,7 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
   }
   $("#cgRetry").onclick = () => open(0);
   open();
+  // The online link (chatgpt-online.js) needs neither the start window nor the tunnel: its part stands below, on its own.
+  const online = document.createElement("div"); box.appendChild(online); mountOnline(online);
   return { retry: () => open(0), state: () => st, connected: live };
 }

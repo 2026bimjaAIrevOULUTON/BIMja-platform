@@ -31,8 +31,12 @@ export function installAgentLink({ bus, run, toast, link }) {
   const who = () => esc([...new Set(me.agents.map(label))].join(" and ") || "Agent");
   // After this window was disconnected from ChatGPT, another agent on this PC may show up here: say that it is not ChatGPT.
   const other = () => (wasChatgpt && !want && !me.agents.some((a) => /chatgpt/i.test(a)) ? ", a different agent on this PC (not ChatGPT)," : "");
+  // The online link (chatgpt-online.js) is not an agent on this PC: when no such agent is connected, its state is said here.
+  const online = () => { const o = window.__bimjaOnline, s = o?.state; return s === "ready" ? `<i class="live"></i><b>ChatGPT connected to this window</b><span title="What it asks and what BIMja answers passes through OpenAI and the relay">Online link. It can read and change the project open here.</span><label title="Material and presentation changes always wait for you">Changes <select data-direct><option value="">wait for Apply</option><option value="1"${me.direct ? " selected" : ""}>apply directly</option></select></label><button class="btn mini" data-online-off title="Disconnect this window from ChatGPT">Disconnect</button>`
+    : s === "lost" ? `<b>ChatGPT's online link was lost. Trying again…</b><button class="btn mini" data-online-off>Disconnect</button>` : s === "replaced" ? `<b>ChatGPT now works in another BIMja window.</b><span>See Settings, ChatGPT connection.</span><button class="btn mini" data-hide>Close</button>` : ""; };
+  addEventListener("bimja-online", () => { if (!me.connected) render(); });
   function render() {
-    if (!me.connected) return show("");
+    if (!me.connected) return show(online());
     const far = want && (me.tunnel === "bad" || me.tunnel === "wait"); // the tunnel behind this window has not reached OpenAI: said here as in Settings
     show(me.active ? `<i class="live"></i><b>${far ? (me.tunnel === "bad" ? "ChatGPT is not connected: the tunnel has not reached OpenAI" : "Connecting ChatGPT to this window…") : `${who()}${other()} connected${want ? " to this window" : ""}`}</b>${far ? `<span>${me.tunnel === "bad" ? "See Settings, ChatGPT connection." : ""}</span>` : want ? `<span title="What it asks and what BIMja answers passes through OpenAI">It can read and change ${esc(document.title.replace(/ — BIMja$/, "") === document.title ? "the project open here" : `the project open here (${document.title.replace(/ — BIMja$/, "")})`)}.</span>` : ""}<label title="Material and presentation changes always wait for you">Changes <select data-direct><option value="">wait for Apply</option><option value="1"${me.direct ? " selected" : ""}>apply directly</option></select></label><button class="btn mini" data-off title="Disconnect this tab from the agent">Disconnect</button>`
       : `<b>${who()}${other()} is working in another BIMja tab</b><button class="btn mini" data-use>Use this tab</button>`);
@@ -42,6 +46,7 @@ export function installAgentLink({ bus, run, toast, link }) {
     if (e.target.closest("[data-use]")) { me.off = false; if (me.connected) sock?.send(JSON.stringify({ type: "use" })); else if (handed) { const u = handed; handed = null; claim = true; open(u); } }
     if (e.target.closest("[data-off]") && want) { me.release(); return toast("Disconnected. ChatGPT can no longer read or change this window. To stop the tunnel too: Settings, ChatGPT connection."); }
     if (e.target.closest("[data-off]")) { me.off = true; store(local, PAIR, null); sock?.close(); toast("Disconnected. The agent can open BIMja again when it needs it."); }
+    if (e.target.closest("[data-online-off]")) { window.__bimjaOnline?.disconnect(); return toast("Disconnected. ChatGPT can no longer read or change this window."); }
     if (e.target.closest("[data-hide]")) show("");
   });
 
@@ -148,6 +153,7 @@ export function installAgentLink({ bus, run, toast, link }) {
     handed = url; show(`<b>The agent is connected to the BIMja tab you already had open.</b> You can close this one. <button class="btn mini" data-use>Use this tab</button>`);
   }
 
+  if (window.__bimjaOnline) render(); // the online link may have connected before this file was loaded
   const kept = store(session, CHOSEN);
   if (link) { store(session, CHOSEN, null); arrive(link.url, link.pair); } // a link the person opened in this tab replaces an earlier choice
   else if (ONE.test(kept || "")) me.choose(kept);
