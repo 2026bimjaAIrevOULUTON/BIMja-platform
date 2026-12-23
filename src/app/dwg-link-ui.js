@@ -104,7 +104,8 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   /** Reads the file and brings the link up to date. The project changes only when the drawing did. */
   async function take(file, id, opts = {}) {
     if (!/\.dwg$/i.test(file.name)) throw new Error(`${file.name}: choose .dwg files (a DXF goes through Import site plan)`);
-    const stamp = stampOf(file), u8 = new Uint8Array(await file.arrayBuffer()), l0 = id && byId(id), read = await reading(file.name, u8, { scale: l0?.scale_given ? l0.scale : undefined, layers: l0 ? { ...l0.layers } : undefined });
+    const stamp = stampOf(file), u8 = new Uint8Array(await file.arrayBuffer()), l0 = id && byId(id), opt = { scale: l0?.scale_given ? l0.scale : undefined, layers: l0 ? { ...l0.layers } : undefined };
+    let read = await reading(file.name, u8, opt); const all = K.shared(bus, read.file.hash, id, opt.layers); if (all) read = await reading(file.name, u8, { ...opt, layers: all }); // another link shows the same file with other layers: read for both
     const l = id && byId(id); if (id && !l) return null; // removed meanwhile
     K.keepScene(bus, read.file.hash, read.scene); if (l) at(id).stamp = stamp;
     const told = (f) => JSON.stringify([f.not_shown, f.lines_on ?? null]); // the same bytes read with other layers can be cut where they were whole: then the record changes too

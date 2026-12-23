@@ -23,7 +23,17 @@ export function keepScene(bus, hash, scene) { const keep = scenes(bus); keep.del
 /** Forget the linework of drawings that are unloaded, so that they cost nothing. */
 export function dropUnloaded(bus) { const used = new Set(list(bus).filter((l) => l.loaded).map((l) => fileOf(l).hash)); for (const l of list(bus)) if (!l.loaded && !used.has(fileOf(l).hash)) scenes(bus).delete(fileOf(l).hash); }
 /** Read a DWG (Uint8Array) for linking: keeps its linework in memory and returns what the record needs. */
-export function readLink(bus, u8, opt) { let r; try { r = parseLink(u8, opt); } catch (e) { fail(e.message, e.code); } keepScene(bus, r.file.hash, r.scene); return r.file; }
+export function readLink(bus, u8, opt, id) { let r; try { r = parseLink(u8, { ...opt, ...bus.dwgLimits }); const all = shared(bus, r.file.hash, id, opt?.layers); if (all) r = parseLink(u8, { ...opt, ...bus.dwgLimits, layers: all }); } catch (e) { fail(e.message, e.code); } keepScene(bus, r.file.hash, r.scene); return r.file; }
+/**
+ * Two links to the same file share its linework, and a large drawing holds only the layers that are shown: so what is read has to serve every link to those bytes.
+ * → the layers to read for (shown where any of the links shows them), or null when no other link shares the file or `own` already says the same.
+ */
+export function shared(bus, hash, id, own) {
+  const others = list(bus).filter((l) => l.id !== id && l.loaded && fileOf(l).hash === hash); if (!others.length) return null;
+  const mine = own || {}, names = new Set([mine, ...others.map((l) => l.layers || {})].flatMap((o) => Object.keys(o))), all = {};
+  for (const k of names) { const v = [mine[k], ...others.map((l) => (l.layers || {})[k])]; if (v.some((x) => x === true)) all[k] = true; else if (v.every((x) => x === false)) all[k] = false; } // hidden only where every link hides it; where one says nothing, the file decides
+  const same = (a, b) => Object.keys({ ...a, ...b }).every((k) => a[k] === b[k]); return same(all, Object.fromEntries(Object.entries(mine).filter(([, v]) => typeof v === "boolean"))) ? null : all;
+}
 export const sceneOf = (bus, l) => scenes(bus).get(fileOf(l).hash) || null;
 
 /** Drawing coordinates → map (or the drawing's own) metres. */
@@ -103,7 +113,7 @@ export function dwg_link(bus, a) {
   const old = a.id ? find(bus, a.id) : null;
   if (!a.file) { // the log keeps what was read, not the file
     if (a.base64 == null) fail("give the DWG as base64"); const bin = atob(a.base64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    a.file = readLink(bus, u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined), layers: { ...old?.layers, ...wantLayers(a) } }); delete a.base64;
+    a.file = readLink(bus, u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined), layers: { ...old?.layers, ...wantLayers(a) } }, old?.id); delete a.base64;
   }
   const f = a.file; if (!f.hash) fail("give the DWG as base64");
   if (!(f.lines ?? f.segments)) fail(fileOf(old).segments ? `${old.name} reads as empty now, so the version already shown stays (is it still being saved?)` : "nothing to show: the model space of this DWG is empty, or the file is damaged");
