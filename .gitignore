@@ -11,3 +11,7 @@ data/
 tests/UnityAdapter/bin/
 tests/UnityAdapter/obj/
 artifacts/
+
+# OpenAI tunnel-client and Node.js for a packed folder are never committed (scripts/pack-office.mjs)
+/tunnel-client/
+/tools/node/

@@ -73,7 +73,9 @@ if (!cfg.platform && existsSync(join(REPO, "mcp", "bimja-mcp.mjs"))) cfg.platfor
 // The rendering app is not part of the plugin; it is served only when the settings file names its folder (render).
 // --link-file (set by connect.mjs when the person chose "this window" in Settings): the platform then works in that window only.
 const LINK_FILE = argv.includes("--link-file") ? argv[argv.indexOf("--link-file") + 1] : "";
-add("platform", cfg.platform, join("mcp", "bimja-mcp.mjs"), [...(cfg.platformArgs || ["--compact", "--port", "0"]), ...(LINK_FILE ? ["--link-file", LINK_FILE] : [])]);
+// --app (set by connect.mjs): the address of the BIMja this copy serves, where a new, empty window is opened.
+const APP_AT = argv.includes("--app") ? argv[argv.indexOf("--app") + 1] : "";
+add("platform", cfg.platform, join("mcp", "bimja-mcp.mjs"), [...(cfg.platformArgs || ["--compact", "--port", "0"]), ...(APP_AT ? ["--app", APP_AT] : []), ...(LINK_FILE ? ["--link-file", LINK_FILE] : [])]);
 add("render", cfg.render, join("bin", "bimja-render.mjs"), ["mcp"], { guarded: true, cwd: WORK, env: { BIMJA_PROJECTS: join(WORK, "projects") }, hide: cfg.navisworks ? null : /^(navisworks_|bimja_library$)/ });
 
 // The first 512 characters stand alone (ChatGPT may read only those); the rest is the order of work in detail.

@@ -63,7 +63,11 @@ if (tc) {
   const dir = resolve(String(tc)), files = existsSync(dir) ? readdirSync(dir) : [];
   if (!files.includes("tunnel-client.exe")) fail(`${dir} has no tunnel-client.exe. Unzip OpenAI's Windows release archive there (the download on the OpenAI Tunnels page), not the source code.`);
   if (!files.some((f) => /^LICENSE/i.test(f))) fail(`${dir} has no LICENSE file. tunnel-client (Apache 2.0) may be passed on only together with its LICENSE and NOTICE: unzip the whole release archive.`);
-  copy(dir, "tunnel-client"); has.push("OpenAI's tunnel-client with its licence files (tunnel-client)");
+  copy(dir, "tunnel-client");
+  // The release archive also carries cloudflared. When it brings no licence file of its own, say what it is under, next to the Apache 2.0 text.
+  if (files.some((f) => /^cloudflared/i.test(f) && /\.exe$/i.test(f)) && !files.some((f) => /cloudflared.*(licen[cs]e|notice)/i.test(f)) && /Apache License/.test(readFileSync(join(dir, files.find((f) => /^LICENSE/i.test(f))), "utf8")))
+    writeFileSync(join(OUT, "tunnel-client", "cloudflared-LICENSE-NOTE.txt"), "cloudflared (Cloudflare, Inc.) is included in OpenAI's tunnel-client release and is licensed under the Apache License, Version 2.0.\r\nThe full text of that licence is the LICENSE file in this folder. Source: https://github.com/cloudflare/cloudflared\r\n");
+  has.push("OpenAI's tunnel-client with its licence files (tunnel-client)");
 }
 
 writeFileSync(join(OUT, "README-FIRST.txt"), [
@@ -78,6 +82,7 @@ writeFileSync(join(OUT, "README-FIRST.txt"), [
   tc ? "" : "OpenAI's tunnel-client is not included: download it from https://platform.openai.com/settings/organization/tunnels and unzip it into a folder named tunnel-client next to this file.",
   "Not in this folder: any tunnel key or tunnel ID. Each person types their own; the key is never saved.",
   "One tunnel can be connected from one PC at a time, so each PC in use needs its own tunnel ID.",
+  tc ? "tunnel-client.exe and cloudflared.exe come from OpenAI's release and are not signed: Windows SmartScreen may warn, and a PC that allows only signed programs blocks them until the admin allows them." : "",
   "What ChatGPT asks and what BIMja answers passes through OpenAI.", "",
 ].filter((l, i, a) => l || a[i - 1]).join("\r\n"));
 rmSync(join(OUT, "plugin", "chatgpt", "download"), { recursive: true, force: true });

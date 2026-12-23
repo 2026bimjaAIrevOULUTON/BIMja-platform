@@ -4,7 +4,7 @@
 // the panel is shown, and Disconnect stops it. Then the choice of window: with "This window" the gateway behind the
 // tunnel works in the window where Connect was pressed and in no other, opens no browser, and the address file is removed.
 import { spawn } from "node:child_process"; import assert from "assert/strict";
-import { mkdtempSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 if (process.platform === "win32") { console.log("ok chatgpt-connect: skipped on Windows (the stand-in tunnel program is a script)"); process.exit(0); }
 const REPO = fileURLToPath(new URL("..", import.meta.url)), tmp = mkdtempSync(join(tmpdir(), "bimja-cg-")), cfg = join(tmp, "chatgpt.json"), rec = join(tmp, "calls.txt"), KEY = "sk-test-NOT-A-REAL-KEY-123";
@@ -25,7 +25,10 @@ if (a[0] === "run" && process.env.FAKE_RUN_MCP) { // plays ChatGPT's side: start
 }
 if (a[0] === "run") { const half = Math.floor(k.length / 2); process.stdout.write("connected with " + k.slice(0, half)); setTimeout(() => { process.stdout.write(k.slice(half) + "\\n"); }, 300); setInterval(() => {}, 1000); }
 `, { mode: 0o755 });
-const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open", "--port", "0"], { env: { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake, FAKE_RUN_MCP: "1", BIMJA_BROWSER: opened }, stdio: ["ignore", "ignore", "pipe"] });
+// The app's address in this test: a stand-in page, so nothing is started and a new, empty window has somewhere to open.
+const { createServer } = await import("node:http"); const appServer = createServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html><title>BIMja: stand-in</title>"); });
+await new Promise((r) => appServer.listen(0, "127.0.0.1", r)); const APP = `http://127.0.0.1:${appServer.address().port}`;
+const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open", "--port", "0", "--app", `${APP}/`], { env: { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake, FAKE_RUN_MCP: "1", BIMJA_BROWSER: opened }, stdio: ["ignore", "ignore", "pipe"] });
 let err = ""; p.stderr.on("data", (d) => { err += d; });
 const until = async (f, what, ms = 15000) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`timed out: ${what}\n${err}`); await new Promise((r) => setTimeout(r, 50)); } };
 try {
@@ -49,6 +52,13 @@ try {
   say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: KEY, target: "empty" }); await until(() => st.state === "running", "running");
   assert.equal(st.target, "empty"); assert.ok(!existsSync(linkFile) && !handed, "a new, empty window: no address is handed to this one");
   await until(() => st.log.some((l) => l.includes("connected with")), "the program's output reaches the panel");
+  // A new, empty window: at ChatGPT's first call the gateway opens BIMja at this copy's own address with a one-time link, and works there.
+  writeFileSync(join(tmp, "ask"), "");
+  const openedUrl = await until(() => existsSync(join(tmp, "opened.txt")) && readFileSync(join(tmp, "opened.txt"), "utf8").trim(), "a new window is opened");
+  assert.ok(openedUrl.startsWith(`${APP}/#bimja=ws://127.0.0.1:`) && !openedUrl.includes("~pair"), `it opens at this copy's own address, with no lasting pairing: ${openedUrl}`);
+  const emptyTab = new WebSocket(openedUrl.split("#bimja=")[1], { origin: APP }); emptyTab.on("message", (b) => { const m = JSON.parse(b); if (m.type === "execute") emptyTab.send(JSON.stringify({ id: m.id, result: { ok: true, rev: 0, changed: [], data: { project: "new empty window" } } })); });
+  assert.ok((await until(() => existsSync(join(tmp, "answer.json")) && readFileSync(join(tmp, "answer.json"), "utf8"), "the call is answered from the new window")).includes("new empty window"));
+  emptyTab.close(); for (const f of ["ask", "answer.json", "opened.txt"]) rmSync(join(tmp, f), { force: true });
   assert.ok(!seen.join("").includes(KEY.slice(0, 8)) && !seen.join("").includes(KEY.slice(-8)), "a key printed in two pieces is blanked too");
   const calls = readFileSync(rec, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.deepEqual(calls.map((c) => c.a[0]), ["init", "doctor", "run"]); assert.ok(calls.every((c) => c.k)); assert.deepEqual(calls[2].a, ["run", "--profile", "bimja-agent"]);
@@ -61,6 +71,10 @@ try {
   writeFileSync(rec, "");
   say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: KEY, target: "window" }); await until(() => st.state === "running" && handed, "running, address handed to the window");
   assert.equal(st.target, "window"); assert.equal(st.window, "http://localhost:5173"); assert.equal(st.here, true);
+  // Settings open in a second BIMja window: the first keeps its connection to the start window, and both see the state.
+  const ws2 = new WebSocket(pair, { origin: "http://localhost:5274" }); let st2 = null, handed2 = false; ws2.on("message", (b) => { const m = JSON.parse(b); if (m.type === "cg.link") handed2 = true; else st2 = m.status; });
+  await until(() => st2, "the second window sees the state"); assert.equal(st2.state, "running"); assert.equal(st2.here, false, "it is told ChatGPT works in another window"); assert.equal(handed2, false, "and is not handed the address");
+  assert.equal(ws.readyState, 1, "the first window's Settings stays connected"); say({ type: "cg.status" }); await until(() => st.here === true, "the first window is still the chosen one");
   assert.ok(!JSON.stringify(st).includes(handed.split("/").pop()), "the status never carries the one-time key");
   const file = JSON.parse(readFileSync(linkFile, "utf8")); assert.equal(`ws://127.0.0.1:${file.port}/${file.token}`, handed); assert.equal(file.app, "http://localhost:5173/");
   assert.equal(statSync(linkFile).mode & 0o077, 0, "the address file is readable by this user only");
@@ -77,7 +91,8 @@ try {
   const answer = await until(() => existsSync(join(tmp, "answer.json")) && readFileSync(join(tmp, "answer.json"), "utf8"), "ChatGPT's call is answered from the chosen window");
   assert.ok(answer.includes("made-up office block") && answer.includes("agent:chatgpt"), "the answer comes from the chosen window");
   assert.ok(!existsSync(join(tmp, "opened.txt")), "no other BIMja window was opened");
-  say({ type: "cg.stop" }); await until(() => st.state === "idle", "disconnected"); assert.ok(!existsSync(linkFile), "the address file is removed on disconnect");
+  ws2.send(JSON.stringify({ type: "cg.stop" })); await until(() => st.state === "idle" && st2.state === "idle", "Disconnect from the other window stops the tunnel, and both windows see it"); ws2.close();
+  assert.ok(!existsSync(linkFile), "the address file is removed on disconnect");
   await until(() => window1.readyState === 3, "the window loses the agent when the tunnel stops");
   ws.close();
   const page = readFileSync(join(REPO, "src", "app", "chatgpt-connect.js"), "utf8");
@@ -85,5 +100,5 @@ try {
   assert.match(readFileSync(join(REPO, "src", "app", "layout-ui.js"), "utf8"), /import\("\.\/chatgpt-connect\.js"\)/, "the section is loaded on demand only");
   assert.ok(!/^import .*chatgpt-connect/m.test(readFileSync(join(REPO, "src", "main.js"), "utf8") + readFileSync(join(REPO, "src", "app", "layout-ui.js"), "utf8")), "never part of the first load");
   assert.match(readFileSync(join(REPO, "index.html"), "utf8"), /<h4>ChatGPT connection<\/h4>\s*<div id="setChatgpt">/, "Settings has the ChatGPT connection section");
-  console.log("ok chatgpt-connect: private link only, tunnel program run in order, ID remembered, key never saved, shown or passed as an argument, disconnect stops it; a chosen window alone is driven, no other is opened");
-} finally { p.kill(); }
+  console.log("ok chatgpt-connect: private link only, tunnel program run in order, ID remembered, key never saved, shown or passed as an argument, disconnect stops it; a chosen window alone is driven, no other is opened; a new, empty window opens at this copy's address; Settings in two windows both work");
+} finally { p.kill(); appServer.close(); appServer.closeAllConnections?.(); }

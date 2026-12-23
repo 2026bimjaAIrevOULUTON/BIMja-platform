@@ -20,7 +20,7 @@ This is the route OpenAI documents for a custom MCP server ("Use ChatGPT on the 
 2. Create a tunnel, associate it with your ChatGPT workspace, and copy its ID (`tunnel_...`). Create the runtime API
    key for the tunnel client. Keep the key to yourself.
 3. Download `tunnel-client` (the Windows release archive, not the source code) from the link on that page and unzip
-   it into a folder named `tunnel-client` in the BIMja folder, or into `%USERPROFILE%\.bimja\tunnel-client`. One
+   it into a folder named `tunnel-client` next to `START-BIMJA-FOR-CHATGPT.cmd` (Settings names the full path). One
    tunnel can be connected from one PC at a time, so each PC in use needs its own tunnel ID.
 4. Double-click `START-BIMJA-FOR-CHATGPT.cmd` in the BIMja platform folder (or `node plugin/chatgpt/connect.mjs`).
    It installs the packages the first time and opens BIMja on **Settings, ChatGPT connection**. In a BIMja that is
@@ -50,7 +50,10 @@ This is the route OpenAI documents for a custom MCP server ("Use ChatGPT on the 
 writes a folder that needs no GitHub, npm or installed Node.js: the built app, the connection, Node.js in
 `tools\node` (`--node`, on Windows the one running the script) and OpenAI's `tunnel-client` with its LICENSE and
 NOTICE (`--tunnel-client`; Apache 2.0, refused without the licence file). On the other PC: unzip, double-click
-`START-BIMJA-FOR-CHATGPT.cmd`; the start window serves the app at `http://localhost:5173/` to that PC only. The
+`START-BIMJA-FOR-CHATGPT.cmd`; the start window serves the app at `http://localhost:5173/` to that PC only. If
+another program, or another copy of BIMja, already answers there, it is not used: the start window takes the next
+free port and says so. Settings can be open in several BIMja windows at once; each shows the state and each can
+disconnect. The
 folder holds no tunnel key, no tunnel ID and no settings: each person types their own. Neither program is
 committed to this repository.
 
