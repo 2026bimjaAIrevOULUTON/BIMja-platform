@@ -104,7 +104,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     let read = await reading(file.name, u8, opt); const all = K.shared(bus, read.file.hash, id, opt.layers); if (all) read = await reading(file.name, u8, { ...opt, layers: all }); // another link shows the same file with other layers: read for both
     const l = id && byId(id); if (id && !l) return null; // removed meanwhile
     K.keepScene(bus, read.file.hash, read.scene); if (l) at(id).stamp = stamp;
-    const told = (f) => JSON.stringify([f.not_shown, f.lines_on ?? null]); // the same bytes read with other layers can be cut where they were whole: then the record changes too
+    const told = (f) => JSON.stringify(f); // the same bytes read with other layers give another record (what is cut, where the linework is for Zoom): linework and record are replaced together
     if (l && read.file.hash === K.fileOf(l).hash && told(read.file) === told(K.fileOf(l))) { if (!l.loaded) await run("dwg_link_set", { id, loaded: true }); draw(); return { same: true, name: l.name }; }
     const d = must(await run("dwg_link", { ...(id ? { id } : {}), name: file.name, modified: new Date(file.lastModified).toISOString(), file: read.file, ...opts }));
     at(d.id).stamp = stamp; draw(); return d;
