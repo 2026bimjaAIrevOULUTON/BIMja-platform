@@ -11,14 +11,14 @@
 // The folder must be outside the repository: OpenAI's program and Node.js are not committed here.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = fileURLToPath(new URL("..", import.meta.url)), argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(`--${k}`); return i < 0 ? null : argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : true; };
 const fail = (m) => { console.error(m); process.exit(1); };
 const out = opt("out"); if (!out || out === true) fail("Name the folder to write: --out <folder>");
-const OUT = resolve(out); if (!relative(REPO, OUT).startsWith("..")) fail("The folder must be outside the repository.");
+const OUT = resolve(out); { const rel = relative(REPO, OUT); if (!rel.startsWith("..") && !isAbsolute(rel)) fail("The folder must be outside the repository."); } // on Windows a folder on another drive has no relative path: it is outside
 if (existsSync(OUT) && readdirSync(OUT).length) fail(`${OUT} is not empty. Name a new folder.`);
 
 let dist = opt("dist");
