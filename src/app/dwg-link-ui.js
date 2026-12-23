@@ -65,7 +65,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     const where = JSON.stringify([bus.extra.geo?.anchor, ground()]), terrain = !!bus.extra.site?.points?.length;
     for (const id of [...shown.keys()]) { const l = byId(id); if (!l || !l.loaded || !K.sceneOf(bus, l)) drop(id); }
     for (const l of links()) { const s = l.loaded && K.sceneOf(bus, l); if (!s) continue;
-      const key = JSON.stringify([l.file.hash, l.offset, l.rotation, l.scale, l.coords, l.levels, l.base, where]); let c = shown.get(l.id);
+      const key = JSON.stringify([l.file.hash, s.rev, l.offset, l.rotation, l.scale, l.coords, l.levels, l.base, where]); let c = shown.get(l.id);
       if (c?.key !== key) { drop(l.id); const P = K.placer(bus, l), o = P([...l.file.middle, 0]), g = new THREE.Group(); g.name = l.name; g.position.set(o[0], 0, -o[1]); // positions near zero keep millimetres on the graphics card
         const boxOf = ([x0, y0, x1, y1]) => new THREE.Box3().setFromPoints([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((q) => { const p = P([...q, 0]); return new THREE.Vector3(p[0] - o[0], 0, -(p[1] - o[1])); }));
         // Zoom shows the drawing; a view of the whole site counts only where its linework is dense, so that one wide survey does not push the site out of sight
@@ -207,7 +207,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   if ($btn) $btn.onclick = () => show($panel.hidden);
   document.querySelector("#dwgLink").onclick = act(async () => { show(true); if (!links().length) await pick(); });
   let reopen = ""; try { reopen = sessionStorage.getItem(OPEN); } catch { /* no storage */ } // the list was open before the page was refreshed: open it again once the project is back
-  let was = ""; const sync = () => { if (reopen && links().length) { reopen = ""; show(true); } const k = links().length ? JSON.stringify([links(), links().map((l) => !!K.sceneOf(bus, l)), bus.extra.geo?.anchor, ground()]) : "[]"; if (k !== was) { was = k; K.dropUnloaded(bus); draw(); render(); reconnect(); } };
+  let was = ""; const sync = () => { if (reopen && links().length) { reopen = ""; show(true); } const k = links().length ? JSON.stringify([links(), links().map((l) => K.sceneOf(bus, l)?.rev ?? 0), bus.extra.geo?.anchor, ground()]) : "[]"; if (k !== was) { was = k; K.dropUnloaded(bus); draw(); render(); reconnect(); } };
   bus.onSettled(sync); sync(); status();
   table("readwrite").then(async (t) => { for (const k of await wrap(t.getAllKeys())) { const v = await wrap(t.get(k)); if (Date.now() - v.at > KEEP_DAYS * 864e5) t.delete(k); } }).catch(() => {});
 }
