@@ -86,5 +86,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   writeFileSync(TOML, (without(old) ? without(old) + "\n\n" : "") + entry(process.execPath, GATE));
   say(`\nDone. The entry "bimja-agent" is in ${TOML}${old ? " (the earlier file is kept as config.toml.bimja-backup)" : ""}.`);
   say("Restart the ChatGPT desktop app, then look in its settings, where local MCP servers are listed, for bimja-agent.");
-  say("BIMja opens its own new tab when the chat first uses it. Remove the entry again with:  node plugin/chatgpt/install-local.mjs --remove");
+  say("BIMja opens its own new tab when the chat first uses it. To remove the entry again, in a terminal in the BIMja folder:  INSTALL-BIMJA-IN-CHATGPT.cmd --remove   (or: node plugin/chatgpt/install-local.mjs --remove)");
 }
