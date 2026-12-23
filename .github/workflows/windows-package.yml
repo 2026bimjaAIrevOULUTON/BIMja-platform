@@ -1,0 +1,75 @@
+# Builds BIMja-windows.zip, the folder for a PC with nothing installed (scripts/pack-office.mjs), and attaches it to a
+# DRAFT release. Run by hand. Nothing is public until the draft is published on the Releases page.
+# Node.js and OpenAI's tunnel-client are downloaded here from their publishers and checked against the publishers' SHA-256
+# lists; neither is committed to this repository. The zip holds no tunnel key, no tunnel ID and no settings.
+name: Windows package (draft release)
+on:
+  workflow_dispatch:
+    inputs:
+      tunnel_client:
+        description: "tunnel-client release tag at github.com/openai/tunnel-client, for example v0.0.23"
+        required: true
+permissions: { contents: write }
+jobs:
+  package:
+    runs-on: windows-latest
+    defaults: { run: { shell: pwsh } }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TC_TAG: ${{ inputs.tunnel_client }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Node.js for the package, checked against nodejs.org's SHA-256 list
+        run: |
+          $ErrorActionPreference = "Stop"
+          $v = node -p "process.version"; $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\node"
+          Invoke-WebRequest "https://nodejs.org/dist/$v/win-x64/node.exe" -OutFile "$dir\node.exe"
+          Invoke-WebRequest "https://nodejs.org/dist/$v/SHASUMS256.txt" -OutFile "$dir\SHASUMS256.txt"
+          Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$v/LICENSE" -OutFile "$dir\LICENSE"
+          $want = (Select-String -Path "$dir\SHASUMS256.txt" -Pattern "\s+win-x64/node\.exe$").Line.Split(" ")[0]
+          $got = (Get-FileHash "$dir\node.exe" -Algorithm SHA256).Hash.ToLower()
+          if (-not $want -or $want -ne $got) { throw "node.exe does not match nodejs.org's SHA-256 list" }
+          Remove-Item "$dir\SHASUMS256.txt"; "Node.js $v checked"
+      - name: OpenAI's tunnel-client, checked against its release's SHA-256 list
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:TC_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "The tag must look like v0.0.23" }
+          $dl = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\tc-download"
+          # The release also has "runtime" archives for the same system: name the full client's archive exactly.
+          $zip = "tunnel-client-$($env:TC_TAG)-windows-amd64.zip"
+          gh release download $env:TC_TAG --repo openai/tunnel-client --dir $dl --pattern $zip --pattern "SHA256SUMS.txt"
+          if (-not (Test-Path "$dl\$zip")) { throw "The release $env:TC_TAG has no $zip" }
+          $sums = @{}; Get-Content "$dl\SHA256SUMS.txt" | ForEach-Object { $p = $_.Trim() -split "\s+", 2; if ($p.Count -eq 2) { $sums[$p[1].TrimStart("*")] = $p[0].ToLower() } }
+          if (-not $sums[$zip] -or $sums[$zip] -ne (Get-FileHash "$dl\$zip" -Algorithm SHA256).Hash.ToLower()) { throw "$zip does not match the release's SHA256SUMS.txt" }
+          Expand-Archive "$dl\$zip" "$env:RUNNER_TEMP\tc"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\tc" -Recurse -Filter tunnel-client.exe | Select-Object -First 1
+          if (-not $exe) { throw "The archive holds no tunnel-client.exe" }
+          "TC_DIR=$($exe.DirectoryName)" >> $env:GITHUB_ENV; "$zip checked"; Get-ChildItem $exe.DirectoryName | Select-Object Name, Length
+      - name: Pack (the script refuses tunnel-client without its LICENSE file)
+        run: node scripts/pack-office.mjs --out "$env:RUNNER_TEMP\BIMja" --node "$env:RUNNER_TEMP\node\node.exe" --tunnel-client "$env:TC_DIR"
+      - name: The packed folder answers with its own Node.js, away from the repository
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:USERPROFILE = "$env:RUNNER_TEMP\home"; New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null; $env:BIMJA_BROWSER = "cmd"
+          $in = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' + "`n" + '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' + "`n"
+          Push-Location $env:RUNNER_TEMP; $out = $in | & "$env:RUNNER_TEMP\BIMja\tools\node\node.exe" "$env:RUNNER_TEMP\BIMja\plugin\chatgpt\gateway.mjs" 2>$null; Pop-Location
+          if (-not ($out -join "`n").Contains("bimja_batch")) { throw "The packed gateway did not list its tools" }
+          "The packed gateway lists its tools"
+      - name: Zip and attach to a draft release
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = node -p "require('./package.json').version"
+          Compress-Archive -Path "$env:RUNNER_TEMP\BIMja" -DestinationPath BIMja-windows.zip
+          $hash = (Get-FileHash BIMja-windows.zip -Algorithm SHA256).Hash.ToLower()
+          @(
+            "BIMja $version for Windows. Unzip the whole folder and double-click START-BIMJA-FOR-CHATGPT.cmd. Nothing has to be installed.",
+            "",
+            "In the zip: the BIMja app, Node.js $(node -p 'process.version') (tools\node) and OpenAI's tunnel-client $env:TC_TAG with its licence files (tunnel-client). Both programs were downloaded from their publishers and checked against the publishers' SHA-256 lists.",
+            "Not in the zip: any tunnel key or tunnel ID. Each person types their own in Settings, ChatGPT connection.",
+            "",
+            "SHA-256 of BIMja-windows.zip: $hash"
+          ) | Set-Content notes.md
+          gh release create "v$version-windows.${{ github.run_number }}" BIMja-windows.zip --draft --target "${{ github.sha }}" --title "BIMja $version for Windows" --notes-file notes.md

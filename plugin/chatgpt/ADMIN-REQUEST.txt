@@ -1,0 +1,32 @@
+REQUEST TO THE ADMINS: BIMja-agent in ChatGPT
+
+Send this only if something is missing: the tunnel is not offered in ChatGPT, the OpenAI Tunnels page shows no
+associated workspace for your tunnel, "Add custom MCP server" is not there, or Windows blocks the tunnel program.
+Three different people may be involved. Send each one their part.
+
+What this is
+BIMja is a building-model app that runs on my PC only. Its plugin for ChatGPT, BIMja-agent, reaches the app through
+OpenAI's Secure MCP Tunnel: a small program from OpenAI (tunnel-client) on my PC makes an outgoing connection to
+api.openai.com on port 443. Nothing on my PC is opened to the internet and nothing waits for incoming connections.
+What I ask in ChatGPT and what the tool answers passes through OpenAI, under our ChatGPT workspace.
+
+A. To the owner or admin of our OpenAI Platform organisation (platform.openai.com)
+   1. Create a tunnel for me (Settings, Tunnels: https://platform.openai.com/settings/organization/tunnels) and
+      associate it with our ChatGPT workspace, so that ChatGPT offers it to me. Or give my account Tunnels Read and
+      Manage so that I can create it. One tunnel serves one PC at a time, so each user needs their own.
+   2. Give my account Tunnels Read and Use on that tunnel.
+   3. Let me create a Restricted API key with Tunnels Read and Use
+      (https://platform.openai.com/settings/organization/api-keys), or hand me one in a safe way. Not an admin key.
+
+B. To the admin of our ChatGPT workspace (chatgpt.com)
+   4. Allow my role to add and use custom MCP servers (plugins), including one connected by Tunnel.
+
+C. To IT, if this PC is locked down
+   5. Allow tunnel-client.exe to run from my BIMja folder. It is OpenAI's program (Apache 2.0) and is not code-signed.
+   6. Let it reach api.openai.com on port 443. Behind a proxy that asks for a sign-in it cannot connect.
+
+Good to know
+A tunnel made in a personal OpenAI organisation shows no associated workspace and is not offered in the company's
+ChatGPT. OpenAI links a tunnel to a workspace only when the organisation and the workspace belong together. An
+account that may manage tunnels can add the workspace itself when that link exists. A new role can take some
+minutes to apply.

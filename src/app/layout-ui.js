@@ -118,8 +118,10 @@ export function installLayoutUI({ bus, viewer, run, toast, state, select }) {
 
   // ---------- settings ----------
   let chatgpt = null; // the ChatGPT connection section loads the first time Settings opens
-  const set = $("#settingsDlg"); $("#settingsBtn").onclick = $("#ctxKeyOpen").onclick = () => { set.showModal();
-    (chatgpt ||= import("./chatgpt-connect.js").then((m) => m.mountChatgptConnect($("#setChatgpt"), { link: window.__bimjaChatgptLink || m.DEFAULT_LINK }))).then((c) => c.retry()).catch((e) => { chatgpt = null; $("#setChatgpt").textContent = e.message; }); }; $("#settingsClose").onclick = () => set.close();
+  const loadChatgpt = () => (chatgpt ||= import("./chatgpt-connect.js").then((m) => m.mountChatgptConnect($("#setChatgpt"), { link: window.__bimjaChatgptLink || m.DEFAULT_LINK }))).then((c) => c.retry()).catch((e) => { chatgpt = null; $("#setChatgpt").textContent = e.message; });
+  const set = $("#settingsDlg"); $("#settingsBtn").onclick = $("#ctxKeyOpen").onclick = () => { set.showModal(); loadChatgpt(); }; $("#settingsClose").onclick = () => set.close();
+  // A window chosen for ChatGPT (also after a reload) loads the section unseen, so that the bar on the view can say whether the tunnel reached OpenAI.
+  const chosenForChatgpt = () => { if (window.__bimjaLink?.chosen && !chatgpt) loadChatgpt(); }; addEventListener("bimja-link-chosen", chosenForChatgpt); chosenForChatgpt();
   set.addEventListener("click", (e) => { if (e.target === set) set.close(); });
   return { render };
 }

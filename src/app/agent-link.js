@@ -29,10 +29,13 @@ export function installAgentLink({ bus, run, toast, link }) {
   const bar = document.createElement("div"); bar.id = "agentBar"; bar.hidden = true; bar.setAttribute("role", "status"); $("#view").appendChild(bar);
   const show = (html) => { bar.innerHTML = html; bar.hidden = !html; };
   const who = () => esc([...new Set(me.agents.map(label))].join(" and ") || "Agent");
+  // After this window was disconnected from ChatGPT, another agent on this PC may show up here: say that it is not ChatGPT.
+  const other = () => (wasChatgpt && !want && !me.agents.some((a) => /chatgpt/i.test(a)) ? ", a different agent on this PC (not ChatGPT)," : "");
   function render() {
     if (!me.connected) return show("");
-    show(me.active ? `<i class="live"></i><b>${who()} connected${want ? " to this window" : ""}</b>${want ? `<span title="What it asks and what BIMja answers passes through OpenAI">It can read and change ${esc(document.title.replace(/ — BIMja$/, "") === document.title ? "the project open here" : `the project open here (${document.title.replace(/ — BIMja$/, "")})`)}.</span>` : ""}<label title="Material and presentation changes always wait for you">Changes <select data-direct><option value="">wait for Apply</option><option value="1"${me.direct ? " selected" : ""}>apply directly</option></select></label><button class="btn mini" data-off title="Disconnect this tab from the agent">Disconnect</button>`
-      : `<b>${who()} is working in another BIMja tab</b><button class="btn mini" data-use>Use this tab</button>`);
+    const far = want && (me.tunnel === "bad" || me.tunnel === "wait"); // the tunnel behind this window has not reached OpenAI: said here as in Settings
+    show(me.active ? `<i class="live"></i><b>${far ? (me.tunnel === "bad" ? "ChatGPT is not connected: the tunnel has not reached OpenAI" : "Connecting ChatGPT to this window…") : `${who()}${other()} connected${want ? " to this window" : ""}`}</b>${far ? `<span>${me.tunnel === "bad" ? "See Settings, ChatGPT connection." : ""}</span>` : want ? `<span title="What it asks and what BIMja answers passes through OpenAI">It can read and change ${esc(document.title.replace(/ — BIMja$/, "") === document.title ? "the project open here" : `the project open here (${document.title.replace(/ — BIMja$/, "")})`)}.</span>` : ""}<label title="Material and presentation changes always wait for you">Changes <select data-direct><option value="">wait for Apply</option><option value="1"${me.direct ? " selected" : ""}>apply directly</option></select></label><button class="btn mini" data-off title="Disconnect this tab from the agent">Disconnect</button>`
+      : `<b>${who()}${other()} is working in another BIMja tab</b><button class="btn mini" data-use>Use this tab</button>`);
   }
   bar.addEventListener("change", (e) => { if (!e.target.matches("[data-direct]")) return; me.direct = !!e.target.value; store(session, DIRECT, me.direct ? "1" : null); toast(me.direct ? "The agent's changes now apply at once. Undo reverses them." : "The agent's changes now wait for you in Activity."); });
   bar.addEventListener("click", (e) => {
@@ -55,7 +58,7 @@ export function installAgentLink({ bus, run, toast, link }) {
   }
 
   // ---------- connections ----------
-  let sock = null, timer = null, handed = null, claim = false, want = null; // want: the address of the agent this window was chosen for
+  let sock = null, timer = null, handed = null, claim = false, want = null, wasChatgpt = false; // want: the address of the agent this window was chosen for
   const pairing = () => { try { const p = JSON.parse(store(local, PAIR)); return Number.isInteger(p?.port) && /^[\w-]{24,}$/.test(p.key) ? p : null; } catch { return null; } };
   /** `url` carries its own token (a link); without it the remembered pairing is used, and both sides prove they hold it. */
   function open(url, quiet) {
@@ -123,7 +126,8 @@ export function installAgentLink({ bus, run, toast, link }) {
     want = url; me.chosen = true; me.off = false; store(session, CHOSEN, url); seeker?.terminate(); seeker = null;
     try { seeker = new Worker(URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),2000)"]))); seeker.onmessage = seek; } catch { seeker = { terminate: clearInterval.bind(null, setInterval(seek, 2000)) }; }
     seek(); return true; };
-  me.release = () => { const s = sock; want = null; me.chosen = false; store(session, CHOSEN, null); seeker?.terminate(); seeker = null; if (s) s.close(); else render(); tell("bimja-link-chosen", me); };
+  me.tunnel = ""; me.setTunnel = (s) => { if (me.tunnel !== s) { me.tunnel = s; render(); } }; // "ok", "wait", "bad" or "" (not known), from Settings
+  me.release = () => { const s = sock; wasChatgpt = wasChatgpt || !!want; want = null; me.chosen = false; store(session, CHOSEN, null); seeker?.terminate(); seeker = null; if (s) s.close(); else render(); tell("bimja-link-chosen", me); };
 
   // ---------- other BIMja tabs in this browser ----------
   const bc = typeof BroadcastChannel === "function" ? new BroadcastChannel("bimja-link") : null; const post = (m) => bc?.postMessage(m);

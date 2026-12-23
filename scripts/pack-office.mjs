@@ -6,11 +6,12 @@
 //   --node            also copies Node.js into tools/node (with no path: the node.exe running this script, on Windows).
 //   --tunnel-client   also copies OpenAI's tunnel-client from the unzipped release archive in that folder, with its
 //                     LICENSE and NOTICE (Apache 2.0). Refused without a LICENSE file: it may only be passed on with it.
+//                     cloudflared, which that archive also carries, is left out: BIMja's route never starts it.
 // What never goes in: a tunnel key, a tunnel ID, settings from this PC (~/.bimja), projects. Each person types their own.
 // The folder must be outside the repository: OpenAI's program and Node.js are not committed here.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = fileURLToPath(new URL("..", import.meta.url)), argv = process.argv.slice(2);
@@ -44,7 +45,9 @@ for (const n of wanted) (function take(name) {
   packed.add(name); copy(dir, join("node_modules", name));
   for (const d of Object.keys(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).dependencies || {})) take(d);
 })(n);
-for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "LICENSE", "NOTICE", "licenses", join("docs", "CHATGPT.md")]) if (existsSync(join(REPO, f))) copy(join(REPO, f), f);
+// The packed copy gets its own short text (README-FIRST.txt, below) and the request to the admins as plain text; docs/CHATGPT.md with its terminal and npm routes stays in the repository.
+for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "LICENSE", "NOTICE", "licenses"]) if (existsSync(join(REPO, f))) copy(join(REPO, f), f);
+writeFileSync(join(OUT, "ADMIN-REQUEST.txt"), readFileSync(join(REPO, "plugin", "chatgpt", "ADMIN-REQUEST.txt"), "utf8").replace(/\r?\n/g, "\r\n"));
 const pkg = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
 writeFileSync(join(OUT, "package.json"), JSON.stringify({ name: pkg.name, version: pkg.version, private: true, type: "module" }, null, 1));
 const has = [];
@@ -63,27 +66,47 @@ if (tc) {
   const dir = resolve(String(tc)), files = existsSync(dir) ? readdirSync(dir) : [];
   if (!files.includes("tunnel-client.exe")) fail(`${dir} has no tunnel-client.exe. Unzip OpenAI's Windows release archive there (the download on the OpenAI Tunnels page), not the source code.`);
   if (!files.some((f) => /^LICENSE/i.test(f))) fail(`${dir} has no LICENSE file. tunnel-client (Apache 2.0) may be passed on only together with its LICENSE and NOTICE: unzip the whole release archive.`);
-  copy(dir, "tunnel-client");
-  // The release archive also carries cloudflared. When it brings no licence file of its own, say what it is under, next to the Apache 2.0 text.
-  if (files.some((f) => /^cloudflared/i.test(f) && /\.exe$/i.test(f)) && !files.some((f) => /cloudflared.*(licen[cs]e|notice)/i.test(f)) && /Apache License/.test(readFileSync(join(dir, files.find((f) => /^LICENSE/i.test(f))), "utf8")))
-    writeFileSync(join(OUT, "tunnel-client", "cloudflared-LICENSE-NOTE.txt"), "cloudflared (Cloudflare, Inc.) is included in OpenAI's tunnel-client release and is licensed under the Apache License, Version 2.0.\r\nThe full text of that licence is the LICENSE file in this folder. Source: https://github.com/cloudflare/cloudflared\r\n");
+  // The release archive also carries cloudflared. BIMja's route (a stdio command, long polling to api.openai.com) never starts it:
+  // tunnel-client 0.0.23 reports it as disabled and runs without the file. It is left out: one unsigned program fewer on the PC.
+  copy(dir, "tunnel-client", (f) => !/^cloudflared/i.test(basename(f)));
   has.push("OpenAI's tunnel-client with its licence files (tunnel-client)");
 }
 
 writeFileSync(join(OUT, "README-FIRST.txt"), [
   `BIMja ${pkg.version} with the ChatGPT connection`, "",
-  "1. Unzip the whole folder to a place you can write to, for example Documents.",
-  "2. Double-click START-BIMJA-FOR-CHATGPT.cmd and leave its window open. BIMja opens in the browser.",
-  "3. In BIMja: Settings, ChatGPT connection. Enter your own Tunnel ID and Tunnel key, choose where ChatGPT works",
-  "   (This window, or A new, empty BIMja window) and press Connect.",
-  "4. The rest is in docs\\CHATGPT.md.", "",
+  "FIRST RUN, IN ORDER", "",
+  "1. Unzip the whole folder to a place you can write to, for example C:\\BIMja or Documents.",
+  node ? "" : "   Node.js 20 or later must be installed on the PC (https://nodejs.org), or put node.exe into tools\\node.",
+  tc ? "" : "   OpenAI's tunnel-client is not in this folder: download the Windows release from https://platform.openai.com/settings/organization/tunnels and unzip it into a folder named tunnel-client next to this file.",
+  "2. Double-click START-BIMJA-FOR-CHATGPT.cmd and leave its window open. BIMja opens in the browser on",
+  "   Settings, ChatGPT connection. Windows may ask first, because the folder came from the internet.",
+  "3. Your tunnel ID: open https://platform.openai.com/settings/organization/tunnels and copy the ID of your",
+  "   tunnel. It starts with tunnel_. If there is no tunnel yet, create one there if the page lets you.",
+  "4. Your tunnel key (OpenAI calls it a runtime API key): open",
+  "   https://platform.openai.com/settings/organization/api-keys in the same organisation, create a new secret key,",
+  "   choose Restricted, set Tunnels to Read and Use (not All, and not an admin key), and copy the key. It is shown once.",
+  "5. In BIMja: paste the tunnel ID and the tunnel key, choose where ChatGPT works (This window, or A new, empty",
+  "   BIMja window) and press Connect. Wait for \"Connected\". If it says \"Started, but not connected to OpenAI\",",
+  "   the line under it says why (for example a wrong key, or a proxy).",
+  "6. In ChatGPT: open https://chatgpt.com/plugins, press +, Add custom MCP server. Name: BIMja-agent.",
+  "   Connection: Tunnel, then pick your tunnel or paste the tunnel ID. Authentication: No authentication.",
+  "   Tick \"I understand and want to continue\", press Create as a plugin, then install the plugin.",
+  "7. In a chat, type @, choose BIMja-agent and ask, for example: List what BIMja can do.", "",
+  "IF SOMETHING IS MISSING", "",
+  "- The tunnel is not offered in ChatGPT, the Tunnels page shows no associated workspace for it, or",
+  "  \"Add custom MCP server\" is not there: that needs an admin. ADMIN-REQUEST.txt is the text to send, in three",
+  "  parts: for the owner of the OpenAI organisation, for the ChatGPT workspace admin, and for IT.",
+  "- Windows blocks tunnel-client.exe: it is OpenAI's program and is not signed. BIMja says so on screen; IT can allow it.",
+  "- The office uses a proxy: BIMja hands the proxy that Windows uses to the tunnel program. A proxy that asks for a",
+  "  separate sign-in cannot be passed; BIMja says so on screen.",
+  "- Next time: start the start file again and type the key again. The tunnel ID is remembered on this PC.",
+  "- Start at sign-in (a tick box in Settings, ChatGPT connection) starts the start window minimised, with no browser",
+  "  tab. To remove it by hand: Windows key + R, shell:startup, delete \"BIMja ChatGPT connection.cmd\".", "",
+  "GOOD TO KNOW", "",
   `In this folder: the BIMja app${has.length ? `, ${has.join(", ")}` : ""}.`,
-  node ? "" : "Node.js 20 or later must be installed on the PC (https://nodejs.org), or put node.exe into tools\\node.",
-  tc ? "" : "OpenAI's tunnel-client is not included: download it from https://platform.openai.com/settings/organization/tunnels and unzip it into a folder named tunnel-client next to this file.",
   "Not in this folder: any tunnel key or tunnel ID. Each person types their own; the key is never saved.",
   "One tunnel can be connected from one PC at a time, so each PC in use needs its own tunnel ID.",
-  tc ? "tunnel-client.exe and cloudflared.exe come from OpenAI's release and are not signed: Windows SmartScreen may warn, and a PC that allows only signed programs blocks them until the admin allows them." : "",
-  "What ChatGPT asks and what BIMja answers passes through OpenAI.", "",
+  "What ChatGPT asks and what BIMja answers passes through OpenAI. With \"This window\" that includes the project open there.", "",
 ].filter((l, i, a) => l || a[i - 1]).join("\r\n"));
 rmSync(join(OUT, "plugin", "chatgpt", "download"), { recursive: true, force: true });
 console.log(`Written: ${OUT}\nIncluded: the BIMja app${has.length ? `, ${has.join(", ")}` : ""}.${node ? "" : " Node.js is NOT included."}${tc ? "" : " tunnel-client is NOT included."}`);
