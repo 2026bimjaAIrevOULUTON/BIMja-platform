@@ -1,0 +1,43 @@
+# Runs scripts/check-pc.ps1 on a real Windows PC whenever it changes: as a file, pasted, in PowerShell 7 and with
+# PowerShell limited the way a company rule limits it. Downloads tunnel-client from its publisher; nothing is committed.
+name: PC check script
+on:
+  pull_request: { paths: [scripts/check-pc.ps1, .github/workflows/check-pc.yml] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { shell: pwsh } }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: A BIMja-like folder in Downloads
+        run: |
+          $ErrorActionPreference = "Stop"
+          $b = "$env:USERPROFILE\Downloads\BIMja"
+          New-Item -ItemType Directory -Force "$b\tools\node", "$b\tunnel-client" | Out-Null
+          Copy-Item (Get-Command node.exe).Source "$b\tools\node\node.exe"
+          gh release download v0.0.23 --repo openai/tunnel-client --dir $env:RUNNER_TEMP --pattern tunnel-client-v0.0.23-windows-amd64.zip
+          Expand-Archive "$env:RUNNER_TEMP\tunnel-client-v0.0.23-windows-amd64.zip" "$b\tunnel-client"
+      - name: Run it each way
+        run: |
+          $f = "scripts\check-pc.ps1"; $bad = @()
+          function Look($name, $out, $must) {
+            $text = $out -join "`n"; Write-Host "===== $name"; Write-Host $text
+            foreach ($m in $must) { if ($text -notmatch $m) { $script:bad += "${name}: missing $m" } }
+            foreach ($p in $env:USERNAME, $env:COMPUTERNAME) { if ($text -match "\b$([regex]::Escape($p))\b") { $script:bad += "${name}: shows a personal name" } }
+            if (Test-Path "$env:USERPROFILE\.bimja") { $script:bad += "${name}: left .bimja behind" }
+            if (Get-ChildItem $env:TEMP -Filter "bimja-check-*") { $script:bad += "${name}: left a test file behind" }
+          }
+          $programs = "PASS\s+Start files", "PASS\s+Node\.js", "PASS\s+tunnel-client \(OpenAI"
+          $all = $programs + "PASS\s+BIMja address", "PASS\s+tunnel-client port", "PASS\s+Browser", "PASS\s+Downloads from GitHub", "PASS\s+DWG reader", "PASS\s+OpenAI tunnel address"
+          Look "file, Windows PowerShell 5.1" (powershell -NoProfile -ExecutionPolicy Bypass -File $f 2>&1) ($all + "PASS\s+Company inspection")
+          Look "file, PowerShell 7" (pwsh -NoProfile -File $f 2>&1) $all
+          Look "pasted, Windows PowerShell 5.1" (Get-Content $f | powershell -NoProfile -Command - 2>&1) $all
+          Look "limited, Windows PowerShell 5.1" (powershell -NoProfile -Command "`$s = Get-Content -Raw $f; `$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; Invoke-Expression `$s" 2>&1) ($programs + "limited by a company rule", "NOT TESTED\s+Ports", "PASS\s+DWG reader")
+          $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8080); $l.Start()
+          Look "port 8080 taken" (powershell -NoProfile -ExecutionPolicy Bypass -File $f 2>&1) @("FAIL\s+tunnel-client port")
+          $l.Stop()
+          if ($bad) { $bad | ForEach-Object { Write-Host "::error::$_" }; exit 1 }
+          exit 0
