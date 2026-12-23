@@ -82,6 +82,16 @@ function sameEffect(shown, now, bus) {
 }
 const changedIds = (d) => [...d.added, ...d.removed, ...d.modified];
 
+/**
+ * What the log keeps of a command. Opening a project is kept without that project's own log: kept whole, every save and
+ * reopen would put the earlier project (its log, and the projects opened in it) inside the new one.
+ * In memory the entry holds the opened model, so that the session's log replays. A saved log holds only what was opened
+ * (format, revision, number of elements): the file must not grow with every reopen, and it replays from that point on only.
+ */
+const opened = (p) => ({ format: p.format, rev: p.rev, elements: Object.keys(p.model?.elements || {}).length });
+const logged = (name, args) => (name === "load_project" && args?.project?.model ? { ...args, project: { format: args.project.format, version: args.project.version, rev: args.project.rev, model: args.project.model, extra: args.project.extra } } : args);
+/** A copy of a log for a file: without the projects that were opened (files that grew under older versions open and save small again). */
+const slim = (log) => (Array.isArray(log) ? log : []).map((e) => (e?.name === "load_project" && e.args?.project?.model ? clone({ ...e, args: { ...e.args, project: opened(e.args.project) } }) : clone(e)));
 export class Bus {
   constructor({ model = new Model(), now = () => Date.now() } = {}) {
     this.model = model; this.now = now;
@@ -158,8 +168,8 @@ export class Bus {
     settle(this, before, after); this._last = after;
     this.rev++; this.history.push(diff);
     this.undoStack.push({ session: cmd.session, before, actor: cmd.actor }); this.redoStack = [];
-    const entry = { id: cmd.id, name: cmd.name, args: cmd.args, actor: cmd.actor, session: cmd.session, rev: this.rev, changed: ids };
-    this.log.push(entry);
+    const entry = { id: cmd.id, name: cmd.name, args: cmd.args, actor: cmd.actor, session: cmd.session, rev: this.rev, changed: ids }; // what listeners get (a server passes the command on as it was given)
+    this.log.push(cmd.name === "load_project" ? { ...entry, args: logged(cmd.name, cmd.args) } : entry);
     const result = { ok: true, rev: this.rev, changed: ids, diff, data };
     this.seen.set(cmd.id, result);
     this.emit({ type: "applied", entry, result });
@@ -232,6 +242,7 @@ export class Bus {
     const b = makeBus();
     for (const e of log) {
       if (e.name === "undo") b.undo(); else if (e.name === "redo") b.redo();
+      else if (e.name === "load_project" && !e.args?.project?.model) throw Object.assign(new Error("this log opens a project that it does not hold (a log keeps what was done, not the projects that were opened): replay the part after it on that project"), { code: "not_replayable" });
       else if(e.name!=="proposal_rejected") {
         if(e.approvedBy && !String(e.approvedBy).startsWith("agent"))approvedCommands.set(b,e.id);
         try { b.execute({id:e.id,name:e.name,args:e.args,actor:e.actor,session:e.session,apply:true}); }
@@ -243,8 +254,8 @@ export class Bus {
   /** Opens a saved project as it was (a reload, a shared project): its revision and log continue, and undo starts afresh. */
   adopt(snap) {
     const r = this.execute({ name: "load_project", args: { project: snap }, actor: "human", apply: true }); if (!r.ok) return r;
-    this.undoStack = []; this.redoStack = []; this.rev = snap.rev || 0; this.log = snap.log || []; this.history = Array.from({ length: this.rev }, () => ({ added: [], removed: [], modified: [] }));
+    this.undoStack = []; this.redoStack = []; this.rev = snap.rev || 0; this.log = slim(snap.log || []); this.history = Array.from({ length: this.rev }, () => ({ added: [], removed: [], modified: [] }));
     this.emit({ type: "applied", entry: { name: "load_project", args: {} } }); return r;
   }
-  saveProject() { return { format: "bimja-project", version: 1, rev: this.rev, model: clone(this.model.data), extra: clone(this.extra), log: clone(this.log) }; }
+  saveProject() { return { format: "bimja-project", version: 1, rev: this.rev, model: clone(this.model.data), extra: clone(this.extra), log: slim(this.log) }; }
 }
