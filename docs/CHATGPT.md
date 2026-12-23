@@ -36,6 +36,11 @@ A tunnel in a personal OpenAI organisation is not under the company's workspace:
 workspace only when it has verified that the organisation and the workspace belong together. A grant can take 30
 minutes to arrive. One tunnel connects from one PC at a time, so each user's PC needs its own tunnel ID.
 
+If the Tunnels page shows no associated workspace for your tunnel (the "Associated workspaces" column is empty or
+says None), the tunnel is not linked to your company's ChatGPT workspace, and ChatGPT there will not reach BIMja
+through it. You cannot link it yourself: the admin of the company's OpenAI organisation creates or links a tunnel
+for you (item 1 of the request above).
+
 **Each user:**
 
 1. Have your tunnel ID (`tunnel_...`) and your runtime key from the admin. Keep the key to yourself.
