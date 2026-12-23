@@ -25,7 +25,9 @@ It is written for a ChatGPT Enterprise workspace and a user who is not its admin
 2. Double-click `START-BIMJA-FOR-CHATGPT.cmd` (or `node plugin/chatgpt/connect.mjs`) and leave its window open. It
    opens BIMja on **Settings, ChatGPT connection**. In a BIMja that is already open on this PC (any localhost
    port), open Settings and press Look again instead. A second double-click while a start window of the same folder
-   runs only opens BIMja; it starts nothing more.
+   runs only opens BIMja; it starts nothing more. It finds the first through `~/.bimja/chatgpt-start.json` (its
+   port and a random secret, readable by this user only) and opens only an address that the holder of that secret
+   names, so another program on the PC cannot pose as the start window.
 3. **Tunnel ID**: on [platform.openai.com/settings/organization/tunnels](https://platform.openai.com/settings/organization/tunnels),
    the ID of your tunnel (`tunnel_` and 32 letters and digits). One tunnel connects from one PC at a time, so each
    PC in use needs its own tunnel ID.
@@ -42,7 +44,7 @@ It is written for a ChatGPT Enterprise workspace and a user who is not its admin
    not in the browser, not in the project, not on disk, so it is typed again next time. The tunnel ID is
    remembered. Leave the start window open; close it, or press Disconnect, to disconnect.
 6. Read the state. **Connected** means the tunnel program reports that it reached OpenAI with this tunnel ID and
-   key. **Started, but not connected to OpenAI** comes with the reason in plain words: the key was refused (401),
+   key; until then it says Connecting. With This window, the bar on the view says the same. **Started, but not connected to OpenAI** comes with the reason in plain words: the key was refused (401),
    the key or account lacks Read and Use on this tunnel (403), the tunnel ID is not known for this key (404), the
    company proxy asks for a sign-in, or api.openai.com cannot be reached. If Windows does not let
    `tunnel-client.exe` start, the section says that, and that the key was not used.
@@ -193,9 +195,12 @@ it then works in a separate workspace folder, paths outside it are refused, and 
   from a packed folder: Connected when the control plane accepts, and the plain reason when it answers 401, 403 or
   404 or when a proxy asks for a sign-in; no key and no proxy name or password on screen; a second start of the
   same folder only opens BIMja; a page opened with the link of a start window that is gone finds the running one.
+- On Windows, once, with OpenAI's `tunnel-client.exe` and a made-up tunnel ID and key: it started, and the section
+  showed "Started, but not connected to OpenAI" with the 401 reason; Disconnect ended it; the key was not on disk.
 - `node tests/chatgpt-proxy.mjs`: which proxy is found from Windows' answers, played in the test (fixed proxy,
   per-protocol list, exceptions, an automatic script answered by Windows, an unreadable script, a proxy set by hand).
 - Not run: the Windows package workflow (it can be started only once it is on the main branch); the start at
-  sign-in on a real Windows sign-in; reading the proxy on a real Windows PC behind a company proxy (the question
-  put to Windows is written but its answers were played in the test); `tunnel-client.exe` on Windows.
-- Not run: ChatGPT on the web, the ChatGPT desktop app, a real tunnel key against OpenAI.
+  sign-in on a real Windows sign-in; reading the proxy on a real Windows PC behind a company proxy (on a PC
+  without a proxy the question put to Windows was answered in under two seconds; a proxy's answers were played in
+  the test).
+- Not run: ChatGPT on the web, the ChatGPT desktop app, a tunnel key that OpenAI accepts.

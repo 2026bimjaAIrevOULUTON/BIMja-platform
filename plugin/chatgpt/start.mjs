@@ -74,9 +74,10 @@ const env = { ...process.env, CONTROL_PLANE_API_KEY: key, BIMJA_CHATGPT_CONFIG: 
 const proxy = systemProxy(); if (proxy.url) { env.TUNNEL_CLIENT_HTTP_PROXY = proxy.url; say("The tunnel program goes out through the proxy that Windows uses for this account."); }
 else if (proxy.script) say("Windows uses an automatic proxy script here, and the proxy could not be read from it. If the tunnel cannot reach OpenAI, set HTTPS_PROXY to the proxy address first.");
 const step = (args) => spawnSync(tunnel, args, { env, stdio: "inherit" });
-const made = step(["init", "--force", "--sample", "sample_mcp_stdio_local", "--profile", PROFILE, "--tunnel-id", cfg.tunnelId, "--health-listen-addr", "127.0.0.1:0", "--mcp-command", mcpCommand]); // --force: an earlier profile is replaced
+// --force replaces BIMja's own profile from an earlier start (another tunnel ID or command). A profile the person named themselves is never replaced.
+const made = step(["init", ...(cfg.profile ? [] : ["--force"]), "--sample", "sample_mcp_stdio_local", "--profile", PROFILE, "--tunnel-id", cfg.tunnelId, "--health-listen-addr", "127.0.0.1:0", "--mcp-command", mcpCommand]);
 if (made.error) { say(`Could not start tunnel-client: ${made.error.message}`); process.exit(1); }
-if (made.status) say("(tunnel-client init reported a problem. Going on to the check.)");
+if (made.status) say(cfg.profile ? `(Your own profile "${PROFILE}" is kept as it is. Going on to the check.)` : "(tunnel-client init reported a problem. Going on to the check.)");
 const check = step(["doctor", "--profile", PROFILE, "--explain"]);
 if (check.status) { say("\nThe tunnel program's own check on this PC failed (see FAIL above), so the tunnel was not started. This check does not ask OpenAI: it says nothing about the key."); process.exit(check.status); }
 say("\nIf the lines below show status 401, OpenAI refused the key; 403, the key or account lacks Tunnels Read and Use on this tunnel; 404, the tunnel ID is not known for this key.");

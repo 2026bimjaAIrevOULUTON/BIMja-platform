@@ -33,7 +33,8 @@ try { await until(() => /"id":2/.test(got), "the packed gateway lists its tools"
 // The start window serves the built app from the folder, to this computer only (--no-open is how it starts at sign-in: no
 // browser tab). Another program, or another copy of BIMja, already at its address is never used: it takes the next free one.
 const freePort = () => new Promise((res) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
-const start = (port) => { const c = spawn(process.execPath, [join(out, "plugin", "chatgpt", "connect.mjs"), "--app", `http://127.0.0.1:${port}/`, "--port", "0", "--no-open"], { cwd: tmp, env, stdio: ["ignore", "ignore", "pipe"] }); c.err = ""; c.stderr.on("data", (d) => { c.err += d; }); return c; };
+// Each start here has settings of its own: with shared settings a second start of this folder finds the first and only opens BIMja (tests/chatgpt-connect.mjs).
+let nth = 0; const start = (port) => { const c = spawn(process.execPath, [join(out, "plugin", "chatgpt", "connect.mjs"), "--app", `http://127.0.0.1:${port}/`, "--port", "0", "--no-open"], { cwd: tmp, env: { ...env, BIMJA_CHATGPT_CONFIG: join(tmp, `start-${++nth}`, "chatgpt.json") }, stdio: ["ignore", "ignore", "pipe"] }); c.err = ""; c.stderr.on("data", (d) => { c.err += d; }); return c; };
 const port = await freePort(), c = start(port);
 // another copy of BIMja (same title, another build) sits where a second start window is told to go
 const taken = await freePort(), other = createServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end(req.url === "/version.txt" ? "version 9\nsha another-copy\n" : "<!doctype html><title>BIMja: another copy</title>"); });

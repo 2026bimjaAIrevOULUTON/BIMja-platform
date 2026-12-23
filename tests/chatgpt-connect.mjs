@@ -3,7 +3,7 @@
 // order with the key in its environment only, the ID is remembered and the key is not, the key never appears in what
 // the panel is shown, and Disconnect stops it. Then the choice of window: with "This window" the gateway behind the
 // tunnel works in the window where Connect was pressed and in no other, opens no browser, and the address file is removed.
-import { spawn } from "node:child_process"; import assert from "assert/strict";
+import { spawn } from "node:child_process"; import assert from "assert/strict"; import { createHash } from "node:crypto"; import { resolve } from "node:path";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 if (process.platform === "win32") { console.log("ok chatgpt-connect: skipped on Windows (the stand-in tunnel program is a script)"); process.exit(0); }
@@ -14,11 +14,13 @@ writeFileSync(fake, `#!/usr/bin/env node
 const a = process.argv.slice(2), k = process.env.CONTROL_PLANE_API_KEY || "";
 require("fs").appendFileSync(${JSON.stringify(rec)}, JSON.stringify({ a, k: !!k, health: process.env.HEALTH_LISTEN_ADDR || "", proxy: process.env.TUNNEL_CLIENT_HTTP_PROXY || "" }) + "\\n");
 if (a[0] === "doctor" && k === "bad") { console.log("CHECK health_listener          FAIL listen tcp: no, says the stand-in for key " + k + "\\nRESULT fail\\nFAILED_CHECKS health_listener"); process.exit(1); }
-if (a[0] === "run") { // tunnel-client's own health page, as 0.0.23 serves it: what it reports about its link to OpenAI
+if (a[0] === "run" && k === "sk-it-stops") { console.log(JSON.stringify({ level: "fatal", msg: "profile invalid", error: "says the stand-in" })); process.exit(1); }
+if (a[0] === "run" && k !== "sk-no-health-page") { // tunnel-client's own health page, as 0.0.23 serves it: what it reports about its link to OpenAI
   const refused = k === "sk-refused-by-openai", cp = refused ? { status: "degraded", state: "backoff", reason_code: "http_error", details: { consecutive_failures: 3, http_status: 401 } } : { status: "ok", state: "polling", details: { consecutive_failures: 0 } };
   const [host, port] = (process.env.HEALTH_LISTEN_ADDR || "127.0.0.1:8080").split(":");
   require("http").createServer((q, r) => { r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ live: true, ready: true, components: { cloudflared: { status: "disabled" }, "control-plane": cp } })); }).listen(Number(port), host);
   console.log(JSON.stringify({ level: "INFO", msg: "provided", stacktrace: { 0: "start-up detail nobody needs to read" } }));
+  if (refused) for (let i = 0; i < 3; i++) console.log(JSON.stringify({ level: "WARN", msg: "poll failed; backing off", error: "unexpected status 401: invalid_api_key: Incorrect API key provided: sk-refus*****************nai. You can find your API key at the platform." }));
   console.log(JSON.stringify(refused ? { level: "WARN", msg: "tunnel metadata fetch failed", error: "unexpected metadata status 401: invalid_api_key", proxy_url: "http://bob:hunter2@proxy.example:8080" } : { level: "INFO", msg: "tunnel metadata fetched", name: "stand-in" }));
 }
 if (a[0] === "init") require("fs").writeFileSync(${JSON.stringify(join(tmp, "mcp-command.txt"))}, a[a.indexOf("--mcp-command") + 1]);
@@ -49,6 +51,17 @@ try {
   assert.equal(again.code, 0); assert.match(again.e, /already running/);
   assert.equal((await until(() => existsSync(join(tmp, "opened.txt")) && readFileSync(join(tmp, "opened.txt"), "utf8").trim(), "the second start opens BIMja")), `${APP}/#chatgpt=ws://127.0.0.1:${usual}/pair`, "at the running window's address");
   rmSync(join(tmp, "opened.txt"));
+  assert.equal(statSync(join(tmp, "chatgpt-start.json")).mode & 0o077, 0, "the file a second start finds the first by is readable by this user only");
+  assert.equal((await fetch(`http://127.0.0.1:${usual}/who`)).status, 404, "the start window does not say where it is to a caller without a challenge");
+  // Another program that poses as this folder's start window (it sits at the port the file names, but does not hold the secret):
+  // its address is not opened, and a start window of our own starts.
+  { const dir = join(tmp, "impostor"); mkdirSync(dir); const folder = createHash("sha256").update(resolve(REPO)).digest("hex").slice(0, 16);
+    const fakeWho = createServer((q, r) => { r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ ready: true, app: "http://localhost:1/&calc.exe&", proof: "00".repeat(32) })); }); await new Promise((r) => fakeWho.listen(0, "127.0.0.1", r));
+    writeFileSync(join(dir, "chatgpt-start.json"), JSON.stringify({ [folder]: { port: fakeWho.address().port, nonce: "not-the-impostors-to-know" } }));
+    const c = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--port", "0", "--app", `${APP}/`], { env: { ...penv, BIMJA_CHATGPT_CONFIG: join(dir, "chatgpt.json") }, stdio: ["ignore", "ignore", "pipe"] }); let e = ""; c.stderr.on("data", (d) => { e += d; });
+    try { await until(() => /Leave this window open/.test(e), "a start window of our own starts"); assert.ok(!/already running/.test(e), "the impostor is not believed");
+      const went = await until(() => existsSync(join(tmp, "opened.txt")) && readFileSync(join(tmp, "opened.txt"), "utf8").trim(), "our own BIMja is opened"); assert.ok(went.startsWith(`${APP}/#chatgpt=ws://127.0.0.1:`) && !went.includes("calc"), `only our own address is opened: ${went}`); }
+    finally { c.kill(); fakeWho.close(); rmSync(join(tmp, "opened.txt"), { force: true }); } }
   const refused = (url, origin) => new Promise((r) => { const w = new WebSocket(url, { origin }); w.on("open", () => { w.close(); r(false); }); w.on("error", () => r(true)); });
   assert.equal(await refused(link, "https://evil.example"), true, "another site is refused");
   assert.equal(await refused(link.replace(/[\w-]+$/, "wrongtoken"), "http://localhost:5173"), true, "a wrong token is refused");
@@ -80,6 +93,7 @@ try {
   writeFileSync(rec, "");
   say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: KEY, target: "empty" }); await until(() => st.state === "running", "running");
   assert.equal(st.target, "empty"); assert.ok(!existsSync(linkFile) && !handed, "a new, empty window: no address is handed to this one");
+  assert.ok(seen.some((m) => { const j = JSON.parse(m); return j.status?.state === "running" && j.status.reach?.state === "wait"; }) && !seen.some((m) => { const j = JSON.parse(m); return j.status?.state === "running" && !j.status.reach; }), "running is never shown without what is known about the link to OpenAI: first waiting, then the report");
   await until(() => st.reach?.state === "ok", "what the tunnel program reports about its link to OpenAI reaches the panel");
   assert.ok(!st.log.join(" ").includes("start-up detail"), "its start-up detail is not shown");
   await until(() => st.log.some((l) => l.includes("connected with")), "the program's output reaches the panel");
@@ -104,7 +118,16 @@ try {
   say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: "sk-refused-by-openai", target: "empty" });
   await until(() => st.state === "running" && st.reach?.state === "bad", "a refused key is reported while the program runs"); assert.match(st.reach.text, /refused the tunnel key \(401\)/);
   assert.ok(st.log.some((l) => /tunnel metadata fetch failed/.test(l)) && !JSON.stringify(st).includes("hunter2") && !JSON.stringify(st).includes("proxy.example"), "its warning is shown without the proxy's address or password");
+  assert.ok(st.log.some((l) => /Incorrect API key provided: •••/.test(l)) && !/sk-refus|\*{3,}nai/.test(JSON.stringify(st)), "a key quoted in OpenAI's error text is blanked, also in its masked form");
+  assert.equal(st.log.filter((l) => /poll failed; backing off/.test(l)).length, 1, "a line the program repeats at every retry is shown once");
   say({ type: "cg.stop" }); await until(() => st.state === "idle", "disconnected again");
+  // The program stops by itself: its last words are shown, whatever level it gave them.
+  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: "sk-it-stops", target: "empty" });
+  await until(() => st.state === "failed" && /The tunnel stopped \(exit 1\)/.test(st.log.join(" ")), "a tunnel program that stops is reported"); assert.ok(st.log.some((l) => /profile invalid: says the stand-in/.test(l)), "with its reason");
+  // Its health page never answers: nothing is known, and the panel does not say Connected.
+  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: "sk-no-health-page", target: "empty" });
+  await until(() => st.state === "running" && st.reach?.state === "unchecked", "an unchecked link is said to be unchecked", 30000); assert.match(st.reach.text, /does not report whether it reached OpenAI/);
+  say({ type: "cg.stop" }); await until(() => st.state === "idle", "disconnected a third time");
 
   // ---------- "This window": the gateway works in the window where Connect was pressed ----------
   writeFileSync(rec, "");
