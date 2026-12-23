@@ -16,5 +16,9 @@ artifacts/
 /tunnel-client/
 /tools/node/
 
+# The relay is deployed with wrangler from relay/; its local state and packages are never committed
+/relay/.wrangler/
+/relay/node_modules/
+
 # Written by INSTALL-BIMJA-IN-CHATGPT.cmd: the form values for the folder it is in
 /CHATGPT-DESKTOP-VALUES.txt
