@@ -19,9 +19,9 @@ export function frameOf(all, b) {
 }
 
 /** Read a DWG (Uint8Array): → { file: what the link's record keeps, scene: its linework (see buildScene) }. Throws with a code when it cannot be read. */
-export function parseLink(u8, { scale } = {}) {
+export function parseLink(u8, { scale, layers, keepOff } = {}) { // `layers`: what the link shows where that differs from the file, so that a hidden layer that was switched on is read
   const r = readDWGdb(u8); if (!r.ok) throw Object.assign(new Error(r.error), { code: r.code || "bad_arg" });
-  const unit = scale ?? UNIT_M[r.units] ?? 1, s = buildScene(r.db, { xrefs: r.xrefs, unit, total: r.total }), hash = print(u8);
+  const unit = scale ?? UNIT_M[r.units] ?? 1, s = buildScene(r.db, { xrefs: r.xrefs, unit, total: r.total, layers, ...(keepOff != null ? { keepOff } : {}) }), hash = print(u8);
   const f = frameOf(s.layers, s.box), H = r.db.header || {}, lo = H.EXTMIN, hi = H.EXTMAX, saved = lo && hi && [lo.x, lo.y, hi.x, hi.y].every((v) => Number.isFinite(v) && Math.abs(v) < 1e19) && hi.x >= lo.x && hi.y >= lo.y ? [lo.x, lo.y, hi.x, hi.y] : null; // the extents the CAD program wrote when it saved
-  return { scene: s, file: { hash, bytes: u8.length, version: r.version, units: r.units, entities: s.entities, segments: s.segments, box: s.box, thawed: s.thawed, saved, view: f.view, middle: f.middle, nested: s.nested, not_shown: s.not_shown } };
+  return { scene: s, file: { hash, bytes: u8.length, version: r.version, units: r.units, entities: s.entities, segments: s.segments, lines: s.lines, lines_on: s.lines_on, box: s.box, thawed: s.thawed, saved, view: f.view, middle: f.middle, nested: s.nested, not_shown: s.not_shown } };
 }

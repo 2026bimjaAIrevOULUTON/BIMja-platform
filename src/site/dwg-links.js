@@ -75,13 +75,15 @@ function report(bus, l, full) {
   const lv = s ? levelsOf(bus, l) : null, m2 = (z) => z.toFixed(2); if (lv?.mode === "flat" && !lv.set && lv.drawn.share_with_level > 0) warnings.push(`drawn flat on the ground, because ${lv.why}: set levels to drawn to see them (${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m)`);
   if (lv?.mode === "drawn" && (lv.drawn.lowest_m < lv.keep[0] || lv.drawn.highest_m > lv.keep[1])) warnings.push(`levels outside ${m2(lv.keep[0])} to ${m2(lv.keep[1])} m are far from the rest (the drawing has ${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m): those lines are drawn on the ground`);
   if (lv?.drawn.highest_m - lv?.drawn.lowest_m > 1000) warnings.push(`the drawn levels span ${((lv.drawn.highest_m - lv.drawn.lowest_m) / 1000).toFixed(1)} km (${m2(lv.drawn.lowest_m)} to ${m2(lv.drawn.highest_m)} m): some of them cannot be real levels`);
-  const cutAt = Object.keys(f.not_shown).find((k) => k.startsWith("linework beyond")), cutOff = Object.keys(f.not_shown).find((k) => k.startsWith("linework on layers that are off")), no = Object.entries(f.not_shown).filter(([k]) => k !== cutAt && k !== cutOff).map(([k, n]) => `${k} ${n}`);
-  if (cutOff) warnings.push(`the layers that are off or frozen in the file hold more lines than BIMja keeps of them (${cutOff.split("beyond ")[1]}): what is shown is whole, but a layer marked partial is cut when it is switched on`);
-  if (cutAt) warnings.unshift(`INCOMPLETE: the drawing has more lines than BIMja shows of one drawing (${cutAt.replace("linework beyond ", "")}). What comes after them in the file is missing here, so do not check or measure against this drawing as a whole; split it in CAD, or freeze and purge what is not needed, and reload`);
+  const cutAt = Object.keys(f.not_shown).find((k) => k.startsWith("linework beyond")), no = Object.entries(f.not_shown).filter(([k]) => k !== cutAt).map(([k, n]) => `${k} ${n}`);
+  // a large drawing keeps no lines of its hidden layers: one that is switched on has to be read from the file
+  const unread = s ? s.layers.filter((y) => y.held === false && (l.layers[y.name] ?? y.on)).map((y) => y.name) : [];
+  if (unread.length) warnings.push(`${unread.length === 1 ? `layer ${unread[0]} is` : `${unread.length} layers are`} switched on but not read yet: this drawing is large, so the lines of its hidden layers are read from the file when they are wanted. BIMja reads it again by itself where it can reach the file; otherwise press Reload, or send the drawing again with dwg_link and this id`);
+  if (cutAt) warnings.unshift(`INCOMPLETE: the drawing has more lines than BIMja shows of one drawing (${cutAt.replace("linework beyond ", "")}${f.lines_on ? `; its visible layers hold ${f.lines_on.toLocaleString("en")}` : ""}). What comes after them in the file is missing here, so do not check or measure against this drawing as a whole; split it in CAD, or freeze and purge what is not needed, and reload`);
   if (no.length) warnings.push(`not drawn: ${no.join(", ")}`);
   return { id: l.id, name: l.name, ...(l.path ? { path: l.path } : {}), state: !l.loaded ? "unloaded" : s ? "loaded" : "not found", visible: !l.hidden, complete: !cutAt, modified: l.modified || null, auto: l.auto, version: f.version, units: UNIT_NAME[f.units] || "not stated", metres_per_unit: l.scale, coords: l.coords, offset: l.offset, rotation: l.rotation, ...(lv ? { levels: { mode: lv.mode, chosen: lv.set ? "set on the link" : "by BIMja", ...(lv.mode === "drawn" ? { base_m: r3(lv.base), base_from: lv.base_from } : { why: lv.why }), ...lv.drawn } } : {}),
     extents_m: span(b), ...(part ? { extents_all_m: span(f.box) } : {}), ...(f.saved ? { saved_extents_m: span(f.saved), saved_extents_note: "as written in the file when it was last saved; AutoCAD works them out again on opening, so these can be out of date" } : {}),
-    entities: f.entities, lines: f.segments, nested, not_shown: f.not_shown, warnings, ...(full && s ? { layers: s.layers.map((y) => ({ name: y.name, on: l.layers[y.name] ?? y.on, ...(y.frozen ? { frozen: true } : {}), ...(y.partial ? { partial: true } : {}), lines: y.cols.length })) } : {}) };
+    entities: f.entities, lines: f.lines ?? f.segments, ...(cutAt && f.lines_on ? { lines_on_visible_layers: f.lines_on } : {}), nested, not_shown: f.not_shown, warnings, ...(full && s ? { layers: s.layers.map((y) => ({ name: y.name, on: l.layers[y.name] ?? y.on, ...(y.frozen ? { frozen: true } : {}), ...(y.held === false ? { not_read: true } : {}), ...(y.cut ? { cut: true } : {}), lines: y.lines ?? y.cols.length })) } : {}) };
 }
 
 function place(a, l) {
@@ -100,10 +102,10 @@ export function dwg_link(bus, a) {
   const old = a.id ? find(bus, a.id) : null;
   if (!a.file) { // the log keeps what was read, not the file
     if (a.base64 == null) fail("give the DWG as base64"); const bin = atob(a.base64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    a.file = readLink(bus, u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined) }); delete a.base64;
+    a.file = readLink(bus, u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined), layers: old?.layers }); delete a.base64;
   }
   const f = a.file; if (!f.hash) fail("give the DWG as base64");
-  if (!f.segments) fail(fileOf(old).segments ? `${old.name} reads as empty now, so the version already shown stays (is it still being saved?)` : "nothing to show: the model space of this DWG is empty, or the file is damaged");
+  if (!(f.lines ?? f.segments)) fail(fileOf(old).segments ? `${old.name} reads as empty now, so the version already shown stays (is it still being saved?)` : "nothing to show: the model space of this DWG is empty, or the file is damaged");
   const L = (bus.extra.dwgLinks ||= { list: [] }).list, unit = UNIT_M[f.units] ?? 1;
   const l = old || { id: (a.new_id ||= `X${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`), loaded: true, auto: true, layers: {}, offset: [0, 0], rotation: 0, scale: unit, coords: Math.max(Math.abs(f.middle[0]), Math.abs(f.middle[1])) * (a.scale ?? unit) > 20000 ? "map" : "local" };
   l.name = String(a.name || l.name || "drawing.dwg").slice(0, 120); l.modified = a.modified || null; l.file = f; l.loaded = true; if (!l.scale_given) l.scale = unit; place(a, l);

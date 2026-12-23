@@ -54,7 +54,7 @@ export function installSite(bus) {
     if (!bus.readDWG) return void (await reader()); // no page (the MCP server, tests): the command reads it itself
     // In the app the drawing is read off the page's thread, so that the page keeps answering; the command then gets what was read, as it does for a file the person chose.
     try { const bin = atob(a.base64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      const old = a.id ? (bus.extra.dwgLinks?.list || []).find((l) => l.id === a.id) : null, r = await bus.readDWG(u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined) }, String(a.name || old?.name || "drawing.dwg"));
+      const old = a.id ? (bus.extra.dwgLinks?.list || []).find((l) => l.id === a.id) : null, r = await bus.readDWG(u8, { scale: a.scale ?? (old?.scale_given ? old.scale : undefined), layers: old?.layers }, String(a.name || old?.name || "drawing.dwg"));
       K.keepScene(bus, r.file.hash, r.scene); a.file = r.file; delete a.base64;
     } catch { await reader(); /* the command reads it and says what is wrong */ }
   }; wait.dwg_link_set = wait.dwg_unlink = wait.dwg_links = () => loadLinks(); wait.site_plan_import = (a) => (!a?.plan && String(a?.format).toLowerCase() === "dwg" ? reader() : null);
