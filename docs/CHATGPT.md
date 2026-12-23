@@ -16,67 +16,80 @@ This is the route OpenAI documents for a custom MCP server ("Use ChatGPT on the 
 
 It is written for a ChatGPT Enterprise workspace and a user who is not its admin.
 
-**Once, by the admin** (text to send them):
+**Each user, in order:**
 
-> Please set up OpenAI's Secure MCP Tunnel for my account under our company's OpenAI organisation, so that my use
-> of a local tool (BIMja-agent) in ChatGPT falls under our Enterprise workspace.
-> 1. At platform.openai.com/settings/organization/tunnels, in our organisation, create a tunnel named BIMja-agent
->    and associate it with our ChatGPT Enterprise workspace. Or grant my account Tunnels Read and Manage so I can.
-> 2. Grant my account Tunnels Read and Use, so I can run the tunnel and select it in ChatGPT.
-> 3. Give me a runtime API key for tunnel-client from that organisation, or permission to create one.
-> 4. In the ChatGPT workspace, allow my role to add and use custom MCP servers.
-> 5. BIMja's folder runs three programs from my user account, with no admin rights: `node.exe` (Node.js), and
->    OpenAI's `tunnel-client.exe` with `cloudflared.exe` from OpenAI's release. The last two are not signed, so
->    Windows SmartScreen may warn, and a PC that allows only signed programs blocks them until they are allowed.
->
-> The tunnel connects ChatGPT only to a program running on my PC. No port is opened to the internet. What ChatGPT
-> asks and what the tool answers passes through OpenAI.
+1. Get BIMja: `BIMja-windows.zip` from the releases page (nothing to install, `tunnel-client` is inside), or this
+   repository with Node.js 20 or later. With the repository, also download `tunnel-client` (the Windows release
+   archive, not the source code) from the OpenAI Tunnels page and unzip it into a folder named `tunnel-client` next
+   to `START-BIMJA-FOR-CHATGPT.cmd` (Settings names the full path).
+2. Double-click `START-BIMJA-FOR-CHATGPT.cmd` (or `node plugin/chatgpt/connect.mjs`) and leave its window open. It
+   opens BIMja on **Settings, ChatGPT connection**. In a BIMja that is already open on this PC (any localhost
+   port), open Settings and press Look again instead. A second double-click while a start window of the same folder
+   runs only opens BIMja; it starts nothing more.
+3. **Tunnel ID**: on [platform.openai.com/settings/organization/tunnels](https://platform.openai.com/settings/organization/tunnels),
+   the ID of your tunnel (`tunnel_` and 32 letters and digits). One tunnel connects from one PC at a time, so each
+   PC in use needs its own tunnel ID.
+4. **Tunnel key** (OpenAI calls it a runtime API key): on
+   [platform.openai.com/settings/organization/api-keys](https://platform.openai.com/settings/organization/api-keys),
+   in the same organisation, create a new secret key, choose **Restricted**, set Tunnels to **Read** and **Use**
+   (not All, and not an admin key), and copy it. Your account also needs Read and Use on that tunnel. Keep the key
+   to yourself.
+5. In Settings: paste the tunnel ID, type the tunnel key, choose where ChatGPT works, press Connect. **This
+   window**: ChatGPT can read and change the project open in the window where Connect was pressed, and no other
+   window; the window shows "ChatGPT connected to this window" with a Disconnect button, and a reload keeps it. **A
+   new, empty BIMja window**: this window stays private. Nothing is chosen for you. The key goes only to the start
+   window on this PC (over 127.0.0.1), is handed to `tunnel-client` in its environment, and is not saved anywhere:
+   not in the browser, not in the project, not on disk, so it is typed again next time. The tunnel ID is
+   remembered. Leave the start window open; close it, or press Disconnect, to disconnect.
+6. Read the state. **Connected** means the tunnel program reports that it reached OpenAI with this tunnel ID and
+   key. **Started, but not connected to OpenAI** comes with the reason in plain words: the key was refused (401),
+   the key or account lacks Read and Use on this tunnel (403), the tunnel ID is not known for this key (404), the
+   company proxy asks for a sign-in, or api.openai.com cannot be reached. If Windows does not let
+   `tunnel-client.exe` start, the section says that, and that the key was not used.
+7. In ChatGPT: [chatgpt.com/plugins](https://chatgpt.com/plugins), the plus button, Add custom MCP server. Name:
+   **BIMja-agent**. Connection: Tunnel, then pick the tunnel or paste its ID. Authentication: No authentication.
+   Tick "I understand and want to continue", press Create as a plugin, then install the plugin.
+8. In a new chat type `@`, choose BIMja-agent, and ask.
+
+**When something is missing, an admin is needed.** The tunnel is not offered in ChatGPT, the Tunnels page shows no
+associated workspace for it (the "Associated workspaces" column is empty or says None), or "Add custom MCP server"
+is not there. `plugin/chatgpt/ADMIN-REQUEST.txt` (in the zip: `ADMIN-REQUEST.txt`) is the text to send. It has
+three parts, because three people may be involved: the owner or admin of the company's OpenAI Platform
+organisation (a tunnel associated with the ChatGPT workspace, Tunnels Read and Use, a Restricted key), the admin
+of the ChatGPT workspace (custom MCP servers for your role), and IT (allow `tunnel-client.exe`, which is not
+code-signed, and let it reach api.openai.com on port 443).
 
 A tunnel in a personal OpenAI organisation is not under the company's workspace: OpenAI links a tunnel to a
-workspace only when it has verified that the organisation and the workspace belong together. A grant can take 30
-minutes to arrive. One tunnel connects from one PC at a time, so each user's PC needs its own tunnel ID.
+workspace only when it has verified that the organisation and the workspace belong together. An account that may
+manage tunnels can add the workspace itself when that link exists; otherwise the organisation's owner does it. A
+new role can take some minutes to apply.
 
-If the Tunnels page shows no associated workspace for your tunnel (the "Associated workspaces" column is empty or
-says None), the tunnel is not linked to your company's ChatGPT workspace, and ChatGPT there will not reach BIMja
-through it. You cannot link it yourself: the admin of the company's OpenAI organisation creates or links a tunnel
-for you (item 1 of the request above).
+**What the start window does for the tunnel program** (checked with tunnel-client 0.0.23, see "What was run"):
 
-**Each user:**
+- `tunnel-client` serves a small health page of its own, by default on 127.0.0.1:8080, and stops when that port is
+  taken. The start window gives it a free local port, and reads that page to know whether OpenAI was reached.
+- `tunnel-client` does not read the Windows proxy settings. The start window asks Windows which proxy this user
+  has for api.openai.com (a fixed proxy, an automatic proxy script or automatic detection) and hands it to that
+  program alone. No Windows setting is changed and the proxy is never gone around. The address is not shown or
+  logged. A proxy already set as `HTTPS_PROXY` is left as it is. If Windows uses an automatic script that cannot be
+  read on a locked-down PC, the section says so. A proxy that asks for a separate sign-in cannot be passed.
+- An earlier profile (another tunnel ID, another window choice) is replaced at each Connect, not reused.
+- `cloudflared`, which OpenAI's release archive also carries, is not started on this route (stdio command, long
+  polling to api.openai.com) and is left out of the zip.
 
-1. Have your tunnel ID (`tunnel_...`) and your runtime key from the admin. Keep the key to yourself.
-2. Get BIMja: `BIMja-windows.zip` from the releases page (nothing to install, `tunnel-client` is inside; skip
-   step 3), or this repository with Node.js 20 or later.
-3. Download `tunnel-client` (the Windows release archive, not the source code) from the OpenAI Tunnels page and unzip
-   it into a folder named `tunnel-client` next to `START-BIMJA-FOR-CHATGPT.cmd` (Settings names the full path). One
-   tunnel can be connected from one PC at a time, so each PC in use needs its own tunnel ID.
-4. Double-click `START-BIMJA-FOR-CHATGPT.cmd` in the BIMja platform folder (or `node plugin/chatgpt/connect.mjs`).
-   It installs the packages the first time and opens BIMja on **Settings, ChatGPT connection**. In a BIMja that is
-   already open on this PC (any localhost port), open Settings and press Look again instead. Paste the tunnel ID,
-   type the tunnel key, choose where ChatGPT works, press Connect. **This window**: ChatGPT can read and change the
-   project open in the window where Connect was pressed, and no other window; the window shows "ChatGPT connected to
-   this window" with a Disconnect button, and a reload keeps it. **A new, empty BIMja window**: this window stays
-   private. Nothing is chosen for you. The section shows Connected and the next step. The key goes only to the
-   start window on this PC (over 127.0.0.1), is handed to `tunnel-client` in its environment, and is not saved
-   anywhere: not in the browser, not in the project, not on disk, so it is typed again next time. The tunnel ID
-   is remembered. Leave the start window open; close it, or press Disconnect, to disconnect. When the start window
-   is not running, the section says so and names the file to start.
-
-   Without the app, in PowerShell: `npm ci` once, `node plugin\chatgpt\start.mjs --check` (reports only), then
-   `node plugin\chatgpt\start.mjs` (asks for the ID, a "yes", and the key typed hidden). Both ways run OpenAI's
-   three commands in order: `tunnel-client init --sample sample_mcp_stdio_local --profile bimja-agent --tunnel-id
-   <id> --mcp-command "<node> <gateway.mjs>"`, `tunnel-client doctor --profile bimja-agent --explain`,
-   `tunnel-client run --profile bimja-agent`.
-5. In ChatGPT: chatgpt.com/plugins, the plus button, Add custom MCP server, name it **BIMja-agent**, Connection:
-   Tunnel, pick the tunnel or paste its ID, authentication: No authentication, accept the warning, Create as a
-   plugin, then install it. If "Add custom MCP server" is missing, the workspace has not allowed it for your role.
-6. In a new chat type `@`, choose BIMja-agent, and ask.
+Without the app, in PowerShell: `npm ci` once, `node plugin\chatgpt\start.mjs --check` (reports only), then
+`node plugin\chatgpt\start.mjs` (asks for the ID, a "yes", and the key typed hidden). Both ways run OpenAI's three
+commands in order: `tunnel-client init --force --sample sample_mcp_stdio_local --profile bimja-agent --tunnel-id
+<id> --mcp-command "<node> <gateway.mjs>"`, `tunnel-client doctor --profile bimja-agent --explain`,
+`tunnel-client run --profile bimja-agent`.
 
 ### A folder for a PC with nothing installed
 
 `node scripts/pack-office.mjs --out <folder outside the repository> --node --tunnel-client <unzipped release folder>`
 writes a folder that needs no GitHub, npm or installed Node.js: the built app, the connection, Node.js in
 `tools\node` (`--node`, on Windows the one running the script) and OpenAI's `tunnel-client` with its LICENSE and
-NOTICE (`--tunnel-client`; Apache 2.0, refused without the licence file). On the other PC: unzip, double-click
+NOTICE (`--tunnel-client`; Apache 2.0, refused without the licence file; `cloudflared` is left out), with
+`README-FIRST.txt` (the first run, in order) and `ADMIN-REQUEST.txt`. On the other PC: unzip, double-click
 `START-BIMJA-FOR-CHATGPT.cmd`; the start window serves the app at `http://localhost:5173/` to that PC only. If
 another program, or another copy of BIMja, already answers there, it is not used: the start window takes the next
 free port and says so. Settings can be open in several BIMja windows at once; each shows the state and each can
@@ -92,7 +105,12 @@ until it is published on the Releases page.
 
 **Start at sign-in.** Settings, ChatGPT connection has a tick box, off by default: "Start BIMja's start window when I
 sign in to Windows". It puts one small file in the user's own Startup folder (no admin) and removes it when
-unticked. The tunnel key is still typed at each Connect, so ChatGPT reaches the PC only after that.
+unticked. The tunnel key is still typed at each Connect, so ChatGPT reaches the PC only after that. At sign-in the
+start window starts minimised and opens no browser tab: open the address it serves (usually
+`http://localhost:5173/`). The box shows ticked only when the file names this folder; a file left by a moved
+folder or a second copy is named instead. A folder whose path has `%`, `&`, `^`, `!` or a letter outside plain
+English is refused with that reason, because a Windows start file cannot carry it. To remove the file by hand:
+Windows key + R, `shell:startup`, delete `BIMja ChatGPT connection.cmd`.
 
 ## Route 2: the ChatGPT desktop app, local, no tunnel
 
@@ -167,6 +185,17 @@ it then works in a separate workspace folder, paths outside it are refused, and 
   was read and changed in the window where Connect was pressed, a second BIMja tab stayed unconnected, no tab was
   opened, a reload stayed connected, and after Disconnect the call was refused. The same from a packed folder
   outside the repository (`node tests/office-pack.mjs` checks the folder itself).
-- Not run: the Windows package workflow (it can be started only once it is on the main branch), and the start at
-  sign-in on a real Windows sign-in (the file it writes is checked by `tests/chatgpt-connect.mjs`).
-- Not run: ChatGPT on the web, the ChatGPT desktop app, OpenAI's `tunnel-client`, anything on Windows.
+- OpenAI's `tunnel-client` 0.0.23 itself, on Linux, without a key and without OpenAI (a stand-in for its control
+  plane and a stand-in proxy on this computer): it stops when port 8080 is taken and starts on the free port it is
+  given; it uses a proxy handed to it as `TUNNEL_CLIENT_HTTP_PROXY`; its health page reports cloudflared as
+  disabled and it runs without that file; `init` keeps an earlier profile unless `--force` is given; a command with
+  spaces and brackets in its paths arrives whole. Through the start window and the Settings section in Chromium,
+  from a packed folder: Connected when the control plane accepts, and the plain reason when it answers 401, 403 or
+  404 or when a proxy asks for a sign-in; no key and no proxy name or password on screen; a second start of the
+  same folder only opens BIMja; a page opened with the link of a start window that is gone finds the running one.
+- `node tests/chatgpt-proxy.mjs`: which proxy is found from Windows' answers, played in the test (fixed proxy,
+  per-protocol list, exceptions, an automatic script answered by Windows, an unreadable script, a proxy set by hand).
+- Not run: the Windows package workflow (it can be started only once it is on the main branch); the start at
+  sign-in on a real Windows sign-in; reading the proxy on a real Windows PC behind a company proxy (the question
+  put to Windows is written but its answers were played in the test); `tunnel-client.exe` on Windows.
+- Not run: ChatGPT on the web, the ChatGPT desktop app, a real tunnel key against OpenAI.

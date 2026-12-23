@@ -38,19 +38,15 @@ jobs:
           $ErrorActionPreference = "Stop"
           if ($env:TC_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "The tag must look like v0.0.23" }
           $dl = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\tc-download"
-          # The release also has "runtime" archives for the same system: name the full client's archive exactly, and its list of third-party licences.
-          $zip = "tunnel-client-$($env:TC_TAG)-windows-amd64.zip"; $third = "tunnel-client-$($env:TC_TAG)-windows-amd64-licenses.txt"
-          gh release download $env:TC_TAG --repo openai/tunnel-client --dir $dl --pattern $zip --pattern $third --pattern "SHA256SUMS.txt"
+          # The release also has "runtime" archives for the same system: name the full client's archive exactly.
+          $zip = "tunnel-client-$($env:TC_TAG)-windows-amd64.zip"
+          gh release download $env:TC_TAG --repo openai/tunnel-client --dir $dl --pattern $zip --pattern "SHA256SUMS.txt"
           if (-not (Test-Path "$dl\$zip")) { throw "The release $env:TC_TAG has no $zip" }
           $sums = @{}; Get-Content "$dl\SHA256SUMS.txt" | ForEach-Object { $p = $_.Trim() -split "\s+", 2; if ($p.Count -eq 2) { $sums[$p[1].TrimStart("*")] = $p[0].ToLower() } }
-          foreach ($f in @($zip, $third)) {
-            if (-not (Test-Path "$dl\$f")) { continue }
-            if (-not $sums[$f] -or $sums[$f] -ne (Get-FileHash "$dl\$f" -Algorithm SHA256).Hash.ToLower()) { throw "$f does not match the release's SHA256SUMS.txt" }
-          }
+          if (-not $sums[$zip] -or $sums[$zip] -ne (Get-FileHash "$dl\$zip" -Algorithm SHA256).Hash.ToLower()) { throw "$zip does not match the release's SHA256SUMS.txt" }
           Expand-Archive "$dl\$zip" "$env:RUNNER_TEMP\tc"
           $exe = Get-ChildItem "$env:RUNNER_TEMP\tc" -Recurse -Filter tunnel-client.exe | Select-Object -First 1
           if (-not $exe) { throw "The archive holds no tunnel-client.exe" }
-          if (Test-Path "$dl\$third") { Copy-Item "$dl\$third" (Join-Path $exe.DirectoryName "THIRD-PARTY-LICENSES.txt") }
           "TC_DIR=$($exe.DirectoryName)" >> $env:GITHUB_ENV; "$zip checked"; Get-ChildItem $exe.DirectoryName | Select-Object Name, Length
       - name: Pack (the script refuses tunnel-client without its LICENSE file)
         run: node scripts/pack-office.mjs --out "$env:RUNNER_TEMP\BIMja" --node "$env:RUNNER_TEMP\node\node.exe" --tunnel-client "$env:TC_DIR"

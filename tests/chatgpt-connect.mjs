@@ -4,7 +4,7 @@
 // the panel is shown, and Disconnect stops it. Then the choice of window: with "This window" the gateway behind the
 // tunnel works in the window where Connect was pressed and in no other, opens no browser, and the address file is removed.
 import { spawn } from "node:child_process"; import assert from "assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 if (process.platform === "win32") { console.log("ok chatgpt-connect: skipped on Windows (the stand-in tunnel program is a script)"); process.exit(0); }
 const REPO = fileURLToPath(new URL("..", import.meta.url)), tmp = mkdtempSync(join(tmpdir(), "bimja-cg-")), cfg = join(tmp, "chatgpt.json"), rec = join(tmp, "calls.txt"), KEY = "sk-test-NOT-A-REAL-KEY-123";
@@ -12,8 +12,15 @@ const fake = join(tmp, "tunnel-client"), opened = join(tmp, "browser"), linkFile
 writeFileSync(opened, `#!/bin/sh\necho "$1" >> ${join(tmp, "opened.txt")}\n`, { mode: 0o755 }); // stands in for the browser: nothing may be opened
 writeFileSync(fake, `#!/usr/bin/env node
 const a = process.argv.slice(2), k = process.env.CONTROL_PLANE_API_KEY || "";
-require("fs").appendFileSync(${JSON.stringify(rec)}, JSON.stringify({ a, k: !!k }) + "\\n");
-if (a[0] === "doctor" && k === "bad") { console.error("401 unauthorized for key " + k); process.exit(1); }
+require("fs").appendFileSync(${JSON.stringify(rec)}, JSON.stringify({ a, k: !!k, health: process.env.HEALTH_LISTEN_ADDR || "", proxy: process.env.TUNNEL_CLIENT_HTTP_PROXY || "" }) + "\\n");
+if (a[0] === "doctor" && k === "bad") { console.log("CHECK health_listener          FAIL listen tcp: no, says the stand-in for key " + k + "\\nRESULT fail\\nFAILED_CHECKS health_listener"); process.exit(1); }
+if (a[0] === "run") { // tunnel-client's own health page, as 0.0.23 serves it: what it reports about its link to OpenAI
+  const refused = k === "sk-refused-by-openai", cp = refused ? { status: "degraded", state: "backoff", reason_code: "http_error", details: { consecutive_failures: 3, http_status: 401 } } : { status: "ok", state: "polling", details: { consecutive_failures: 0 } };
+  const [host, port] = (process.env.HEALTH_LISTEN_ADDR || "127.0.0.1:8080").split(":");
+  require("http").createServer((q, r) => { r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ live: true, ready: true, components: { cloudflared: { status: "disabled" }, "control-plane": cp } })); }).listen(Number(port), host);
+  console.log(JSON.stringify({ level: "INFO", msg: "provided", stacktrace: { 0: "start-up detail nobody needs to read" } }));
+  console.log(JSON.stringify(refused ? { level: "WARN", msg: "tunnel metadata fetch failed", error: "unexpected metadata status 401: invalid_api_key", proxy_url: "http://bob:hunter2@proxy.example:8080" } : { level: "INFO", msg: "tunnel metadata fetched", name: "stand-in" }));
+}
 if (a[0] === "init") require("fs").writeFileSync(${JSON.stringify(join(tmp, "mcp-command.txt"))}, a[a.indexOf("--mcp-command") + 1]);
 if (a[0] === "run" && process.env.FAKE_RUN_MCP) { // plays ChatGPT's side: starts the MCP command and calls a tool when asked to
   const fs = require("fs"), c = require("child_process").spawn(fs.readFileSync(${JSON.stringify(join(tmp, "mcp-command.txt"))}, "utf8"), { shell: true, stdio: ["pipe", "pipe", "inherit"] });
@@ -28,11 +35,20 @@ if (a[0] === "run") { const half = Math.floor(k.length / 2); process.stdout.writ
 // The app's address in this test: a stand-in page, so nothing is started and a new, empty window has somewhere to open.
 const { createServer } = await import("node:http"); const appServer = createServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html><title>BIMja: stand-in</title>"); });
 await new Promise((r) => appServer.listen(0, "127.0.0.1", r)); const APP = `http://127.0.0.1:${appServer.address().port}`;
-const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open", "--port", "0", "--app", `${APP}/`], { env: { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake, FAKE_RUN_MCP: "1", BIMJA_BROWSER: opened, BIMJA_STARTUP_DIR: join(tmp, "Startup") }, stdio: ["ignore", "ignore", "pipe"] });
+const usual = await new Promise((r) => { const t = createServer(); t.listen(0, "127.0.0.1", () => { const n = t.address().port; t.close(() => r(n)); }); });
+const penv = { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake, FAKE_RUN_MCP: "1", BIMJA_BROWSER: opened, BIMJA_STARTUP_DIR: join(tmp, "Startup") };
+for (const k of ["HTTPS_PROXY", "https_proxy", "TUNNEL_CLIENT_HTTP_PROXY"]) delete penv[k]; // a proxy set for this shell is a case of its own, below
+const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open", "--port", String(usual), "--app", `${APP}/`], { env: penv, stdio: ["ignore", "ignore", "pipe"] });
 let err = ""; p.stderr.on("data", (d) => { err += d; });
 const until = async (f, what, ms = 15000) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`timed out: ${what}\n${err}`); await new Promise((r) => setTimeout(r, 50)); } };
 try {
   const link = await until(() => /#chatgpt=(ws:\/\/127\.0\.0\.1:\d+\/[\w-]+)/.exec(err)?.[1], "the private link");
+  assert.ok(!/BIMja opens/.test(err) && err.includes(`Open ${APP}/ in the browser`), "started without a tab, the window does not say that BIMja opens");
+  // A second double-click on the start file of this folder: it finds the running start window, opens BIMja there and starts nothing more.
+  const again = await new Promise((r) => { const c = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--port", String(usual), "--app", `${APP}/`], { env: penv, stdio: ["ignore", "ignore", "pipe"] }); let e = ""; c.stderr.on("data", (d) => { e += d; }); c.on("close", (code) => r({ code, e })); });
+  assert.equal(again.code, 0); assert.match(again.e, /already running/);
+  assert.equal((await until(() => existsSync(join(tmp, "opened.txt")) && readFileSync(join(tmp, "opened.txt"), "utf8").trim(), "the second start opens BIMja")), `${APP}/#chatgpt=ws://127.0.0.1:${usual}/pair`, "at the running window's address");
+  rmSync(join(tmp, "opened.txt"));
   const refused = (url, origin) => new Promise((r) => { const w = new WebSocket(url, { origin }); w.on("open", () => { w.close(); r(false); }); w.on("error", () => r(true)); });
   assert.equal(await refused(link, "https://evil.example"), true, "another site is refused");
   assert.equal(await refused(link.replace(/[\w-]+$/, "wrongtoken"), "http://localhost:5173"), true, "a wrong token is refused");
@@ -47,15 +63,25 @@ try {
   const auto = join(tmp, "Startup", "BIMja ChatGPT connection.cmd"); assert.equal(st.autostart, false); assert.equal(st.canAutostart, true); assert.ok(!existsSync(auto), "nothing starts at sign-in by default");
   say({ type: "cg.autostart", on: true }); await until(() => st.autostart, "start at sign-in on");
   const autoText = readFileSync(auto, "utf8"); assert.match(autoText, /start "BIMja" \/min ".*START-BIMJA-FOR-CHATGPT\.cmd" --no-open/); assert.ok(!/tunnel_|sk-|KEY/i.test(autoText), "no key or tunnel ID in it");
+  assert.ok(st.log.some((l) => /minimised and with no browser tab/.test(l) && l.includes(`${APP}/`)), "it says what happens at sign-in and which address to open");
   say({ type: "cg.autostart", on: false }); await until(() => !st.autostart, "start at sign-in off"); assert.ok(!existsSync(auto));
-  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: KEY }); await until(() => st.state === "failed" && /Choose where/.test(st.log.join(" ")), "no window chosen is refused"); assert.ok(!existsSync(rec), "nothing was run without a choice of window");
+  // A file left by a moved folder or a second copy names another place: the box is not shown ticked, and the place is said.
+  mkdirSync(join(tmp, "Startup"), { recursive: true }); writeFileSync(auto, '@echo off\r\nif exist "D:\\Old\\START-BIMJA-FOR-CHATGPT.cmd" start "BIMja" /min "D:\\Old\\START-BIMJA-FOR-CHATGPT.cmd" --no-open\r\n');
+  say({ type: "cg.status" }); await until(() => st.autostartOther, "a file for another folder is told apart"); assert.equal(st.autostart, false); assert.equal(st.autostartOther, "D:\\Old\\START-BIMJA-FOR-CHATGPT.cmd"); rmSync(auto);
+  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: KEY }); await until(() => st.state === "failed" && /Choose where/.test(st.log.join(" ")), "no window chosen is refused"); assert.ok(!existsSync(rec), "nothing was run without a choice of window");
   say({ type: "cg.connect", tunnelId: "nonsense", key: KEY, target: "empty" }); await until(() => st.state === "failed", "a wrong ID is refused"); assert.ok(!existsSync(rec), "nothing was run for a wrong ID");
-  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: "bad", target: "window" }); await until(() => st.state === "failed" && /401|403/.test(st.log.join(" ")), "a failed check is reported");
+  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: "bad", target: "window" }); await until(() => st.state === "failed" && /own check on this PC failed/.test(st.log.join(" ")), "a failed check is reported");
+  assert.ok(/FAIL/.test(st.log.join(" ")) && !/401|403/.test(st.log.join(" ")), "with the check that failed, and without blaming the key: this check never asks OpenAI");
   assert.ok(!st.log.join(" ").includes("key bad"), "the key is blanked out of the program's output");
+  // Windows (or an antivirus) does not let the program start: said as that, not as a wrong key.
+  chmodSync(fake, 0o644); say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: KEY, target: "empty" });
+  await until(() => st.state === "failed" && /did not let tunnel-client start/.test(st.log.join(" ")), "a blocked program is said to be blocked"); assert.ok(!/401|403/.test(st.log.join(" "))); chmodSync(fake, 0o755);
   assert.ok(!existsSync(linkFile) && !handed, "a failed check leaves no address behind and hands none out");
   writeFileSync(rec, "");
-  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: KEY, target: "empty" }); await until(() => st.state === "running", "running");
+  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: KEY, target: "empty" }); await until(() => st.state === "running", "running");
   assert.equal(st.target, "empty"); assert.ok(!existsSync(linkFile) && !handed, "a new, empty window: no address is handed to this one");
+  await until(() => st.reach?.state === "ok", "what the tunnel program reports about its link to OpenAI reaches the panel");
+  assert.ok(!st.log.join(" ").includes("start-up detail"), "its start-up detail is not shown");
   await until(() => st.log.some((l) => l.includes("connected with")), "the program's output reaches the panel");
   // A new, empty window: at ChatGPT's first call the gateway opens BIMja at this copy's own address with a one-time link, and works there.
   writeFileSync(join(tmp, "ask"), "");
@@ -67,14 +93,22 @@ try {
   assert.ok(!seen.join("").includes(KEY.slice(0, 8)) && !seen.join("").includes(KEY.slice(-8)), "a key printed in two pieces is blanked too");
   const calls = readFileSync(rec, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.deepEqual(calls.map((c) => c.a[0]), ["init", "doctor", "run"]); assert.ok(calls.every((c) => c.k)); assert.deepEqual(calls[2].a, ["run", "--profile", "bimja-agent"]);
+  assert.ok(calls[0].a.includes("--force"), "an earlier profile (another tunnel ID or window choice) is replaced, not reused");
+  assert.ok(calls.every((c) => /^127\.0\.0\.1:\d+$/.test(c.health) && c.health !== "127.0.0.1:8080" && c.health === calls[0].health), "the tunnel program gets a free local port of its own, not 8080");
+  assert.ok(calls.every((c) => !c.proxy), "no proxy is handed over where none is set");
   assert.ok(calls[0].a.some((x) => x.includes("gateway.mjs")) && !JSON.stringify(calls).includes(KEY), "the key is never an argument");
-  const kept = readFileSync(cfg, "utf8"); assert.ok(kept.includes("tunnel_0123456789abcdef") && !kept.includes(KEY), "the ID is remembered, the key is not");
+  const kept = readFileSync(cfg, "utf8"); assert.ok(kept.includes("tunnel_0123456789abcdef0123456789abcdef") && !kept.includes(KEY), "the ID is remembered, the key is not");
   assert.ok(!seen.join("").includes(KEY), "the key never comes back to the page");
   say({ type: "cg.stop" }); await until(() => st.state === "idle", "disconnected");
+  // The program runs, but OpenAI refuses the key: the panel says so, in plain words, and no name or password of a proxy is shown.
+  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: "sk-refused-by-openai", target: "empty" });
+  await until(() => st.state === "running" && st.reach?.state === "bad", "a refused key is reported while the program runs"); assert.match(st.reach.text, /refused the tunnel key \(401\)/);
+  assert.ok(st.log.some((l) => /tunnel metadata fetch failed/.test(l)) && !JSON.stringify(st).includes("hunter2") && !JSON.stringify(st).includes("proxy.example"), "its warning is shown without the proxy's address or password");
+  say({ type: "cg.stop" }); await until(() => st.state === "idle", "disconnected again");
 
   // ---------- "This window": the gateway works in the window where Connect was pressed ----------
   writeFileSync(rec, "");
-  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: KEY, target: "window" }); await until(() => st.state === "running" && handed, "running, address handed to the window");
+  say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef0123456789abcdef", key: KEY, target: "window" }); await until(() => st.state === "running" && handed, "running, address handed to the window");
   assert.equal(st.target, "window"); assert.equal(st.window, "http://localhost:5173"); assert.equal(st.here, true);
   // Settings open in a second BIMja window: the first keeps its connection to the start window, and both see the state.
   const ws2 = new WebSocket(pair, { origin: "http://localhost:5274" }); let st2 = null, handed2 = false; ws2.on("message", (b) => { const m = JSON.parse(b); if (m.type === "cg.link") handed2 = true; else st2 = m.status; });
@@ -105,5 +139,6 @@ try {
   assert.match(readFileSync(join(REPO, "src", "app", "layout-ui.js"), "utf8"), /import\("\.\/chatgpt-connect\.js"\)/, "the section is loaded on demand only");
   assert.ok(!/^import .*chatgpt-connect/m.test(readFileSync(join(REPO, "src", "main.js"), "utf8") + readFileSync(join(REPO, "src", "app", "layout-ui.js"), "utf8")), "never part of the first load");
   assert.match(readFileSync(join(REPO, "index.html"), "utf8"), /<h4>ChatGPT connection<\/h4>\s*<div id="setChatgpt">/, "Settings has the ChatGPT connection section");
-  console.log("ok chatgpt-connect: private link only, tunnel program run in order, ID remembered, key never saved, shown or passed as an argument, disconnect stops it; a chosen window alone is driven, no other is opened; a new, empty window opens at this copy's address; Settings in two windows both work");
+  assert.match(page, /No authentication/, "the next steps name the authentication choice"); assert.match(page, /Restricted/, "and how the tunnel key is made");
+  console.log("ok chatgpt-connect: private link only, tunnel program run in order on a free port, ID remembered, key never saved, shown or passed as an argument, disconnect stops it; a refused key, a failed check and a blocked program are told apart; a chosen window alone is driven, no other is opened; a new, empty window opens at this copy's address; Settings in two windows both work; one start window per folder");
 } finally { p.kill(); appServer.close(); appServer.closeAllConnections?.(); }

@@ -14,12 +14,13 @@
 // With no node_modules/vite (an unzipped package) the built app in dist/ is served from here, on 127.0.0.1 only.
 // A web page cannot start a program, which is why this companion exists; the terminal route (start.mjs) still works.
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { systemProxy } from "./win-proxy.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = resolve(HERE, "..", "..");
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : true; };
@@ -29,7 +30,7 @@ const PORT = Number(opt("port", process.env.BIMJA_CHATGPT_PORT || 47616)), WIN =
 // Who may connect: BIMja opened from this PC (localhost, any port) or from the BIMja website. A browser sets Origin itself, so another site cannot pass.
 const allowed = (origin) => { try { const u = new URL(origin); return (u.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(u.hostname)) || origin === "https://2026bimjaairevouluton.github.io" || origin === new URL(APP).origin; } catch { return false; } };
 const log = (m) => process.stderr.write(`[bimja-chatgpt] ${m}\n`);
-const ID = /^tunnel_[0-9a-zA-Z]{8,}$/, PROFILE = "bimja-agent";
+const ID = /^tunnel_([0-9a-z]{4}_)?[0-9a-z]{32}$/, PROFILE = "bimja-agent"; // the shape tunnel-client itself accepts
 const LINK_FILE = join(dirname(FILE), "chatgpt-link.json");
 const TC_FOLDER = join(REPO, "tunnel-client"); // where the person is told to put OpenAI's program: next to the start file
 const settings = () => { try { return JSON.parse(readFileSync(FILE, "utf8")); } catch { return {}; } };
@@ -46,12 +47,19 @@ function findTunnel() {
 // folder (no admin) that starts the start file minimised, without opening a browser tab. The key is still typed at each Connect.
 const STARTUP = process.env.BIMJA_STARTUP_DIR || (WIN && process.env.APPDATA ? join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Startup") : "");
 const AUTO = STARTUP ? join(STARTUP, "BIMja ChatGPT connection.cmd") : "", START_FILE = join(REPO, "START-BIMJA-FOR-CHATGPT.cmd");
-const autostart = () => !!AUTO && existsSync(AUTO);
+// The file counts as "on" only when it names this folder: a moved folder or a second copy leaves a file that points elsewhere.
+const autoFile = () => { try { return readFileSync(AUTO, "utf8"); } catch { return ""; } };
+const autostart = () => !!AUTO && autoFile().includes(`"${START_FILE}"`);
+const autostartOther = () => { if (!AUTO || autostart()) return ""; const t = autoFile(); return t ? (/\/min "([^"]+)"/.exec(t) || [])[1] || "another folder" : ""; };
+// A start file is plain text read by cmd.exe: a percent sign, an ampersand, a caret, an exclamation mark or a letter outside plain English in the path is read wrongly there.
+const awkward = (path) => /[%&^!]|[^\x20-\x7e]/.test(path);
 function setAutostart(on) {
   if (!AUTO) return note("Starting at sign-in is available on Windows only.");
-  try { if (!on) rmSync(AUTO, { force: true }); else { if (!existsSync(START_FILE)) return note(`${START_FILE} was not found.`); mkdirSync(STARTUP, { recursive: true });
+  try { if (!on) rmSync(AUTO, { force: true }); else { if (!existsSync(START_FILE)) return note(`${START_FILE} was not found.`);
+      if (awkward(START_FILE)) return note("Start at sign-in was not set: this folder's path has a character that a Windows start file cannot carry (%, &, ^, ! or a letter outside plain English). Move the BIMja folder to a plain path such as C:\\BIMja and tick again.");
+      mkdirSync(STARTUP, { recursive: true });
       writeFileSync(AUTO, `@echo off\r\nrem BIMja: starts the ChatGPT connection's start window at sign-in. Untick it in BIMja (Settings, ChatGPT connection) or delete this file.\r\nif exist "${START_FILE}" start "BIMja" /min "${START_FILE}" --no-open\r\n`); }
-    note(on ? "BIMja's start window will start when you sign in to Windows. The tunnel key is still typed at each Connect." : "BIMja's start window no longer starts at sign-in."); }
+    note(on ? `At your next Windows sign-in BIMja's start window starts by itself, minimised and with no browser tab: open ${APP} then. The tunnel key is still typed at each Connect.` : "BIMja's start window no longer starts at sign-in."); }
   catch (e) { note(`Could not change the start at sign-in: ${e.message}`); }
 }
 
@@ -60,9 +68,42 @@ let child = null, state = "idle", lines = [], secret = "", target = "", chosen =
 const freePort = () => new Promise((res, rej) => { const s = createServer(); s.once("error", rej); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
 const forget = () => { chosen = null; target = ""; try { rmSync(LINK_FILE, { force: true }); } catch { /* gone */ } };
 const hand = () => { if (chosen && state === "running" && tabs.has(chosen.sock)) try { chosen.sock.send(JSON.stringify({ type: "cg.link", url: chosen.url })); } catch { /* closed */ } };
-const clean = (s) => (secret ? String(s).split(secret).join("•••") : String(s));
-const note = (s) => { for (const l of clean(s).split(/\r?\n/)) if (l.trim()) { lines.push(l.slice(0, 400)); if (lines.length > 60) lines.shift(); } push(); };
-const status = (sock) => ({ autostart: autostart(), canAutostart: !!AUTO, state, target, window: chosen?.origin || "", here: !!chosen && chosen.sock === sock, tunnelId: settings().tunnelId || "", tunnelClient: !!findTunnel(), tunnelClientFolder: TC_FOLDER, packages: existsSync(join(REPO, "node_modules", "ws")), log: lines.slice(-12) });
+// Never shown or kept: the key, and a name and password inside any address (a proxy set by hand can carry them).
+const clean = (s) => (secret ? String(s).split(secret).join("•••") : String(s)).replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@"']+@/gi, "$1•••@").replace(/("proxy_url":")[^"]*/g, "$1•••");
+const note = (s) => { for (const l of clean(s).split(/\r?\n/)) if (l.trim() && l !== lines[lines.length - 1]) { lines.push(l.slice(0, 400)); if (lines.length > 60) lines.shift(); } push(); };
+// A started tunnel program is not yet a working tunnel. What it reports about its own link to OpenAI (its local health page and its
+// log) is passed on in plain words: { state: "wait" | "ok" | "bad", text }. null: it reports nothing (then only "running" is known).
+let reach = null, watch = null, proxyAuth = false;
+const setReach = (r) => { if (r && reach && r.state === reach.state && r.text === reach.text) return; if (r?.state === "wait" && reach?.state === "ok") return; reach = r; if (r?.text) note(r.text); else push(); };
+function judge(cp) {
+  const d = cp.details || {}, code = Number(d.http_status) || 0;
+  if (cp.status === "ok") return { state: "ok", text: "The tunnel program is connected to OpenAI." };
+  if (cp.status !== "degraded" && !(d.consecutive_failures > 0)) return { state: "wait", text: "" };
+  if (code === 401) return { state: "bad", text: "OpenAI refused the tunnel key (401). Check that the whole key was pasted and that it was made in the OpenAI organisation that owns this tunnel. Press Disconnect, then connect again with the right key." };
+  if (code === 403) return { state: "bad", text: "OpenAI refused this key for this tunnel (403). The key must be a Restricted key with Tunnels set to Read and Use, and your account needs Read and Use on this tunnel." };
+  if (code === 404) return { state: "bad", text: "OpenAI does not know this tunnel ID for this key (404). Check the tunnel ID, and that the key was made in the organisation that owns the tunnel." };
+  if (code === 407 || proxyAuth) return { state: "bad", text: "The company proxy asks for a sign-in that the tunnel program cannot give. Ask IT to let this PC reach api.openai.com (port 443) through the proxy without a separate sign-in." };
+  if (code) return { state: "bad", text: `OpenAI answered the tunnel program with an error (${code}). It keeps trying.` };
+  return { state: "bad", text: "The tunnel program cannot reach api.openai.com. It keeps trying. If the office uses a proxy or a firewall, ask IT to allow api.openai.com (port 443) for this PC." };
+}
+function watchHealth(port) {
+  let misses = 0; clearInterval(watch);
+  watch = setInterval(async () => {
+    if (!child) return clearInterval(watch);
+    let d = null; try { d = await (await fetch(`http://127.0.0.1:${port}/health?details=true`, { signal: AbortSignal.timeout(2000) })).json(); } catch { /* not up yet */ }
+    const cp = d?.components?.["control-plane"]; if (cp) setReach(judge(cp)); else if (++misses === 6 && reach?.state === "wait") setReach(null);
+  }, 2500); watch.unref?.();
+}
+// tunnel-client writes one JSON object per line, most of it start-up detail. Shown: warnings and errors, in short. Other programs' lines pass as they are.
+function brief(line) {
+  let j = null; try { j = JSON.parse(line); } catch { /* plain text */ }
+  if (/Proxy Authentication Required/.test(line)) proxyAuth = true;
+  if (!j || typeof j !== "object" || typeof j.msg !== "string") return line;
+  if (j.msg === "tunnel metadata fetched") setReach({ state: "ok", text: "OpenAI accepted the tunnel ID and the key." });
+  return j.level === "WARN" || j.level === "ERROR" ? `${j.msg}${j.error ? `: ${j.error}` : ""}` : "";
+}
+const tell = (text) => note(String(text).split(/\r?\n/).map(brief).filter(Boolean).join("\n"));
+const status = (sock) => ({ autostart: autostart(), autostartOther: autostartOther(), canAutostart: !!AUTO, app: APP, reach, state, target, window: chosen?.origin || "", here: !!chosen && chosen.sock === sock, tunnelId: settings().tunnelId || "", tunnelClient: !!findTunnel(), tunnelClientFolder: TC_FOLDER, packages: existsSync(join(REPO, "node_modules", "ws")), log: lines.slice(-12) });
 function push() { for (const t of tabs) try { t.send(JSON.stringify({ type: "cg.status", status: status(t) })); } catch { /* closed */ } }
 const set = (s, line) => { state = s; if (line) note(line); else push(); };
 
@@ -70,35 +111,68 @@ async function connect({ tunnelId, key, target: where }, sock) {
   if (child || state === "checking") return note("Already connecting or connected.");
   tunnelId = String(tunnelId || "").trim(); key = String(key || "").trim(); lines = [];
   if (where !== "window" && where !== "empty") return set("failed", "Choose where ChatGPT works: this window, or a new, empty one.");
-  if (!ID.test(tunnelId)) return set("failed", "That is not a tunnel ID. It starts with tunnel_ and is shown on the OpenAI Tunnels page.");
+  if (!ID.test(tunnelId)) return set("failed", "That is not a tunnel ID. It is tunnel_ followed by 32 small letters and digits, as shown on the OpenAI Tunnels page.");
   if (!key) return set("failed", "The tunnel key is missing.");
   const tunnel = findTunnel(); if (!tunnel) return set("failed", `OpenAI's tunnel-client was not found. Download the Windows release from the OpenAI Tunnels page and unzip it into ${TC_FOLDER} (a folder named tunnel-client next to the start file).`);
-  save({ tunnelId }); secret = key; forget(); target = where; set("checking", "Checking the tunnel…");
-  let mcp = `"${process.execPath}" "${join(HERE, "gateway.mjs")}" --app "${APP}"`; // a new, empty window opens at this copy's own address
+  save({ tunnelId }); secret = key; forget(); target = where; reach = null; proxyAuth = false; set("checking", "Checking the tunnel…");
+  // tunnel-client splits this command itself; forward slashes keep a Windows path whole whichever way it reads a backslash.
+  const fwd = (path) => (WIN ? path.replace(/\\/g, "/") : path);
+  let mcp = `"${fwd(process.execPath)}" "${fwd(join(HERE, "gateway.mjs"))}" --app "${APP}"`; // a new, empty window opens at this copy's own address
   if (where === "window") {
     const port = await freePort(), one = randomBytes(18).toString("base64url");
     writeFileSync(LINK_FILE, JSON.stringify({ port, token: one, app: `${sock.origin}/` }), { mode: 0o600 }); try { chmodSync(LINK_FILE, 0o600); } catch { /* Windows keeps it under the user's profile */ }
-    chosen = { sock, origin: sock.origin, url: `ws://127.0.0.1:${port}/${one}` }; mcp += ` --link-file "${LINK_FILE}"`;
+    chosen = { sock, origin: sock.origin, url: `ws://127.0.0.1:${port}/${one}` }; mcp += ` --link-file "${fwd(LINK_FILE)}"`;
   }
-  const env = { ...process.env, CONTROL_PLANE_API_KEY: key, BIMJA_CHATGPT_CONFIG: FILE };
-  const step = (args) => new Promise((done) => { const c = spawn(tunnel, args, { env, windowsHide: true }); let out = ""; c.stdout.on("data", (d) => { out += d; }); c.stderr.on("data", (d) => { out += d; }); c.on("error", (e) => done({ code: 1, out: e.message })); c.on("close", (code) => done({ code, out })); });
+  // tunnel-client serves a small health page of its own, by default on 127.0.0.1:8080, and stops when that port is taken: it gets a free one.
+  const health = await freePort(), env = { ...process.env, CONTROL_PLANE_API_KEY: key, BIMJA_CHATGPT_CONFIG: FILE, HEALTH_LISTEN_ADDR: `127.0.0.1:${health}` };
+  // It does not read the Windows proxy settings either. The proxy Windows uses for this user is handed to that program alone; the address is never shown.
+  const proxy = systemProxy();
+  if (proxy.url) { env.TUNNEL_CLIENT_HTTP_PROXY = proxy.url; note("The tunnel program goes out through the proxy that Windows uses for this account."); }
+  else if (proxy.script) note("Windows uses an automatic proxy script here, and the proxy could not be read from it. If the tunnel program cannot reach OpenAI, ask IT for the proxy address and set HTTPS_PROXY to it before starting.");
+  else if (proxy.source === "environment") note("The tunnel program goes out through the proxy set for this window (HTTPS_PROXY).");
+  const step = (args) => new Promise((done) => { const c = spawn(tunnel, args, { env, windowsHide: true }); let out = ""; c.stdout.on("data", (d) => { out += d; }); c.stderr.on("data", (d) => { out += d; }); c.on("error", (e) => done({ code: 1, out: e.message, refused: e.code || "error" })); c.on("close", (code) => done({ code, out })); });
+  // The program could not be started at all: that is Windows (or an antivirus), not the key.
+  const refused = (r) => { secret = ""; forget(); set("failed", r.refused === "ENOENT" ? `tunnel-client was there a moment ago and is gone (${tunnel}). An antivirus may have removed it. Nothing was connected and the key was not used.`
+    : `Windows did not let tunnel-client start (${r.refused}). The program is not signed, so a company PC can block it: ask IT to allow ${tunnel}. Nothing was connected and the key was not used.`); };
   (async () => {
-    await step(["init", "--sample", "sample_mcp_stdio_local", "--profile", PROFILE, "--tunnel-id", tunnelId, "--mcp-command", mcp]); // an existing profile is fine
+    // --force: a profile from an earlier Connect (another tunnel ID, or another window choice) is replaced, not reused.
+    const made = await step(["init", "--force", "--sample", "sample_mcp_stdio_local", "--profile", PROFILE, "--tunnel-id", tunnelId, "--health-listen-addr", `127.0.0.1:${health}`, "--mcp-command", mcp]);
+    if (made.refused) return refused(made);
+    if (made.code) { tell(made.out.split(/\r?\n/).slice(-6).join("\n")); secret = ""; forget(); return set("failed", "The tunnel program could not write its settings, so nothing was connected. The key was not used."); }
     const check = await step(["doctor", "--profile", PROFILE, "--explain"]);
-    if (check.code) { note(check.out.split(/\r?\n/).slice(-8).join("\n")); secret = ""; forget(); return set("failed", "The check failed, so nothing was connected. A 401 or 403 means the key lacks the Tunnels permission (Read and Use)."); }
+    if (check.refused) return refused(check);
+    // This check is the program's own, on this PC (settings, the BIMja command, its port). It does not ask OpenAI, so it says nothing about the key.
+    if (check.code) { const failed = check.out.split(/\r?\n/).filter((l) => /\bFAIL\b|FAILED_CHECKS/.test(l)); tell((failed.length ? failed : check.out.split(/\r?\n/).slice(-8)).join("\n")); secret = ""; forget(); return set("failed", "The tunnel program's own check on this PC failed, so nothing was connected. The key was not used."); }
     child = spawn(tunnel, ["run", "--profile", PROFILE], { env, windowsHide: true }); const mine = child;
     // Whole lines only: a chunk can end in the middle of the key, and a half key would pass the blanking.
-    for (const stream of [child.stdout, child.stderr]) { let held = ""; stream.on("data", (d) => { held += d; const cut = held.lastIndexOf("\n"); if (cut >= 0) { note(held.slice(0, cut)); held = held.slice(cut + 1); } }); stream.on("end", () => { if (held) note(held); held = ""; }); }
-    child.on("error", (e) => note(e.message));
-    child.on("close", (code) => { if (child === mine) child = null; setImmediate(() => { if (!child) secret = ""; }); if (!child) forget(); set(state === "stopping" ? "idle" : code ? "failed" : "idle", state === "stopping" ? "Disconnected." : `The tunnel stopped (exit ${code}).`); });
-    set("running", where === "window" ? "Tunnel running. ChatGPT works in the BIMja window where Connect was pressed. Leave the start window open." : "Tunnel running. ChatGPT works in a new, empty BIMja window that opens at its first request. Leave the start window open.");
+    for (const stream of [child.stdout, child.stderr]) { let held = ""; stream.on("data", (d) => { held += d; const cut = held.lastIndexOf("\n"); if (cut >= 0) { tell(held.slice(0, cut)); held = held.slice(cut + 1); } }); stream.on("end", () => { if (held) tell(held); held = ""; }); }
+    child.on("error", (e) => { if (child === mine) child = null; refused({ refused: e.code || "error" }); });
+    child.on("close", (code) => { if (child === mine) child = null; setImmediate(() => { if (!child) secret = ""; }); if (!child) { forget(); reach = null; } if (state === "failed") return; set(state === "stopping" ? "idle" : code ? "failed" : "idle", state === "stopping" ? "Disconnected." : `The tunnel stopped (exit ${code}).`); });
+    set("running", where === "window" ? "The tunnel program is started. ChatGPT works in the BIMja window where Connect was pressed. Leave the start window open." : "The tunnel program is started. ChatGPT works in a new, empty BIMja window that opens at its first request. Leave the start window open.");
+    reach = { state: "wait", text: "" }; watchHealth(health);
     hand();
   })();
 }
 function stop() { if (!child) { forget(); return set("idle"); } state = "stopping"; try { child.kill(); } catch { /* gone */ } }
 
 const token = randomBytes(18).toString("base64url");
-const http = createServer((req, res) => { res.writeHead(404); res.end(); });
+// /who lets a second start of this same folder find this window (a web page cannot read it: no CORS header is sent).
+const FOLDER = createHash("sha256").update(WIN ? REPO.toLowerCase() : REPO).digest("hex").slice(0, 16);
+const http = createServer((req, res) => { if (req.method === "GET" && req.url === "/who") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); return res.end(JSON.stringify({ bimja: "chatgpt-connect", folder: FOLDER, app: APP })); } res.writeHead(404); res.end(); });
+const OPEN = !opt("no-open", false); // --no-open: started at sign-in, or by a test; a package still serves its app
+function browse(url) {
+  const [cmd, args] = process.env.BIMJA_BROWSER ? [process.env.BIMJA_BROWSER, [url]] : WIN ? ["cmd", ["/c", "start", "", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+  try { spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch { /* the link is printed */ }
+}
+{
+  let first = null; try { first = await (await fetch(`http://127.0.0.1:${PORT}/who`, { signal: AbortSignal.timeout(1500) })).json(); } catch { /* nothing there, or another program */ }
+  if (first?.bimja === "chatgpt-connect" && first.folder === FOLDER && typeof first.app === "string") {
+    const at = `${first.app}#chatgpt=ws://127.0.0.1:${PORT}/pair`;
+    if (OPEN) browse(at);
+    log(`BIMja's start window for this folder is already running (it may be minimised on the taskbar), so no second one was started.\n${OPEN ? "BIMja was opened in the browser" : "BIMja is"} at ${first.app} (Settings, ChatGPT connection). This window can be closed.`);
+    process.exit(0);
+  }
+}
 const { WebSocketServer } = await import("ws");
 const wss = new WebSocketServer({ server: http, verifyClient: ({ origin, req }) => allowed(origin) && (req.url === `/${token}` || req.url === "/pair") });
 wss.on("error", () => {}); // a taken port is handled below
@@ -113,7 +187,6 @@ wss.on("connection", (sock, req) => {
 // The app: this copy's own. Another program, or another copy of BIMja, may already sit at the address: that is never used
 // silently. An unzipped package (no node_modules/vite) serves its built app from dist, to this computer only, for as long as
 // this window is open, and knows its own build by dist/version.txt. A clone starts its dev server.
-const OPEN = !opt("no-open", false); // --no-open: started at sign-in, or by a test; a package still serves its app
 const vite = join(REPO, "node_modules", "vite", "bin", "vite.js"), dist = join(REPO, "dist"), packed = !existsSync(vite) && existsSync(join(dist, "index.html"));
 const read = async (u) => { try { const r = await fetch(u, { signal: AbortSignal.timeout(1500) }); return r.ok ? await r.text() : ""; } catch { return null; } };
 /** What answers there: "none", "ours" (this folder's own app and build), "bimja" (BIMja, which copy cannot be told) or "other". */
@@ -139,9 +212,9 @@ const serve = (port) => new Promise((done) => {
   let who = near ? await whoAt(APP) : "bimja";
   if (who === "other") { // never use what is there: take the next address where nothing answers
     const was = APP; let moved = false;
-    for (let p = first + 1; p <= first + 20 && !moved; p++) if ((await whoAt(at(p))) === "none") { APP = at(p); moved = true; }
+    for (let p = first + 1; p <= first + 20 && !moved; p++) { const there = await whoAt(at(p)); if (there === "none" || there === "ours") { APP = at(p); moved = true; who = there; } }
     if (!moved) { log(`${was} is used by another program or another copy of BIMja, and no address near it is free. Close that program, or start with --app http://localhost:<port>/.`); process.exit(1); }
-    log(`${was} is used by another program or another copy of BIMja. It is not used: this BIMja is at ${APP} instead.`); who = "none";
+    log(`${was} is used by another program or another copy of BIMja. It is not used: this BIMja is at ${APP} instead.`);
   }
   if (who === "bimja" && near) log(`BIMja already answers at ${APP} and is used. If that is another copy of BIMja, close it and start again.`);
   if (who === "ours") log(`This folder's BIMja is already served at ${APP}.`);
@@ -153,11 +226,9 @@ const serve = (port) => new Promise((done) => {
   }
 }
 const url = `${APP}#chatgpt=ws://127.0.0.1:${http.address().port}/${token}`;
-if (OPEN) {
-  const [cmd, args] = process.env.BIMJA_BROWSER ? [process.env.BIMJA_BROWSER, [url]] : WIN ? ["cmd", ["/c", "start", "", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
-  try { spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch { /* the link is printed below */ }
-}
-log(`BIMja opens on Settings, ChatGPT connection. In a BIMja that is already open: Settings, ChatGPT connection, Look again.\nIf nothing opened, use this link (private, this computer only):\n  ${url}`);
+if (OPEN) browse(url);
+log(OPEN ? `BIMja opens on Settings, ChatGPT connection. In a BIMja that is already open: Settings, ChatGPT connection, Look again.\nIf nothing opened, use this link (private, this computer only):\n  ${url}`
+  : `Started without opening a browser tab. Open ${APP} in the browser, then Settings, ChatGPT connection.\nOr use this link (private, this computer only):\n  ${url}`);
 log("Leave this window open while ChatGPT is connected. Close it to disconnect.");
 const bye = () => { try { child?.kill(); } catch { /* gone */ } forget(); process.exit(0); };
 process.on("SIGINT", bye); process.on("SIGTERM", bye);

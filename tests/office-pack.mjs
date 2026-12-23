@@ -7,16 +7,19 @@ const REPO = fileURLToPath(new URL("..", import.meta.url)), tmp = mkdtempSync(jo
 mkdirSync(dist); writeFileSync(join(dist, "index.html"), "<!doctype html><title>BIMja: stand-in app</title>"); writeFileSync(join(dist, "version.txt"), "version 0\nsha stand-in\n");
 const pack = (...a) => spawnSync(process.execPath, [join(REPO, "scripts", "pack-office.mjs"), "--dist", dist, ...a], { encoding: "utf8" });
 assert.notEqual(pack("--out", join(REPO, "office")).status, 0, "a folder inside the repository is refused");
-const tc = join(tmp, "release"); mkdirSync(tc); writeFileSync(join(tc, "tunnel-client.exe"), "stand-in"); writeFileSync(join(tc, "cloudflared.exe"), "stand-in");
+const tc = join(tmp, "release"); mkdirSync(tc); writeFileSync(join(tc, "tunnel-client.exe"), "stand-in"); writeFileSync(join(tc, "cloudflared.exe"), "stand-in"); writeFileSync(join(tc, "cloudflared-manifest.json"), "{}");
 const noLicence = pack("--out", join(tmp, "x"), "--tunnel-client", tc); assert.notEqual(noLicence.status, 0); assert.match(noLicence.stderr, /LICENSE/, "tunnel-client without its licence file is refused");
 writeFileSync(join(tc, "LICENSE"), "Apache License 2.0"); writeFileSync(join(tc, "NOTICE"), "notice");
 const r = pack("--out", out, "--tunnel-client", tc); assert.equal(r.status, 0, r.stderr);
-assert.deepEqual(readdirSync(join(out, "tunnel-client")).sort(), ["LICENSE", "NOTICE", "cloudflared-LICENSE-NOTE.txt", "cloudflared.exe", "tunnel-client.exe"], "the programs travel with their licence texts");
-for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "README-FIRST.txt", "LICENSE", join("dist", "index.html"), join("plugin", "chatgpt", "connect.mjs"), join("mcp", "bimja-mcp.mjs"), join("node_modules", "ws", "package.json")]) assert.ok(existsSync(join(out, f)), `${f} is in the folder`);
+assert.deepEqual(readdirSync(join(out, "tunnel-client")).sort(), ["LICENSE", "NOTICE", "tunnel-client.exe"], "the program travels with its licence texts; cloudflared, which BIMja's route never starts, is left out");
+for (const f of ["START-BIMJA-FOR-CHATGPT.cmd", "README-FIRST.txt", "ADMIN-REQUEST.txt", "LICENSE", join("dist", "index.html"), join("plugin", "chatgpt", "connect.mjs"), join("mcp", "bimja-mcp.mjs"), join("node_modules", "ws", "package.json")]) assert.ok(existsSync(join(out, f)), `${f} is in the folder`);
 const all = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? all(p) : [p]; });
 const files = all(out); assert.ok(!files.some((f) => /chatgpt(-link)?\.json$|link\.json$|\.env$/.test(f)), "no settings, address or key file is packed");
 assert.ok(!files.filter((f) => !f.includes("node_modules") && /\.(json|txt|cmd|md)$/.test(f)).some((f) => /tunnel_[0-9a-f]{16,}|sk-[A-Za-z0-9]{20,}/.test(readFileSync(f, "utf8"))), "no tunnel ID and no key in the folder");
-assert.match(readFileSync(join(out, "README-FIRST.txt"), "utf8"), /Each person types their own/);
+const first = readFileSync(join(out, "README-FIRST.txt"), "utf8"); assert.match(first, /Each person types their own/);
+for (const need of [/api-keys/, /Restricted/, /Tunnels to Read and Use/, /No authentication/, /Create as a plugin/, /ADMIN-REQUEST\.txt/, /shell:startup/]) assert.match(first, need, `README-FIRST has ${need}`);
+assert.ok(!/npm|docs\\CHATGPT|cloudflared/.test(first) && !existsSync(join(out, "docs")), "the packed copy has one path: no npm steps, no terminal route");
+assert.match(readFileSync(join(out, "ADMIN-REQUEST.txt"), "utf8"), /OpenAI Platform organisation[\s\S]*ChatGPT workspace \(chatgpt\.com\)[\s\S]*To IT/, "the request names who does what: the organisation's owner, the workspace admin, IT");
 assert.match(readFileSync(join(REPO, "START-BIMJA-FOR-CHATGPT.cmd"), "utf8"), /tools\\node\\node\.exe/, "the start file uses the Node.js in the folder first");
 assert.ok(!spawnSync("git", ["ls-files", "*tunnel-client.exe", "*node.exe"], { cwd: REPO, encoding: "utf8" }).stdout.trim(), "neither program is in the repository");
 
@@ -34,7 +37,7 @@ const start = (port) => { const c = spawn(process.execPath, [join(out, "plugin",
 const port = await freePort(), c = start(port);
 // another copy of BIMja (same title, another build) sits where a second start window is told to go
 const taken = await freePort(), other = createServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end(req.url === "/version.txt" ? "version 9\nsha another-copy\n" : "<!doctype html><title>BIMja: another copy</title>"); });
-await new Promise((r) => other.listen(taken, "127.0.0.1", r)); let c2 = null, c3 = null;
+await new Promise((r) => other.listen(taken, "127.0.0.1", r)); let c2 = null, c3 = null, c4 = null;
 try {
   await until(() => /Leave this window open/.test(c.err), "the start window is up"); assert.match(c.err, /served from this folder/);
   const page = await fetch(`http://127.0.0.1:${port}/`); assert.equal(page.status, 200); assert.match(await page.text(), /stand-in app/);
@@ -44,7 +47,9 @@ try {
   const moved = /It is not used: this BIMja is at (http:\/\/127\.0\.0\.1:(\d+)\/) instead/.exec(c2.err); assert.ok(moved && +moved[2] !== taken, `another copy at the address is not used:\n${c2.err}`);
   assert.match(await (await fetch(moved[1])).text(), /stand-in app/, "its own app is served at the address it says"); assert.ok(c2.err.includes(`${moved[1]}#chatgpt=`), "and its link points there");
   c3 = start(port); await until(() => /Leave this window open/.test(c3.err), "a start window at its own folder's address is up"); assert.match(c3.err, /This folder's BIMja is already served/, "its own app and build is recognised and used");
+  // Its own app already served at the address after a taken one is recognised too, not served a second time one further on.
+  c4 = start(taken); await until(() => /Leave this window open/.test(c4.err), "a third start window is up"); assert.ok(c4.err.includes(`this BIMja is at ${moved[1]} instead`) && /already served/.test(c4.err) && !/served from this folder/.test(c4.err), `its own app next to a taken address is recognised:\n${c4.err}`);
   if (process.platform === "win32") { const { WebSocket } = await import("ws"); const link = /#chatgpt=(ws:\/\/127\.0\.0\.1:\d+\/[\w-]+)/.exec(c.err)[1];
     const st = await new Promise((res, rej) => { const w = new WebSocket(link, { origin: `http://127.0.0.1:${port}` }); w.on("message", (b) => { res(JSON.parse(b).status); w.close(); }); w.on("error", rej); }); assert.equal(st.tunnelClient, true, "the packed tunnel program is found"); }
-} finally { c.kill(); c2?.kill(); c3?.kill(); other.close(); }
+} finally { c.kill(); c2?.kill(); c3?.kill(); c4?.kill(); other.close(); }
 console.log("ok office-pack: runs away from the repository, serves its own app locally and never another program at its address, no key, ID or settings inside, tunnel-client only with its licence files");

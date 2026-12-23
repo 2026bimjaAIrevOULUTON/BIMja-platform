@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import { systemProxy } from "./win-proxy.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = resolve(HERE, "..", "..");
 const FILE = process.env.BIMJA_CHATGPT_CONFIG || join(homedir(), ".bimja", "chatgpt.json");
@@ -67,13 +68,18 @@ if (!key) { say("No key given. Not connected."); process.exit(1); }
 
 say("\nStarting the tunnel. Leave this window open while you use ChatGPT; close it to disconnect.\n");
 // OpenAI's documented order: make the profile, check it, run it. The key travels only in this window's environment.
-const env = { ...process.env, CONTROL_PLANE_API_KEY: key, BIMJA_CHATGPT_CONFIG: FILE }, PROFILE = cfg.profile || "bimja-agent";
+// tunnel-client's own health page gets a free local port (its default, 8080, is often taken, and it stops then), and the proxy
+// Windows uses for this user is handed to it alone: it does not read the Windows proxy settings itself.
+const env = { ...process.env, CONTROL_PLANE_API_KEY: key, BIMJA_CHATGPT_CONFIG: FILE, HEALTH_LISTEN_ADDR: "127.0.0.1:0" }, PROFILE = cfg.profile || "bimja-agent";
+const proxy = systemProxy(); if (proxy.url) { env.TUNNEL_CLIENT_HTTP_PROXY = proxy.url; say("The tunnel program goes out through the proxy that Windows uses for this account."); }
+else if (proxy.script) say("Windows uses an automatic proxy script here, and the proxy could not be read from it. If the tunnel cannot reach OpenAI, set HTTPS_PROXY to the proxy address first.");
 const step = (args) => spawnSync(tunnel, args, { env, stdio: "inherit" });
-const made = step(["init", "--sample", "sample_mcp_stdio_local", "--profile", PROFILE, "--tunnel-id", cfg.tunnelId, "--mcp-command", mcpCommand]);
+const made = step(["init", "--force", "--sample", "sample_mcp_stdio_local", "--profile", PROFILE, "--tunnel-id", cfg.tunnelId, "--health-listen-addr", "127.0.0.1:0", "--mcp-command", mcpCommand]); // --force: an earlier profile is replaced
 if (made.error) { say(`Could not start tunnel-client: ${made.error.message}`); process.exit(1); }
-if (made.status) say("(tunnel-client init reported a problem; if the profile already exists this is expected. Going on to the check.)");
+if (made.status) say("(tunnel-client init reported a problem. Going on to the check.)");
 const check = step(["doctor", "--profile", PROFILE, "--explain"]);
-if (check.status) { say('\nThe check failed, so the tunnel was not started. "Tunnels access required" or a 401/403 above means the account or key lacks the Tunnels Read and Use permission; an owner of the OpenAI organisation grants it (it can take 30 minutes to arrive).'); process.exit(check.status); }
+if (check.status) { say("\nThe tunnel program's own check on this PC failed (see FAIL above), so the tunnel was not started. This check does not ask OpenAI: it says nothing about the key."); process.exit(check.status); }
+say("\nIf the lines below show status 401, OpenAI refused the key; 403, the key or account lacks Tunnels Read and Use on this tunnel; 404, the tunnel ID is not known for this key.");
 const child = spawn(tunnel, ["run", "--profile", PROFILE], { env, stdio: "inherit" });
 child.on("error", (e) => { say(`Could not start tunnel-client: ${e.message}`); process.exit(1); });
 child.on("exit", (code) => process.exit(code ?? 0));

@@ -18,13 +18,14 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
     <p id="cgState" style="margin:0 0 6px"></p>
     <form id="cgForm" autocomplete="off">
       <label style="display:block;margin:6px 0">Tunnel ID<input id="cgId" spellcheck="false" placeholder="tunnel_…" style="${field};font:12px var(--mono,monospace)"></label>
-      <label style="display:block;margin:6px 0">Tunnel key<input id="cgKey" type="password" autocomplete="off" placeholder="typed each time, not saved" style="${field}"></label>
+      <label style="display:block;margin:6px 0">Tunnel key<input id="cgKey" type="password" autocomplete="off" placeholder="OpenAI's runtime API key: typed each time, not saved" style="${field}"></label>
       <fieldset id="cgWhere" style="border:0;padding:0;margin:8px 0"><legend style="padding:0;margin:0 0 4px">ChatGPT works in</legend>
         <label style="display:block;margin:3px 0"><input type="radio" name="cgTarget" value="window"> This window. ChatGPT can read and change the project open here.</label>
         <label style="display:block;margin:3px 0"><input type="radio" name="cgTarget" value="empty"> A new, empty BIMja window. This window stays private.</label></fieldset>
       <div class="row"><button class="btn primary" id="cgGo" type="submit">Connect</button><button class="btn" id="cgStop" type="button" hidden>Disconnect</button><button class="btn" id="cgHere" type="button" hidden>Let ChatGPT work in this window again</button><button class="btn ghost" id="cgRetry" type="button" hidden>Look again</button></div>
     </form>
     <label id="cgAutoRow" hidden style="display:block;margin:8px 0 0"><input type="checkbox" id="cgAuto"> Start BIMja's start window when I sign in to Windows. The tunnel key is still typed at each Connect.</label>
+    <p id="cgAutoNote" class="note" hidden style="margin:4px 0 0"></p>
     <p id="cgHint" role="alert" hidden style="margin:8px 0 0;color:var(--med,#e8b339)"></p>
     <p id="cgHelp" style="margin:8px 0 0"></p>
     <pre id="cgLog" style="margin:8px 0 0;max-height:110px;overflow:auto;white-space:pre-wrap;font:11px var(--mono,monospace);opacity:.8"></pre>
@@ -43,17 +44,23 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
       : here ? "This window is chosen. Waiting for ChatGPT's side of the tunnel to start…" : given || st.here ? "ChatGPT is connected, but this window was disconnected from it. It can read nothing until a window is connected."
       : "ChatGPT works in the BIMja window where Connect was pressed, not in this one. To move it here, press Disconnect and connect from this window.";
     $("#cgWhere").hidden = on; $("#cgHere").hidden = !(win && !here && given); for (const r of box.querySelectorAll("[name=cgTarget]")) r.disabled = !live() || s === "checking";
-    $("#cgState").innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${on ? "var(--ok,#46c37b)" : live() && s === "checking" ? "var(--med,#e8b339)" : "var(--faint,#6f6c6a)"}"></span> <b>${esc(live() ? WORDS[s] : busy ? "Looking for the start window…" : "The start window is not running")}</b>${where ? `<br>${esc(where)}` : ""}`;
+    // The tunnel program running is not yet a tunnel that works: what it reports about its own link to OpenAI decides the word and the colour.
+    const reach = on ? st.reach : null, bad = reach?.state === "bad", wait = reach?.state === "wait";
+    const word = !live() ? (busy ? "Looking for the start window…" : "The start window is not running") : bad ? "Started, but not connected to OpenAI" : wait ? "Connecting to OpenAI…" : WORDS[s];
+    $("#cgState").innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${on && !bad && !wait ? "var(--ok,#46c37b)" : live() && (s === "checking" || on) ? "var(--med,#e8b339)" : "var(--faint,#6f6c6a)"}"></span> <b>${esc(word)}</b>${bad ? `<br><span style="color:var(--med,#e8b339)">${esc(reach.text)}</span>` : ""}${where ? `<br>${esc(where)}` : ""}`;
     if (st && !typedId && !$("#cgId").value) $("#cgId").value = st.tunnelId || "";
     $("#cgGo").disabled = !live() || s === "checking" || on; $("#cgStop").hidden = !on; $("#cgRetry").hidden = live() || busy; $("#cgKey").disabled = !live() || on; $("#cgId").disabled = !live() || on;
     $("#cgAutoRow").hidden = !(live() && st?.canAutostart); $("#cgAuto").checked = !!st?.autostart;
+    const auto = !live() || !st?.canAutostart ? "" : st.autostart ? `It starts minimised, with no browser tab: after signing in, open ${st.app || "BIMja"} yourself. To remove it by hand, delete "BIMja ChatGPT connection.cmd" from your Startup folder (Windows key + R, then shell:startup).`
+      : st.autostartOther ? `Start at sign-in is set for another BIMja folder: ${st.autostartOther}. Tick the box to use this folder instead.` : "";
+    $("#cgAutoNote").textContent = auto; $("#cgAutoNote").hidden = !auto;
     $("#cgHint").textContent = hint; $("#cgHint").hidden = !hint;
     $("#cgLog").textContent = live() ? (st?.log || []).join("\n") : "";
     $("#cgHelp").innerHTML = busy ? "" : !live() ? `A web page cannot start the tunnel by itself. In the BIMja folder on this PC, double-click <code>START-BIMJA-FOR-CHATGPT.cmd</code> (or run <code>node plugin/chatgpt/connect.mjs</code>), leave that window open, then press Look again. It works with BIMja opened from this PC (a localhost address, any port).`
       : st && !st.packages ? `Run <code>npm ci</code> once in the BIMja folder, then start the start file again.`
       : st && !st.tunnelClient ? `OpenAI's <code>tunnel-client</code> was not found. Download it from the <a href="https://platform.openai.com/settings/organization/tunnels" target="_blank" rel="noopener" ${A}>Tunnels page</a> and unzip it into a folder named <code>tunnel-client</code> next to the start file: <code>${esc(st.tunnelClientFolder)}</code>.`
-      : on ? `<b>Next:</b> on <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener" ${A}>chatgpt.com/plugins</a> press +, Add custom MCP server, name it BIMja-agent, Connection: Tunnel, pick this tunnel, Create as a plugin. Then type @ in a chat and choose BIMja-agent.`
-      : `The tunnel ID and key come from the <a href="https://platform.openai.com/settings/organization/tunnels" target="_blank" rel="noopener" ${A}>OpenAI Tunnels page</a> of your company's OpenAI organisation. If you are not its admin, ask them once for: a tunnel associated with your ChatGPT Enterprise workspace, Tunnels Read and Use for your account, a runtime key, and custom MCP servers allowed for your role. A tunnel that shows no associated workspace on that page is not linked to your company's ChatGPT: only that admin can link one.`;
+      : on && bad ? "" : on ? `<b>Next, in ChatGPT:</b> open <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener" ${A}>chatgpt.com/plugins</a>, press +, Add custom MCP server. Name: BIMja-agent. Connection: Tunnel, then pick this tunnel or paste the tunnel ID. Authentication: No authentication. Tick "I understand and want to continue", press Create as a plugin, then install the plugin. In a chat, type @ and choose BIMja-agent. If the tunnel is not offered there, it is not linked to your ChatGPT workspace: see <code>ADMIN-REQUEST.txt</code> (or <code>docs/CHATGPT.md</code>).`
+      : `<b>Tunnel ID:</b> on the <a href="https://platform.openai.com/settings/organization/tunnels" target="_blank" rel="noopener" ${A}>OpenAI Tunnels page</a>, the line that starts with tunnel_. <b>Tunnel key</b> (OpenAI calls it a runtime API key): on the <a href="https://platform.openai.com/settings/organization/api-keys" target="_blank" rel="noopener" ${A}>API keys page</a> of the same organisation, create a new secret key, choose Restricted, set Tunnels to Read and Use (not All, and not an admin key), then copy it once and paste it here. Your account also needs Read and Use on that tunnel. If the Tunnels page shows no associated workspace for the tunnel, ChatGPT at your company will not offer it: <code>ADMIN-REQUEST.txt</code> (or <code>docs/CHATGPT.md</code>) has the request to send.`;
   }
   $("#cgForm").onsubmit = (e) => {
     e.preventDefault(); const target = box.querySelector("[name=cgTarget]:checked")?.value;
@@ -67,16 +74,20 @@ export function mountChatgptConnect(host, { link = DEFAULT_LINK, toast = () => {
   $("#cgAuto").onchange = (e) => { if (!send({ type: "cg.autostart", on: e.target.checked })) e.target.checked = !e.target.checked; };
   $("#cgHere").onclick = () => { if (given) lk().choose?.(given); render(); };
 
-  function open() {
+  // The link this page was opened with belongs to one start window. If that one is gone, another may run at the usual local address.
+  const links = link === DEFAULT_LINK ? [link] : [link, DEFAULT_LINK];
+  function open(i = 0) {
+    if (typeof i !== "number") i = 0;
     if (ws && ws.readyState < 2) return;
-    try { ws = new WebSocket(link); } catch { ws = { readyState: 3 }; return render(); }
-    const mine = ws; const upd = () => { if (ws === mine) render(); };
-    ws.onopen = upd; ws.onclose = upd; ws.onerror = upd;
+    try { ws = new WebSocket(links[i]); } catch { ws = { readyState: 3 }; return i + 1 < links.length ? open(i + 1) : render(); }
+    const mine = ws; let opened = false; const upd = () => { if (ws === mine) render(); };
+    ws.onopen = () => { opened = true; upd(); }; ws.onerror = upd;
+    ws.onclose = () => { if (ws === mine && !opened && i + 1 < links.length) { ws = null; return open(i + 1); } upd(); };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.type === "cg.status") { st = m.status; if (st.state !== "running" && st.state !== "checking") { if (lk().chosen) lk().release?.(); given = ""; } upd(); }
       else if (m.type === "cg.link" && typeof m.url === "string") { given = m.url; lk().choose?.(m.url); upd(); } };
     render();
   }
-  $("#cgRetry").onclick = open;
+  $("#cgRetry").onclick = () => open(0);
   open();
-  return { retry: open, state: () => st, connected: live };
+  return { retry: () => open(0), state: () => st, connected: live };
 }
