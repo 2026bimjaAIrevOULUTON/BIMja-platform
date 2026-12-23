@@ -31,7 +31,7 @@ $BimjaFolder = ''
   }
   # Opens an address and reads only the start of the answer. $via: 'windows' uses the proxy Edge uses, 'none' goes direct, else a proxy address.
   function Open-Web($url, $via) {
-    $a = @{ code = 'Failed'; type = ''; root = '' }
+    $a = @{ code = 'Failed'; type = ''; issuer = '' }
     if (-not $full) {
       try { $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 20; $a.code = [int]$r.StatusCode; $a.type = "$($r.Headers['Content-Type'])" }
       catch { try { $a.code = [int]$_.Exception.Response.StatusCode } catch { $a.code = 'Failed' } }
@@ -56,13 +56,8 @@ $BimjaFolder = ''
       $a.type = "$($res.ContentType)"
       try {
         $c = $q.ServicePoint.Certificate
-        if ($c) {
-          $chain = New-Object Security.Cryptography.X509Certificates.X509Chain
-          $chain.ChainPolicy.RevocationMode = 'NoCheck'
-          [void]$chain.Build((New-Object Security.Cryptography.X509Certificates.X509Certificate2 $c))
-          $a.root = $chain.ChainElements[$chain.ChainElements.Count - 1].Certificate.Thumbprint
-        }
-      } catch { $a.root = '' }
+        if ($c) { $a.issuer = "$($c.Issuer)" }
+      } catch { $a.issuer = '' }
       $res.Close()
     }
     return $a
@@ -83,7 +78,7 @@ $BimjaFolder = ''
   function Test-Program($exe, $check, $missing) {
     if (-not $exe) { Add-Row 'NOT TESTED' $check $missing; return }
     try {
-      $o = & $exe --version 2>&1 | Select-Object -First 1
+      $o = @(& $exe --version 2>&1)[0]
       if ($LASTEXITCODE -eq 0) { Add-Row 'PASS' $check ('it starts, version ' + (("$o" -replace '^cloudflared version ', '') -split '[+ ]')[0]) }
       else { Add-Row 'FAIL' $check "it started but stopped with code $LASTEXITCODE" }
     } catch { Add-Row 'FAIL' $check 'Windows did not let it start. A company rule or the antivirus may block it.' }
@@ -122,8 +117,8 @@ $BimjaFolder = ''
   } catch { Add-Row 'FAIL' 'Saving BIMja settings' 'your user folder could not be written' }
   finally { Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue; if (-not $had) { Remove-Item -LiteralPath $dir -ErrorAction SilentlyContinue } }
   try {
-    $gb = [math]::Round((Get-PSDrive -Name $home1.Substring(0, 1)).Free / 1GB, 1)
-    if ($gb -ge 1.5) { Add-Row 'PASS' 'Free disk space' "$gb GB free, 1.5 GB is enough" } else { Add-Row 'FAIL' 'Free disk space' "$gb GB free, 1.5 GB is needed" }
+    $free = (Get-PSDrive -Name $home1.Substring(0, 1)).Free / 1GB; $gb = '{0:0.0}' -f $free
+    if ($free -ge 1.5) { Add-Row 'PASS' 'Free disk space' "$gb GB free, 1.5 GB is enough" } else { Add-Row 'FAIL' 'Free disk space' "$gb GB free, 1.5 GB is needed" }
   } catch { Add-Row 'NOT TESTED' 'Free disk space' 'it could not be read' }
   # Ports on this PC
   if (-not $full) { Add-Row 'NOT TESTED' 'Ports on this PC' $limited }
@@ -137,7 +132,8 @@ $BimjaFolder = ''
     if (Test-Port 8080) { Add-Row 'PASS' 'tunnel-client port (8080)' 'free and working' }
     else { Add-Row 'FAIL' 'tunnel-client port (8080)' 'in use or blocked. If ChatGPT is not connected to BIMja right now, another program has it and tunnel-client will not start until that is closed.' }
     try {
-      if ([Net.WebRequest]::GetSystemWebProxy().IsBypassed([Uri]'http://localhost:5173/')) { Add-Row 'PASS' 'BIMja page stays on this PC' 'localhost does not go through the company proxy' }
+      $here = [Uri]'http://localhost:5173/'; $to = [Net.WebRequest]::GetSystemWebProxy().GetProxy($here)
+      if (-not $to -or "$to" -eq "$here") { Add-Row 'PASS' 'BIMja page stays on this PC' 'localhost does not go through the company proxy' }
       else { Add-Row 'FAIL' 'BIMja page stays on this PC' 'Windows sends localhost to the company proxy, so the page may not open' }
     } catch { Add-Row 'NOT TESTED' 'BIMja page stays on this PC' 'the proxy setting could not be read' }
   }
@@ -187,9 +183,9 @@ $BimjaFolder = ''
     if ("$($tc.code)" -eq '401') { Add-Row 'PASS' 'OpenAI tunnel address (api.openai.com)' "reached $how, the way tunnel-client goes" }
     elseif ($edgeOk) { Add-Row 'FAIL' 'OpenAI tunnel address (api.openai.com)' 'Edge can reach it but tunnel-client cannot, because it does not use the Windows proxy settings. The company proxy has to be given to it in HTTPS_PROXY.' }
     else { Add-Row 'FAIL' 'OpenAI tunnel address (api.openai.com)' "$(Get-Words $tc.code)" }
-    $root = $tc.root; if (-not $root) { $root = $edge.root }
-    if (-not $root) { Add-Row 'NOT TESTED' 'Company inspection of secure traffic' 'the certificate could not be read. Windows PowerShell 5.1 can read it.' }
-    elseif (Test-Path "Cert:\LocalMachine\AuthRoot\$root") { Add-Row 'PASS' 'Company inspection of secure traffic' 'none seen on the OpenAI address' }
+    $by = $tc.issuer; if (-not $by) { $by = $edge.issuer }
+    if (-not $by) { Add-Row 'NOT TESTED' 'Company inspection of secure traffic' 'the certificate could not be read. Windows PowerShell 5.1 can read it.' }
+    elseif ($by -match 'Google Trust Services|DigiCert|Let.s Encrypt|Cloudflare|Sectigo|GlobalSign|SSL Corporation|Amazon|Microsoft') { Add-Row 'PASS' 'Company inspection of secure traffic' 'none seen on the OpenAI address' }
     else { Add-Row 'NOT TESTED' 'Company inspection of secure traffic' 'it looks as if the company opens and checks traffic to OpenAI. tunnel-client trusts the certificates Windows trusts, so it may still work.' }
   }
   # What a script cannot tell
