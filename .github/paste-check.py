@@ -8,7 +8,7 @@ start = time.time()
 for i in range(0, len(text), 1000): p.write(text[i:i + 1000])
 p.write("\r")
 out = ""
-while time.time() - start < 420 and "into the chat" not in out.split("BIMja PC check")[-1][30:]:
+while time.time() - start < 420 and not re.search(r"Running as admin: (yes|no|not known)\..*into the chat", out, re.S):
     try: out += p.read(4096)
     except EOFError: break
     out = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07", "", out)
