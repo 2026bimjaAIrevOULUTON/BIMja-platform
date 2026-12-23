@@ -62,7 +62,8 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   }
   /** A layer of a large drawing was switched on whose lines were not kept: read the file again, once for each such wish, with the name and the seconds on the row meanwhile. */
   const fetched = new Set();
-  function fetchLayers(l, s) { const want = s.layers.filter((y) => y.held === false && (l.layers[y.name] ?? y.on)).map((y) => y.name), key = `${l.id}|${l.file.hash}|${want.join("|")}`; if (fetched.has(key) || at(l.id).busy) return; fetched.add(key); setTimeout(() => reload(l.id, { again: true }), 0); }
+  function fetchLayers(l, s) { const want = s.layers.filter((y) => y.held === false && (l.layers[y.name] ?? y.on)).map((y) => y.name), key = `${l.id}|${l.file.hash}|${want.join("|")}`; if (fetched.has(key) || at(l.id).busy) return; fetched.add(key);
+    setTimeout(async () => { await reload(l.id, { again: true }); const now = byId(l.id), s2 = now && K.sceneOf(bus, now); if (s2 && !s2.layers.some((y) => want.includes(y.name) && y.held === false)) fetched.delete(key); }, 0); } // once it has come, the same wish may be made again later (the layer can be let go by another reading); one that failed is not tried over and over
   /** Brings the view in line with the project: cheap changes (hide, show, a layer that is already built) at once, new linework through the queue. */
   function draw() {
     const where = JSON.stringify([bus.extra.geo?.anchor, ground()]), terrain = !!bus.extra.site?.points?.length;
@@ -96,7 +97,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
   let line = Promise.resolve();
   function reading(name, u8, opt) {
     const go = async () => { const t0 = Date.now(), say = () => { working = `Reading ${name}… ${Math.round((Date.now() - t0) / 1000)} s (${(u8.length / 1e6).toFixed(1)} MB)`; status(); }, tick = setInterval(say, 1000); say();
-      try { return await parse(u8, bus.dwgKeepOff != null ? { ...opt, keepOff: bus.dwgKeepOff } : opt); /* dwgKeepOff: for tests, a small drawing that behaves as a large one */ } finally { clearInterval(tick); working = ""; status(); } };
+      try { return await parse(u8, bus.dwgLimits ? { ...opt, ...bus.dwgLimits } : opt); /* dwgLimits ({ keepOff, most }): for tests, a small drawing that behaves as a large one */ } finally { clearInterval(tick); working = ""; status(); } };
     const r = line.then(go, go); line = r.catch(() => {}); return r;
   }
   bus.readDWG = (u8, opt, name = "drawing") => reading(name, u8, opt); // commands that bring a DWG as base64 are read here too, off the page's thread
@@ -106,7 +107,8 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
     const stamp = stampOf(file), u8 = new Uint8Array(await file.arrayBuffer()), l0 = id && byId(id), read = await reading(file.name, u8, { scale: l0?.scale_given ? l0.scale : undefined, layers: l0 ? { ...l0.layers } : undefined });
     const l = id && byId(id); if (id && !l) return null; // removed meanwhile
     K.keepScene(bus, read.file.hash, read.scene); if (l) at(id).stamp = stamp;
-    if (l && read.file.hash === K.fileOf(l).hash) { if (!l.loaded) await run("dwg_link_set", { id, loaded: true }); draw(); return { same: true, name: l.name }; }
+    const told = (f) => JSON.stringify([f.not_shown, f.lines_on ?? null]); // the same bytes read with other layers can be cut where they were whole: then the record changes too
+    if (l && read.file.hash === K.fileOf(l).hash && told(read.file) === told(K.fileOf(l))) { if (!l.loaded) await run("dwg_link_set", { id, loaded: true }); draw(); return { same: true, name: l.name }; }
     const d = must(await run("dwg_link", { ...(id ? { id } : {}), name: file.name, modified: new Date(file.lastModified).toISOString(), file: read.file, ...opts }));
     at(d.id).stamp = stamp; draw(); return d;
   }
