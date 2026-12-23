@@ -8,14 +8,15 @@
 // uses the same link format with a one-time address; its messages are passed on as "bimja-agent-msg".
 import { byName } from "../commands/registry.js";
 
-const SESSION = "bimja.agent.ws", PAIR = "bimja.link", DIRECT = "bimja.link.direct";
+const SESSION = "bimja.agent.ws", PAIR = "bimja.link", DIRECT = "bimja.link.direct", CHOSEN = "bimja.link.chosen";
+const ONE = /^ws:\/\/127\.0\.0\.1:\d+\/[\w-]+$/;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = (s, k, v) => { try { if (v === undefined) return s().getItem(k); if (v === null) s().removeItem(k); else s().setItem(k, v); } catch { /* private mode */ } return null; };
 const local = () => localStorage, session = () => sessionStorage;
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const nonce = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 async function sign(key, text) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(text))); }
-const label = (actor) => { const n = String(actor || "").replace(/^agent:/, ""); return /claude/i.test(n) ? "Claude" : /codex/i.test(n) ? "Codex" : /cursor/i.test(n) ? "Cursor" : n || "Agent"; };
+const label = (actor) => { const n = String(actor || "").replace(/^agent:/, ""); return /chatgpt/i.test(n) ? "ChatGPT" : /claude/i.test(n) ? "Claude" : /codex/i.test(n) ? "Codex" : /cursor/i.test(n) ? "Cursor" : n || "Agent"; };
 
 export function installAgentLink({ bus, run, toast, link }) {
   const $ = (s) => document.querySelector(s);
@@ -30,12 +31,13 @@ export function installAgentLink({ bus, run, toast, link }) {
   const who = () => esc([...new Set(me.agents.map(label))].join(" and ") || "Agent");
   function render() {
     if (!me.connected) return show("");
-    show(me.active ? `<i class="live"></i><b>${who()} connected</b><label title="Material and presentation changes always wait for you">Changes <select data-direct><option value="">wait for Apply</option><option value="1"${me.direct ? " selected" : ""}>apply directly</option></select></label><button class="btn mini" data-off title="Disconnect this tab from the agent">Disconnect</button>`
+    show(me.active ? `<i class="live"></i><b>${who()} connected${want ? " to this window" : ""}</b>${want ? `<span title="What it asks and what BIMja answers passes through OpenAI">It can read and change ${esc(document.title.replace(/ — BIMja$/, "") === document.title ? "the project open here" : `the project open here (${document.title.replace(/ — BIMja$/, "")})`)}.</span>` : ""}<label title="Material and presentation changes always wait for you">Changes <select data-direct><option value="">wait for Apply</option><option value="1"${me.direct ? " selected" : ""}>apply directly</option></select></label><button class="btn mini" data-off title="Disconnect this tab from the agent">Disconnect</button>`
       : `<b>${who()} is working in another BIMja tab</b><button class="btn mini" data-use>Use this tab</button>`);
   }
   bar.addEventListener("change", (e) => { if (!e.target.matches("[data-direct]")) return; me.direct = !!e.target.value; store(session, DIRECT, me.direct ? "1" : null); toast(me.direct ? "The agent's changes now apply at once. Undo reverses them." : "The agent's changes now wait for you in Activity."); });
   bar.addEventListener("click", (e) => {
     if (e.target.closest("[data-use]")) { me.off = false; if (me.connected) sock?.send(JSON.stringify({ type: "use" })); else if (handed) { const u = handed; handed = null; claim = true; open(u); } }
+    if (e.target.closest("[data-off]") && want) { me.release(); return toast("Disconnected. ChatGPT can no longer read or change this window. To stop the tunnel too: Settings, ChatGPT connection."); }
     if (e.target.closest("[data-off]")) { me.off = true; store(local, PAIR, null); sock?.close(); toast("Disconnected. The agent can open BIMja again when it needs it."); }
     if (e.target.closest("[data-hide]")) show("");
   });
@@ -56,11 +58,11 @@ export function installAgentLink({ bus, run, toast, link }) {
   let sock = null, timer = null, handed = null, claim = false;
   const pairing = () => { try { const p = JSON.parse(store(local, PAIR)); return Number.isInteger(p?.port) && /^[\w-]{24,}$/.test(p.key) ? p : null; } catch { return null; } };
   /** `url` carries its own token (a link); without it the remembered pairing is used, and both sides prove they hold it. */
-  function open(url) {
+  function open(url, quiet) {
     const p = url ? null : pairing(); if (!url && (!p || !crypto.subtle)) return;
     let ws, actor = "agent:mcp", companion = false, opened = false; const mine = nonce();
     try { ws = new WebSocket(url || `ws://127.0.0.1:${p.port}/link`); } catch (e) { return show(`Agent connection blocked: ${esc(e.message)}`); }
-    if (url) show("Connecting agent…"); if (!url) sock = ws;
+    if (url && !quiet) show("Connecting agent…"); if (!url || quiet) sock = ws;
     if (p) ws.onopen = () => ws.send(JSON.stringify({ nonce: mine }));
     ws.onmessage = async (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
@@ -73,8 +75,8 @@ export function installAgentLink({ bus, run, toast, link }) {
         if (m.chat) { companion = true; store(session, SESSION, url); if (!me.connected) show(""); Object.assign(chat, { connected: true, chat: m.chat, send: (o) => { if (ws.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; } }); tell("bimja-agent-state", chat); return; }
         if (sock && sock !== ws) { sock.onclose = null; sock.close(); }
         sock = ws; clearTimeout(timer); me.off = false; Object.assign(me, { connected: true, active: true, agents: [actor] });
-        if (m.pair) store(local, PAIR, JSON.stringify(m.pair)); else if (url) store(session, SESSION, url);
-        post({ type: "took" }); if (claim) { claim = false; ws.send(JSON.stringify({ type: "use" })); } render(); toast(`${label(actor)} connected`); return;
+        if (m.pair) store(local, PAIR, JSON.stringify(m.pair)); else if (url && !quiet) store(session, SESSION, url);
+        post({ type: "took" }); if (claim) { claim = false; ws.send(JSON.stringify({ type: "use" })); } render(); if (quiet) tell("bimja-link-chosen", me); toast(`${label(actor)} connected`); return;
       }
       if (!opened) return;
       if (m.type === "role") { Object.assign(me, { active: !!m.active, agents: (m.agents || []).map(String) }); return render(); }
@@ -85,7 +87,8 @@ export function installAgentLink({ bus, run, toast, link }) {
       if (companion) { Object.assign(chat, { connected: false, send: () => false }); tell("bimja-agent-state", chat); if (ev.code !== 4000) retryUrl(url, 0); return; } // 4000: another tab took over
       const was = sock === ws && me.connected; if (sock === ws) { sock = null; Object.assign(me, { connected: false, active: false }); }
       if (ev.code === 4003) store(local, PAIR, null); // paired with another user's or an older key
-      if (url && !opened) { store(session, SESSION, null); show(`Could not reach the agent. Is it still running? If the browser asks to allow local network access, allow it. <button class="btn mini" data-hide>Close</button>`); }
+      if (quiet) { if (was) { render(); tell("bimja-link-chosen", me); } }
+      else if (url && !opened) { store(session, SESSION, null); show(`Could not reach the agent. Is it still running? If the browser asks to allow local network access, allow it. <button class="btn mini" data-hide>Close</button>`); }
       else if (was || url) show("");
       if (ev.code !== 4000) again();
     };
@@ -106,6 +109,22 @@ export function installAgentLink({ bus, run, toast, link }) {
   const now = () => { if (!document.hidden) look(); };
   addEventListener("focus", now); document.addEventListener("visibilitychange", now);
 
+  // ---------- a window the person chose (Settings, ChatGPT connection) ----------
+  // The address comes from the start window on this computer and is good for one connection of the tunnel. This window keeps
+  // looking for the agent behind it (it starts when the tunnel does, and again after a restart) until the person lets go.
+  // The worker keeps the time, as above. Kept for this tab only, so a reload stays connected and another tab never is.
+  let want = null, seeker = null, seeking = false;
+  async function seek() {
+    if (!want || me.connected || sock || seeking) return; seeking = true;
+    try { await fetch(`http://127.0.0.1:${new URL(want).port}/ping`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(3000) }); if (want && !me.connected && !sock) open(want, true); }
+    catch { /* not started yet */ } finally { seeking = false; }
+  }
+  me.choose = (url) => { if (!ONE.test(url || "")) return false; if (want !== url && sock) { sock.onclose = null; sock.close(); sock = null; Object.assign(me, { connected: false, active: false }); }
+    want = url; me.chosen = true; me.off = false; store(session, CHOSEN, url); seeker?.terminate(); seeker = null;
+    try { seeker = new Worker(URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),2000)"]))); seeker.onmessage = seek; } catch { seeker = { terminate: clearInterval.bind(null, setInterval(seek, 2000)) }; }
+    seek(); return true; };
+  me.release = () => { const s = sock; want = null; me.chosen = false; store(session, CHOSEN, null); seeker?.terminate(); seeker = null; if (s) s.close(); else render(); tell("bimja-link-chosen", me); };
+
   // ---------- other BIMja tabs in this browser ----------
   const bc = typeof BroadcastChannel === "function" ? new BroadcastChannel("bimja-link") : null; const post = (m) => bc?.postMessage(m);
   const tabId = nonce(); let answered = null, taken = null;
@@ -124,7 +143,9 @@ export function installAgentLink({ bus, run, toast, link }) {
     handed = url; show(`<b>The agent is connected to the BIMja tab you already had open.</b> You can close this one. <button class="btn mini" data-use>Use this tab</button>`);
   }
 
+  const kept = store(session, CHOSEN);
   if (link) arrive(link.url, link.pair);
+  else if (ONE.test(kept || "")) me.choose(kept);
   else { const s = store(session, SESSION); if (s && /^ws:\/\/(?:127\.0\.0\.1|localhost):\d+\/[\w-]+$/.test(s)) open(s); if (pairing()) look(); }
   return me;
 }

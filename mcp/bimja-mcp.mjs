@@ -10,6 +10,7 @@
 //          --compact (a few general tools instead of one per command, for clients that load every tool up front)
 //          --apply (agent writes apply directly, for headless batch runs)
 //          --revit ws://127.0.0.1:<port>/<token>  (headless: drive Revit through the BIMja Bridge add-in; attached mode pairs in the tab)
+import { readFileSync } from "node:fs";
 import readline from "node:readline";
 import { REGISTRY, byName } from "../src/commands/registry.js";
 import { Bus } from "../src/core/bus.js";
@@ -21,7 +22,13 @@ const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : arg
 const HEADLESS = !!opt("headless", false);
 const APP = opt("app", process.env.BIMJA_APP || ""); // none given: this copy's local app, else the hosted one
 const PORT = Number(opt("port", process.env.BIMJA_PORT || 47615));
-const LAUNCH = !opt("no-launch", false), COMPACT = !!opt("compact", false);
+const COMPACT = !!opt("compact", false);
+// --link-file: the window the person chose (Settings, ChatGPT connection). The file names the port, a one-time key and that
+// window's address; only that window connects, and no other tab is opened. A missing or broken file is ignored.
+const CHOSEN = (() => { const f = opt("link-file", ""); if (!f || f === true) return null;
+  try { const j = JSON.parse(readFileSync(String(f), "utf8")); if (Number.isInteger(j.port) && j.port > 0 && /^[\w-]{16,}$/.test(j.token || "") && new URL(j.app).origin) return j; } catch { /* below */ }
+  process.stderr.write(`[bimja-mcp] ${f} does not name a window: using a new, empty BIMja tab\n`); return null; })();
+const LAUNCH = !opt("no-launch", false) && !CHOSEN;
 const APPLY = !!opt("apply", false);
 const log = (...a) => process.stderr.write(`[bimja-mcp] ${a.join(" ")}\n`); // stdout is the MCP channel
 
@@ -41,12 +48,13 @@ if (HEADLESS) {
   }
 } else {
   const { openLink } = await import("./link.mjs");
-  link = await openLink({ app: APP && APP !== true ? String(APP) : undefined, port: PORT, name: () => clientName, log });
+  link = await openLink(CHOSEN ? { app: CHOSEN.app, port: CHOSEN.port, token: CHOSEN.token, name: () => clientName, log } : { app: APP && APP !== true ? String(APP) : undefined, port: PORT, name: () => clientName, log });
+  if (CHOSEN) log("attached mode. Works in the BIMja window the person chose in Settings, ChatGPT connection."); else
   log(`attached mode. BIMja opens by itself at the first command. To open it yourself, use this link (it carries a one-time token, keep it to yourself):\n  ${link.url}`);
   if (opt("open", false)) link.ensure().catch((e) => log(e.message));
 }
 
-const NO_TAB = () => `BIMja is not connected. ${LAUNCH ? "It was opened in the browser but did not answer: if the browser asks to allow local network access, the user should allow it" : "The user should open it"}. Link: ${link.url}`;
+const NO_TAB = () => CHOSEN ? "BIMja is not connected. The person chose one BIMja window for this chat and it is closed or disconnected: ask them to open BIMja, Settings, ChatGPT connection, and connect again." : `BIMja is not connected. ${LAUNCH ? "It was opened in the browser but did not answer: if the browser asks to allow local network access, the user should allow it" : "The user should open it"}. Link: ${link.url}`;
 async function run(name, args) {
   const { dry_run, apply, rev, session, ...rest } = args || {};
   const cmd = { name, args: rest, dry_run, apply: apply ?? APPLY, rev, session: session || `mcp-${clientName}-${Date.now().toString(36)}`, actor: `agent:${clientName}` };
