@@ -5,7 +5,8 @@
 //
 // What it keeps away from the chat, because everything that passes here goes through OpenAI:
 //   - the platform runs on a private link (--port 0): it opens its own new, empty BIMja tab and never attaches to a
-//     tab that is already open with another project;
+//     tab that is already open with another project, unless the person chose that window themselves in Settings,
+//     ChatGPT connection (--link-file): then it works in that window and in no other;
 //   - the rendering app works in a separate workspace folder (its projects folder and working folder), and a call
 //     that names a file or folder outside that workspace is refused here, before it reaches the app;
 //   - the Navisworks tools (they act on whatever model is open in Navisworks) are left out unless asked for.
@@ -70,7 +71,11 @@ const HERE = fileURLToPath(new URL(".", import.meta.url)), REPO = resolve(HERE, 
 // With no settings file the gateway serves the repository it sits in, and the rendering app when it is the folder next to it.
 if (!cfg.platform && existsSync(join(REPO, "mcp", "bimja-mcp.mjs"))) cfg.platform = REPO;
 // The rendering app is not part of the plugin; it is served only when the settings file names its folder (render).
-add("platform", cfg.platform, join("mcp", "bimja-mcp.mjs"), cfg.platformArgs || ["--compact", "--port", "0"]);
+// --link-file (set by connect.mjs when the person chose "this window" in Settings): the platform then works in that window only.
+const LINK_FILE = argv.includes("--link-file") ? argv[argv.indexOf("--link-file") + 1] : "";
+// --app (set by connect.mjs): the address of the BIMja this copy serves, where a new, empty window is opened.
+const APP_AT = argv.includes("--app") ? argv[argv.indexOf("--app") + 1] : "";
+add("platform", cfg.platform, join("mcp", "bimja-mcp.mjs"), [...(cfg.platformArgs || ["--compact", "--port", "0"]), ...(APP_AT ? ["--app", APP_AT] : []), ...(LINK_FILE ? ["--link-file", LINK_FILE] : [])]);
 add("render", cfg.render, join("bin", "bimja-render.mjs"), ["mcp"], { guarded: true, cwd: WORK, env: { BIMJA_PROJECTS: join(WORK, "projects") }, hide: cfg.navisworks ? null : /^(navisworks_|bimja_library$)/ });
 
 // The first 512 characters stand alone (ChatGPT may read only those); the rest is the order of work in detail.
@@ -123,6 +128,8 @@ async function handle(m) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   log(`workspace ${WORK}; serving ${servers.map((s) => s.name).join(" and ") || "nothing (check the settings file)"}`);
+  // A chosen window connects as soon as the platform listens, so it is started now and not at the first request.
+  if (LINK_FILE) for (const x of servers) if (x.name === "platform") try { start(x); } catch (e) { log(e.message); }
   const rl = readline.createInterface({ input: process.stdin }); const busy = new Set();
   rl.on("line", (line) => { let m; try { m = JSON.parse(line); } catch { return; } const job = handle(m).catch((e) => { if (m.id !== undefined) out({ jsonrpc: "2.0", id: m.id, error: { code: -32603, message: e.message } }); }); busy.add(job); job.finally(() => busy.delete(job)); });
   rl.on("close", async () => { await Promise.allSettled([...busy]); for (const s of servers) try { s.child?.kill(); } catch { /* gone */ } process.exit(0); });
