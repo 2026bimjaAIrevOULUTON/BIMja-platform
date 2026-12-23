@@ -23,12 +23,12 @@ function within(poly, x, y) { let on = false; for (let i = 0, j = poly.length - 
 /** Is the point on the outline itself? A line drawn along the boundary belongs to what is shown, as it does for a rectangle. */
 function onEdge(poly, x, y) { for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[j], ex = poly[i][0] - a[0], ey = poly[i][1] - a[1], L = ex * ex + ey * ey; if (!L) continue; const u = ((x - a[0]) * ex + (y - a[1]) * ey) / L; if (u < 0 || u > 1) continue; const d = (x - a[0]) * ey - (y - a[1]) * ex; if (d * d <= 1e-18 * L * Math.max(1, x * x + y * y)) return true; } return false; }
 /** The parts of the line (x0, y0) to (x1, y1) inside the outline, as pairs of 0..1 along it. */
-function parts(poly, x0, y0, x1, y1) {
+function parts(poly, x0, y0, x1, y1, edges = true) { // `edges`: a line along the outline counts as inside
   const dx = x1 - x0, dy = y1 - y0, ts = [0, 1];
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[j], ex = poly[i][0] - a[0], ey = poly[i][1] - a[1], den = dx * ey - dy * ex; if (!den) continue;
     const t = ((a[0] - x0) * ey - (a[1] - y0) * ex) / den, u = ((a[0] - x0) * dy - (a[1] - y0) * dx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t); }
   ts.sort((p, q) => p - q); const out = [];
-  for (let k = 1; k < ts.length; k++) { const t0 = ts[k - 1], t1 = ts[k], t = (t0 + t1) / 2; if (t1 - t0 < 1e-12 || !(within(poly, x0 + dx * t, y0 + dy * t) || onEdge(poly, x0 + dx * t, y0 + dy * t))) continue; if (out.length && out.at(-1)[1] === t0) out.at(-1)[1] = t1; else out.push([t0, t1]); }
+  for (let k = 1; k < ts.length; k++) { const t0 = ts[k - 1], t1 = ts[k], t = (t0 + t1) / 2; if (t1 - t0 < 1e-12 || !(edges ? within(poly, x0 + dx * t, y0 + dy * t) || onEdge(poly, x0 + dx * t, y0 + dy * t) : within(poly, x0 + dx * t, y0 + dy * t) && !onEdge(poly, x0 + dx * t, y0 + dy * t))) continue; if (out.length && out.at(-1)[1] === t0) out.at(-1)[1] = t1; else out.push([t0, t1]); }
   return out;
 }
 /** The object coordinate system of an entity (AutoCAD's arbitrary axis rule), or null when it is the world's. */
@@ -92,24 +92,33 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
   // Clipped blocks (XCLIP): the boundary hangs on the insert as extension dictionary > ACAD_FILTER > SPATIAL. `clips` holds the boundaries of the inserts being drawn, outermost first.
   const dicts = new Map((db.objects?.DICTIONARY || []).map((d) => [d.handle, d])), filters = new Map((db.objects?.SPATIAL_FILTER || []).map((f) => [f.handle, f])), owned = new Map(), clips = []; let clipped = 0;
   for (const f of filters.values()) { const x = dicts.get(dicts.get(f.ownerHandle)?.ownerHandle); if (x) owned.set(x.ownerHandle, f); } // found from the boundary's side too, for a reader that leaves out the insert's dictionary
+  const records = new Map((db.objects?.XRECORD || []).map((x) => [x.handle, x])), holes = new Map(); // filter handle -> the boundary of its inverted clip
+  for (const d of dicts.values()) { const x = filters.has(d.ownerHandle) && records.get(d.entries?.ACAD_XREC_ROUNDTRIP), data = x?.data; if (!Array.isArray(data)) continue; const i = data.findIndex((t) => t.code === 102 && t.value === "ACAD_INVERTEDCLIP_ROUNDTRIP"); if (i < 0) continue;
+    const pts = []; for (let k = i + 1; k < data.length && data[k].code === 10; k++) pts.push(data[k].value); if (pts.length >= 2 && pts.every((q) => Number.isFinite(+q?.x) && Number.isFinite(+q?.y))) holes.set(d.ownerHandle, pts); }
   const m12 = (v) => (v?.length >= 12 && Array.prototype.every.call(v, Number.isFinite) ? Array.from(v).slice(0, 12) : null);
   /** The clip of an insert: the outline in the boundary's own coordinates and the matrix that takes block coordinates there. null when there is none or it is switched off. */
   function clipOf(e) {
     const f = filters.get(dicts.get(dicts.get(e.ownerDictionaryHardId)?.entries?.ACAD_FILTER)?.entries?.SPATIAL) || owned.get(e.handle); if (!f || f.clipBoundaryVisible === false) return null; // XCLIP OFF keeps the boundary and shows the whole block
-    let poly = (f.vertices || []).map((v) => [+v.x, +v.y]); if (poly.length === 2) { const [[x0, y0], [x1, y1]] = poly; poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; } // two points are the corners of a rectangle
+    // An inverted clip hides what is inside its boundary. AutoCAD keeps that boundary in a record on the filter (ACAD_XREC_ROUNDTRIP) and writes, as the filter's own outline, a stand-in for older programs:
+    // the block's extents of that day with the hole joined by a seam. The record is the truth: what lies beyond those old extents is shown too.
+    const hole = holes.get(f.handle), inverted = !!hole;
+    let poly = (hole || f.vertices || []).map((v) => [+v.x, +v.y]); if (poly.length === 2) { const [[x0, y0], [x1, y1]] = poly; poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; } // two points are the corners of a rectangle
     const was = f.invertBlockMatrix ? inverse(m12(f.invertBlockMatrix) || []) : I, to = f.matrix ? m12(f.matrix) : I; // the insert as it stood when it was clipped, and from there to the boundary's coordinates
     if (poly.length < 3 || !poly.every((q) => Number.isFinite(q[0]) && Number.isFinite(q[1])) || !was || !to) { miss("clip boundaries that could not be read (those blocks are shown whole)"); return null; }
     if (f.frontClippingPlaneFlag || f.backClippingPlaneFlag) miss("front and back clipping planes of clipped blocks");
-    const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]); return { poly, rect: f.vertices.length === 2, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], to: mul(to, was) };
+    const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]); return { poly, inverted, rect: !inverted && f.vertices.length === 2, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], to: mul(to, was) };
   }
   /** `fn` with the clip of one placed block in force. `M` takes block coordinates to the drawing's. */
-  function clipping(k, M, fn) { const back = k && inverse(M); if (k && !back) miss("clip boundaries that could not be read (those blocks are shown whole)"); if (!back) return fn(); clips.push({ poly: k.poly, rect: k.rect, box: k.box, m: mul(k.to, back) }); clipped++; try { return fn(); } finally { clips.pop(); } }
-  const seen = (w) => clips.every((k) => { const q = at(k.m, w); return within(k.poly, q[0], q[1]); });
+  function clipping(k, M, fn) { const back = k && inverse(M); if (k && !back) miss("clip boundaries that could not be read (those blocks are shown whole)"); if (!back) return fn(); clips.push({ poly: k.poly, inverted: k.inverted, rect: k.rect, box: k.box, m: mul(k.to, back) }); clipped++; try { return fn(); } finally { clips.pop(); } }
+  const seen = (w) => clips.every((k) => { const q = at(k.m, w); return within(k.poly, q[0], q[1]) !== !!k.inverted; });
   /** The parts of the line a to b that every clip in force lets through, as pairs of 0..1. */
   function shown(a, b) {
     let keep = null; // null: all of it so far
     for (const k of clips) { const m = k.m, [x0, y0, x1, y1] = k.box, px = m[0] * a[0] + m[1] * a[1] + m[2] * a[2] + m[3], py = m[4] * a[0] + m[5] * a[1] + m[6] * a[2] + m[7], qx = m[0] * b[0] + m[1] * b[1] + m[2] * b[2] + m[3], qy = m[4] * b[0] + m[5] * b[1] + m[6] * b[2] + m[7];
-      if ((px < x0 && qx < x0) || (px > x1 && qx > x1) || (py < y0 && qy < y0) || (py > y1 && qy > y1)) return NOTHING; // most of a large block lies well outside a small clip
+      const clear = (px < x0 && qx < x0) || (px > x1 && qx > x1) || (py < y0 && qy < y0) || (py > y1 && qy > y1); // most of a large block lies well outside a small clip
+      if (k.inverted) { if (clear) continue; const cut = parts(k.poly, px, py, qx, qy, false), rest = []; let t = 0; for (const [s, e] of cut) { if (s > t) rest.push([t, s]); t = e; } if (t < 1) rest.push([t, 1]); if (!rest.length) return NOTHING; // what is left of the line once the inside is taken out
+        if (!keep) keep = rest; else { const next = []; for (const [s, e] of rest) for (const [s0, e0] of keep) { const lo = Math.max(s, s0), hi = Math.min(e, e0); if (hi > lo) next.push([lo, hi]); } if (!next.length) return NOTHING; keep = next; } continue; }
+      if (clear) return NOTHING;
       let got;
       if (k.rect) { if (px >= x0 && px <= x1 && qx >= x0 && qx <= x1 && py >= y0 && py <= y1 && qy >= y0 && qy <= y1) continue; // a rectangle: the line is cut where it enters and where it leaves
         let lo = 0, hi = 1; const dx = qx - px, dy = qy - py; for (const [d, n, f] of [[dx, x0 - px, x1 - px], [dy, y0 - py, y1 - py]]) { if (!d) continue; const t0 = n / d, t1 = f / d; lo = Math.max(lo, Math.min(t0, t1)); hi = Math.min(hi, Math.max(t0, t1)); }
@@ -129,10 +138,10 @@ export function buildScene(db, { xrefs = {}, unit = 1, total = 0, most = MAX_SEG
       if (watch && Math.hypot(b[0] - a[0], b[1] - a[1]) > watch.longer) watch.hit(trail.slice(), a, b);
       { // every line is counted; kept are the lines on shown layers up to the limit, and the lines on hidden layers while the drawing has few of them
         const on = show(l); l.n++; lines++; if (on) linesOn++;
-        if (on && linesOn > most) { cut = true; l.cut = true; return; } // past the limit: counted, so that the drawing can say how large it is
-        if (on || !letGo) { l.s.push(a[0], a[1], a[2], b[0], b[1], b[2]); l.c.push(ctx.color); segments++; }
+        if (on && linesOn > most) { cut = true; l.cut = true; } // past the limit: counted, so that the drawing can say how large it is. Extents and levels are of the whole file, whatever is kept, so that they do not change with what is shown
+        else if (on || !letGo) { l.s.push(a[0], a[1], a[2], b[0], b[1], b[2]); l.c.push(ctx.color); segments++; }
         if (!on && !letGo && ++hidden > keepOff) { letGo = true; for (const y of layers.values()) if (!show(y)) { segments -= y.c.length; y.s = []; y.c = []; } } /* too many to keep for a layer that may never be shown: they are read when it is switched on */
-        if (!ctx.text) { ends += 2; for (const p of [a, b]) if (Math.abs(p[2]) >= flat) { if (high++ % stride === 0) { zs.push(p[2]); if (zs.length >= 40000) { for (let i = 0; i < 20000; i++) zs[i] = zs[i * 2]; zs.length = 20000; stride *= 2; } } } } for (const o of l.frozen ? [box] : [box, thawed]) for (const p of [a, b]) { if (p[0] < o[0]) o[0] = p[0]; if (p[1] < o[1]) o[1] = p[1]; if (p[0] > o[2]) o[2] = p[0]; if (p[1] > o[3]) o[3] = p[1]; } for (const p of [a, b]) if (p[2] && p[2] < zmin) zmin = p[2]; }
+        if (!ctx.text) { ends += 2; for (const p of [a, b]) if (Math.abs(p[2]) >= flat) { if (high++ % stride === 0) { zs.push(p[2]); if (zs.length >= 40000) { for (let i = 0; i < 20000; i++) zs[i] = zs[i * 2]; zs.length = 20000; stride *= 2; } } } } for (const o of l.frozen ? [box] : [box, thawed]) for (const p of [a, b]) { if (p[0] < o[0]) { o[0] = p[0]; if (watch?.edge && o === thawed) watch.edge(0, trail.slice(), p, clips); } if (p[1] < o[1]) { o[1] = p[1]; if (watch?.edge && o === thawed) watch.edge(1, trail.slice(), p, clips); } if (p[0] > o[2]) { o[2] = p[0]; if (watch?.edge && o === thawed) watch.edge(2, trail.slice(), p, clips); } if (p[1] > o[3]) { o[3] = p[1]; if (watch?.edge && o === thawed) watch.edge(3, trail.slice(), p, clips); } } for (const p of [a, b]) if (p[2] && p[2] < zmin) zmin = p[2]; }
     }
   }
   /** Lines of text at `p`: ax 0 left, 0.5 centre, 1 right; ay 0 baseline of the last line, 0.5 middle, 1 top of the first. */

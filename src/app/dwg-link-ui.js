@@ -43,7 +43,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
       if (i % SLICE === SLICE - 1) { await breathe(); if (shown.get(l.id) !== c) return null; } }
     const geom = new THREE.BufferGeometry(); geom.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geom.setAttribute("color", new THREE.BufferAttribute(col, 3));
     geom.boundingBox = c.core.clone(); // what a view of the site counts; the lines themselves are all drawn
-    const m = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !terrain })); m.renderOrder = 3; m.userData = { siteLine: true, link: l.id, layer: y.name, frame: c.frame, core: c.core }; return m;
+    const m = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !terrain })); m.renderOrder = 3; m.userData = { siteLine: true, link: l.id, layer: y.name, n, frame: c.frame, core: c.core }; return m;
   }
   async function pump() {
     if (pumping) return; pumping = true;
@@ -75,7 +75,7 @@ export async function installDwgLinks({ bus, viewer, run, toast, group }) {
         // Zoom shows the drawing; a view of the whole site counts only where its linework is dense, so that one wide survey does not push the site out of sight
         c = { key, g, P, o, terrain, built: new Map(), frame: boxOf(l.file.view), core: boxOf(K.frameOf(s.layers, l.file.view).core) }; shown.set(l.id, c); root.add(g); }
       c.g.visible = !l.hidden;
-      for (const y of s.layers) { const on = l.layers[y.name] ?? y.on; let m = c.built.get(y.name); if (m && y.held === false) { c.g.remove(m); m.geometry.dispose(); m.material.dispose(); c.built.delete(y.name); m = null; } /* read again without this layer: its lines are let go here too */ if (m) m.visible = on; else if (on && y.held === false) fetchLayers(l, s); else if (on && !l.hidden && !jobs.some((j) => j.id === l.id && j.name === y.name && j.key === key)) jobs.push({ id: l.id, name: y.name, key }); } }
+      for (const y of s.layers) { const on = l.layers[y.name] ?? y.on; let m = c.built.get(y.name); if (m && (y.held === false || m.userData.n !== y.cols.length)) { c.g.remove(m); m.geometry.dispose(); m.material.dispose(); c.built.delete(y.name); m = null; } /* read again and this layer is not held, or holds other lines than those drawn (cut at the limit elsewhere): what is drawn follows what is held */ if (m) m.visible = on; else if (on && y.held === false) fetchLayers(l, s); else if (on && !l.hidden && !jobs.some((j) => j.id === l.id && j.name === y.name && j.key === key)) jobs.push({ id: l.id, name: y.name, key }); } }
     attach(); viewer.touch?.(); reachOut(); pump();
   }
   /** Show a whole drawing (or all of them). */
