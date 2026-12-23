@@ -25,7 +25,7 @@ if (a[0] === "run" && process.env.FAKE_RUN_MCP) { // plays ChatGPT's side: start
 }
 if (a[0] === "run") { const half = Math.floor(k.length / 2); process.stdout.write("connected with " + k.slice(0, half)); setTimeout(() => { process.stdout.write(k.slice(half) + "\\n"); }, 300); setInterval(() => {}, 1000); }
 `, { mode: 0o755 });
-const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open", "--port", "0"], { env: { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake, FAKE_RUN_MCP: "1", BIMJA_BROWSER: opened }, stdio: ["ignore", "ignore", "pipe"] });
+const p = spawn(process.execPath, [join(REPO, "plugin", "chatgpt", "connect.mjs"), "--no-open", "--port", "0"], { env: { ...process.env, BIMJA_CHATGPT_CONFIG: cfg, BIMJA_TUNNEL_CLIENT: fake, FAKE_RUN_MCP: "1", BIMJA_BROWSER: opened, BIMJA_STARTUP_DIR: join(tmp, "Startup") }, stdio: ["ignore", "ignore", "pipe"] });
 let err = ""; p.stderr.on("data", (d) => { err += d; });
 const until = async (f, what, ms = 15000) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`timed out: ${what}\n${err}`); await new Promise((r) => setTimeout(r, 50)); } };
 try {
@@ -40,6 +40,11 @@ try {
   let handed = null; ws.on("message", (b) => { seen.push(String(b)); const m = JSON.parse(b); if (m.type === "cg.link") handed = m.url; else st = m.status; });
   await until(() => st, "first status"); assert.equal(st.state, "idle"); assert.equal(st.tunnelClient, true);
   const say = (o) => ws.send(JSON.stringify(o));
+  // Start at sign-in: off until asked for, one small file in the user's Startup folder, gone again when unticked; no key in it.
+  const auto = join(tmp, "Startup", "BIMja ChatGPT connection.cmd"); assert.equal(st.autostart, false); assert.equal(st.canAutostart, true); assert.ok(!existsSync(auto), "nothing starts at sign-in by default");
+  say({ type: "cg.autostart", on: true }); await until(() => st.autostart, "start at sign-in on");
+  const autoText = readFileSync(auto, "utf8"); assert.match(autoText, /start "BIMja" \/min ".*START-BIMJA-FOR-CHATGPT\.cmd" --no-open/); assert.ok(!/tunnel_|sk-|KEY/i.test(autoText), "no key or tunnel ID in it");
+  say({ type: "cg.autostart", on: false }); await until(() => !st.autostart, "start at sign-in off"); assert.ok(!existsSync(auto));
   say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: KEY }); await until(() => st.state === "failed" && /Choose where/.test(st.log.join(" ")), "no window chosen is refused"); assert.ok(!existsSync(rec), "nothing was run without a choice of window");
   say({ type: "cg.connect", tunnelId: "nonsense", key: KEY, target: "empty" }); await until(() => st.state === "failed", "a wrong ID is refused"); assert.ok(!existsSync(rec), "nothing was run for a wrong ID");
   say({ type: "cg.connect", tunnelId: "tunnel_0123456789abcdef", key: "bad", target: "window" }); await until(() => st.state === "failed" && /401|403/.test(st.log.join(" ")), "a failed check is reported");

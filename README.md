@@ -4,6 +4,8 @@
 
 ### Agentic BIM delivery, from brief to handover, in your browser.
 
+**Windows, nothing to install:** download `BIMja-windows.zip` from the [latest release](https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/releases/latest), unzip it and double-click `START-BIMJA-FOR-CHATGPT.cmd`. The green **Code, Download ZIP** button gives the source code only, which needs Node.js and `npm ci`.
+
 **[Open the live app](https://2026bimjaairevouluton.github.io/BIMja-platform/)** · [How it works](#the-seven-delivery-phases) · [Connect an AI agent](#use-it-from-an-ai-agent) · [Run it on your PC](#run-it-on-your-pc) · [What's new](docs/STATUS.md) · [Report a problem](https://github.com/2026bimjaAIrevOULUTON/BIMja-platform/issues/new/choose)
 
 BIMja takes one building model through the whole project: brief, site, design, coordination, drawings, 4D programme and 5D cost, construction controls and asset handover. It runs in the browser, works on open standards (IFC, BCF, COBie, ISO 19650), and keeps your models on your own device.

@@ -28,8 +28,9 @@ g.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jso
 try { await until(() => /"id":2/.test(got), "the packed gateway lists its tools"); assert.match(got, /bimja_batch/); } finally { g.kill(); }
 
 // The start window serves the built app from the folder, to this computer only, and finds the packed tunnel program.
+// --no-open is how it starts at sign-in: the app is served all the same, and no browser tab is opened.
 const port = await new Promise((res) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
-const c = spawn(process.execPath, [join(out, "plugin", "chatgpt", "connect.mjs"), "--app", `http://127.0.0.1:${port}/`, "--port", "0"], { cwd: tmp, env, stdio: ["ignore", "ignore", "pipe"] }); let cerr = ""; c.stderr.on("data", (d) => { cerr += d; });
+const c = spawn(process.execPath, [join(out, "plugin", "chatgpt", "connect.mjs"), "--app", `http://127.0.0.1:${port}/`, "--port", "0", "--no-open"], { cwd: tmp, env, stdio: ["ignore", "ignore", "pipe"] }); let cerr = ""; c.stderr.on("data", (d) => { cerr += d; });
 try {
   await until(() => /Leave this window open/.test(cerr), "the start window is up"); assert.match(cerr, /served from this folder/);
   const page = await fetch(`http://127.0.0.1:${port}/`); assert.equal(page.status, 200); assert.match(await page.text(), /stand-in app/);

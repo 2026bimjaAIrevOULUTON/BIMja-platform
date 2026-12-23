@@ -40,13 +40,26 @@ function findTunnel() {
   const r = spawnSync(WIN ? "where" : "which", ["tunnel-client"], { encoding: "utf8" }); return (r.status === 0 && r.stdout.split(/\r?\n/)[0].trim()) || null;
 }
 
+// Start at Windows sign-in: the person's choice in Settings, off until they tick it. It is a small file in this user's own Startup
+// folder (no admin) that starts the start file minimised, without opening a browser tab. The key is still typed at each Connect.
+const STARTUP = process.env.BIMJA_STARTUP_DIR || (WIN && process.env.APPDATA ? join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Startup") : "");
+const AUTO = STARTUP ? join(STARTUP, "BIMja ChatGPT connection.cmd") : "", START_FILE = join(REPO, "START-BIMJA-FOR-CHATGPT.cmd");
+const autostart = () => !!AUTO && existsSync(AUTO);
+function setAutostart(on) {
+  if (!AUTO) return note("Starting at sign-in is available on Windows only.");
+  try { if (!on) rmSync(AUTO, { force: true }); else { if (!existsSync(START_FILE)) return note(`${START_FILE} was not found.`); mkdirSync(STARTUP, { recursive: true });
+      writeFileSync(AUTO, `@echo off\r\nrem BIMja: starts the ChatGPT connection's start window at sign-in. Untick it in BIMja (Settings, ChatGPT connection) or delete this file.\r\nif exist "${START_FILE}" start "BIMja" /min "${START_FILE}" --no-open\r\n`); }
+    note(on ? "BIMja's start window will start when you sign in to Windows. The tunnel key is still typed at each Connect." : "BIMja's start window no longer starts at sign-in."); }
+  catch (e) { note(`Could not change the start at sign-in: ${e.message}`); }
+}
+
 let tab = null, child = null, state = "idle", lines = [], secret = "", target = "", chosen = null; // chosen: { sock, origin, url } for "window"
 const freePort = () => new Promise((res, rej) => { const s = createServer(); s.once("error", rej); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
 const forget = () => { chosen = null; target = ""; try { rmSync(LINK_FILE, { force: true }); } catch { /* gone */ } };
 const hand = () => { if (chosen && state === "running" && chosen.sock === tab) try { tab.send(JSON.stringify({ type: "cg.link", url: chosen.url })); } catch { /* closed */ } };
 const clean = (s) => (secret ? String(s).split(secret).join("•••") : String(s));
 const note = (s) => { for (const l of clean(s).split(/\r?\n/)) if (l.trim()) { lines.push(l.slice(0, 400)); if (lines.length > 60) lines.shift(); } push(); };
-const status = () => ({ state, target, window: chosen?.origin || "", here: !!chosen && chosen.sock === tab, tunnelId: settings().tunnelId || "", tunnelClient: !!findTunnel(), tunnelClientFolder: join(homedir(), ".bimja", "tunnel-client"), packages: existsSync(join(REPO, "node_modules", "ws")), log: lines.slice(-12) });
+const status = () => ({ autostart: autostart(), canAutostart: !!AUTO, state, target, window: chosen?.origin || "", here: !!chosen && chosen.sock === tab, tunnelId: settings().tunnelId || "", tunnelClient: !!findTunnel(), tunnelClientFolder: join(homedir(), ".bimja", "tunnel-client"), packages: existsSync(join(REPO, "node_modules", "ws")), log: lines.slice(-12) });
 function push() { try { tab?.send(JSON.stringify({ type: "cg.status", status: status() })); } catch { /* closed */ } }
 const set = (s, line) => { state = s; if (line) note(line); else push(); };
 
@@ -90,15 +103,15 @@ wss.on("error", () => {}); // a taken port is handled below
 await new Promise((r) => { http.once("error", () => { log(`port ${PORT} is in use (is another start window open?), using a free one`); http.listen(0, "127.0.0.1", r); }); http.listen(PORT, "127.0.0.1", r); });
 wss.on("connection", (sock, req) => {
   if (tab) tab.close(4000, "another tab connected"); tab = sock; sock.origin = String(req.headers.origin || ""); push();
-  sock.on("message", (buf) => { let m; try { m = JSON.parse(buf); } catch { return; } if (m.type === "cg.connect") connect(m, sock).catch((e) => set("failed", e.message)); else if (m.type === "cg.stop") stop(); else if (m.type === "cg.status") push(); });
+  sock.on("message", (buf) => { let m; try { m = JSON.parse(buf); } catch { return; } if (m.type === "cg.connect") connect(m, sock).catch((e) => set("failed", e.message)); else if (m.type === "cg.stop") stop(); else if (m.type === "cg.autostart") setAutostart(m.on === true); else if (m.type === "cg.status") push(); });
   sock.on("close", () => { if (tab === sock) tab = null; });
 });
 const url = `${APP}#chatgpt=ws://127.0.0.1:${http.address().port}/${token}`;
 
 // The app: this copy's own, started when nothing answers at its address.
 const reachable = async () => { try { await fetch(APP, { signal: AbortSignal.timeout(1500) }); return true; } catch { return false; } };
-if (!opt("no-open", false)) {
-  const u = new URL(APP), vite = join(REPO, "node_modules", "vite", "bin", "vite.js"), dist = join(REPO, "dist");
+{
+  const u = new URL(APP), vite = join(REPO, "node_modules", "vite", "bin", "vite.js"), dist = join(REPO, "dist"), OPEN = !opt("no-open", false); // --no-open: started at sign-in, or by a test
   if (/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && !(await reachable()) && !existsSync(vite) && existsSync(join(dist, "index.html"))) {
     // An unzipped package: the built app, served to this computer only for as long as this window is open.
     const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json", ".bin": "application/octet-stream" };
@@ -111,13 +124,13 @@ if (!opt("no-open", false)) {
     });
     await new Promise((r) => { site.once("error", (e) => { log(`could not serve BIMja at ${APP}: ${e.message}`); r(); }); site.listen(Number(u.port || 80), "127.0.0.1", () => { log(`BIMja is served from this folder at ${APP}`); r(); }); });
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && !(await reachable()) && existsSync(vite)) {
+  if (OPEN && /^(localhost|127\.0\.0\.1)$/.test(u.hostname) && !(await reachable()) && existsSync(vite)) {
     log(`starting BIMja at ${APP}`);
     spawn(process.execPath, [vite, "--port", u.port || "80", "--strictPort", "--host", u.hostname], { cwd: REPO, env: { ...process.env, BIMJA_NO_RELOAD: "1" }, stdio: "ignore", detached: true, windowsHide: true }).on("error", (e) => log(e.message)).unref();
     for (let i = 0; i < 60 && !(await reachable()); i++) await new Promise((r) => setTimeout(r, 500));
   }
-  const [cmd, args] = process.env.BIMJA_BROWSER ? [process.env.BIMJA_BROWSER, [url]] : WIN ? ["cmd", ["/c", "start", "", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
-  try { spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch { /* the link is printed below */ }
+if (OPEN) { const [cmd, args] = process.env.BIMJA_BROWSER ? [process.env.BIMJA_BROWSER, [url]] : WIN ? ["cmd", ["/c", "start", "", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+    try { spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch { /* the link is printed below */ } }
 }
 log(`BIMja opens on Settings, ChatGPT connection. In a BIMja that is already open: Settings, ChatGPT connection, Look again.\nIf nothing opened, use this link (private, this computer only):\n  ${url}`);
 log("Leave this window open while ChatGPT is connected. Close it to disconnect.");

@@ -14,11 +14,30 @@ Nothing here was run against ChatGPT itself; see "What was run".
 
 This is the route OpenAI documents for a custom MCP server ("Use ChatGPT on the web").
 
-1. Open https://platform.openai.com/settings/organization/tunnels signed in to the organisation of your ChatGPT
-   workspace (the company's, not a personal one). If the page says "Tunnels access required", an organisation owner
-   grants Tunnels Read and Manage (to create) and Read and Use (to run and select); it can take 30 minutes.
-2. Create a tunnel, associate it with your ChatGPT workspace, and copy its ID (`tunnel_...`). Create the runtime API
-   key for the tunnel client. Keep the key to yourself.
+It is written for a ChatGPT Enterprise workspace and a user who is not its admin.
+
+**Once, by the admin** (text to send them):
+
+> Please set up OpenAI's Secure MCP Tunnel for my account under our company's OpenAI organisation, so that my use
+> of a local tool (BIMja-agent) in ChatGPT falls under our Enterprise workspace.
+> 1. At platform.openai.com/settings/organization/tunnels, in our organisation, create a tunnel named BIMja-agent
+>    and associate it with our ChatGPT Enterprise workspace. Or grant my account Tunnels Read and Manage so I can.
+> 2. Grant my account Tunnels Read and Use, so I can run the tunnel and select it in ChatGPT.
+> 3. Give me a runtime API key for tunnel-client from that organisation, or permission to create one.
+> 4. In the ChatGPT workspace, allow my role to add and use custom MCP servers.
+>
+> The tunnel connects ChatGPT only to a program running on my PC. No port is opened to the internet. What ChatGPT
+> asks and what the tool answers passes through OpenAI.
+
+A tunnel in a personal OpenAI organisation is not under the company's workspace: OpenAI links a tunnel to a
+workspace only when it has verified that the organisation and the workspace belong together. A grant can take 30
+minutes to arrive. One tunnel connects from one PC at a time, so each user's PC needs its own tunnel ID.
+
+**Each user:**
+
+1. Have your tunnel ID (`tunnel_...`) and your runtime key from the admin. Keep the key to yourself.
+2. Get BIMja: `BIMja-windows.zip` from the releases page (nothing to install, `tunnel-client` is inside; skip
+   step 3), or this repository with Node.js 20 or later.
 3. Download `tunnel-client` (the Windows release archive, not the source code) from the link on that page and unzip
    it into a folder named `tunnel-client` in the BIMja folder, or into `%USERPROFILE%\.bimja\tunnel-client`. One
    tunnel can be connected from one PC at a time, so each PC in use needs its own tunnel ID.
@@ -53,6 +72,16 @@ NOTICE (`--tunnel-client`; Apache 2.0, refused without the licence file). On the
 `START-BIMJA-FOR-CHATGPT.cmd`; the start window serves the app at `http://localhost:5173/` to that PC only. The
 folder holds no tunnel key, no tunnel ID and no settings: each person types their own. Neither program is
 committed to this repository.
+
+The download for everyone is that folder as `BIMja-windows.zip` on the releases page. The workflow **Windows
+package (draft release)** (`.github/workflows/windows-package.yml`, run by hand with the tunnel-client tag) builds
+it on a Windows runner: Node.js from nodejs.org and tunnel-client from OpenAI's releases, each checked against its
+publisher's SHA-256 list, then packed, tried once, zipped and attached to a draft release. A draft is not public
+until it is published on the Releases page.
+
+**Start at sign-in.** Settings, ChatGPT connection has a tick box, off by default: "Start BIMja's start window when I
+sign in to Windows". It puts one small file in the user's own Startup folder (no admin) and removes it when
+unticked. The tunnel key is still typed at each Connect, so ChatGPT reaches the PC only after that.
 
 ## Route 2: the ChatGPT desktop app, local, no tunnel
 
@@ -127,4 +156,6 @@ it then works in a separate workspace folder, paths outside it are refused, and 
   was read and changed in the window where Connect was pressed, a second BIMja tab stayed unconnected, no tab was
   opened, a reload stayed connected, and after Disconnect the call was refused. The same from a packed folder
   outside the repository (`node tests/office-pack.mjs` checks the folder itself).
+- Not run: the Windows package workflow (it can be started only once it is on the main branch), and the start at
+  sign-in on a real Windows sign-in (the file it writes is checked by `tests/chatgpt-connect.mjs`).
 - Not run: ChatGPT on the web, the ChatGPT desktop app, OpenAI's `tunnel-client`, anything on Windows.
