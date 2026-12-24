@@ -261,7 +261,8 @@ bus.register("export_ifc", (a) => {
 bus.register("export_gltf", async () => {
   const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
   const edges = viewer.edgesOn; if (edges) viewer.setEdges(false); // outline helpers are a display aid, not model geometry
-  const glb = await new GLTFExporter().parseAsync(viewer.scene, { binary: true, onlyVisible: true }); if (edges) viewer.setEdges(true);
+  const batches = viewer.batch.group; batches.visible = false; let glb; // drawing copies of parts that are in the scene already
+  try { glb = await new GLTFExporter().parseAsync(viewer.scene, { binary: true, onlyVisible: true }); } finally { batches.visible = true; if (edges) viewer.setEdges(true); viewer.touch(); }
   let s = ""; const b = new Uint8Array(glb); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return { mime: "model/gltf-binary", bytes: b.length, base64: btoa(s) };
 }, { kind: "read" });

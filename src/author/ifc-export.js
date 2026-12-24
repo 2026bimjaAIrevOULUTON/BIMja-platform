@@ -92,13 +92,13 @@ function writeIFC(model, { projectName, geo, site, neutral = false, buildingName
   const styles = {}; const paint = (items, hex, glass) => { if (!hex) return; const k = `${hex}/${!!glass}`; const st = (styles[k] ||= (() => { const c = add(`IFCCOLOURRGB($,${[1, 3, 5].map((i) => f(parseInt(hex.slice(i, i + 2), 16) / 255)).join(",")})`);
     return add(`IFCSURFACESTYLE(${str(hex)},.BOTH.,(${add(`IFCSURFACESTYLERENDERING(${c},${glass ? "0.5" : "0."},$,$,$,$,$,$,.NOTDEFINED.)`)}))`); })()); for (const it of items) add(`IFCSTYLEDITEM(${it},(${st}),$)`); };
   // a solid as IFC reads best: a straight extrusion stays an extrusion (it cuts in plan), a large mesh is a face set, the rest a B-rep
-  const plain = (e) => ((e.shape || "extrude") === "extrude" && !e.lean_deg && !e.twist_deg && (e.top_scale ?? 1) === 1 && !(e.top_shift?.[0] || e.top_shift?.[1])) || e.shape === "box";
+  const plain = (e) => !e.lean_deg && (((e.shape || "extrude") === "extrude" && !e.twist_deg && (e.top_scale ?? 1) === 1 && !(e.top_shift?.[0] || e.top_shift?.[1])) || e.shape === "box");
   const extrusion = (e) => { const o = e.shape === "box" ? { outline: [[e.min[0], e.min[1]], [e.max[0], e.min[1]], [e.max[0], e.max[1]], [e.min[0], e.max[1]]], base: e.min[2], height: e.max[2] - e.min[2] } : e; return polySolid(polygonArea(o.outline) < 0 ? [...o.outline].reverse() : o.outline, m(o.height), m(o.base || 0), o.holes || []); };
   const faceSet = (sol) => add(`IFCTRIANGULATEDFACESET(${add(`IFCCARTESIANPOINTLIST3D((${sol.verts.map((v) => `(${f(m(v[0]))},${f(m(v[1]))},${f(m(v[2]))})`).join(",")}))`)},$,.T.,(${sol.faces.map((fc) => `(${fc.map((i) => i + 1).join(",")})`).join(",")}),$)`);
   const brepOf = (sol) => { const pts = sol.verts.map((v) => add(`IFCCARTESIANPOINT((${f(m(v[0]))},${f(m(v[1]))},${f(m(v[2]))}))`));
     const fcs = sol.faces.map((fc) => add(`IFCFACE((${add(`IFCFACEOUTERBOUND(${add(`IFCPOLYLOOP((${fc.map((i) => pts[i]).join(",")}))`)},.T.)`)}))`)); return add(`IFCFACETEDBREP(${add(`IFCCLOSEDSHELL((${fcs.join(",")}))`)})`); };
-  const body3d = (e, sol) => { if (plain(e)) return [[extrusion(e)], "SweptSolid"]; if (e.shape === "group" && e.parts?.length && e.parts.every(plain)) return [e.parts.map(extrusion), "SweptSolid"];
-    if (e.shape === "mesh" && sol.faces.every((x) => x.length === 3)) return [[faceSet(sol)], "Tessellation"]; if (e.shape === "group") return [e.parts.map((p) => brepOf(specSolid(p))), "Brep"]; return [[brepOf(sol)], "Brep"]; };
+  const body3d = (e, sol) => { if (plain(e)) return [[extrusion(e)], "SweptSolid"]; const parts = e.shape === "group" && !e.lean_deg; if (parts && e.parts?.length && e.parts.every(plain)) return [e.parts.map(extrusion), "SweptSolid"];
+    if (e.shape === "mesh" && sol.faces.every((x) => x.length === 3)) return [[faceSet(sol)], "Tessellation"]; if (parts) return [e.parts.map((p) => brepOf(specSolid(p))), "Brep"]; return [[brepOf(sol)], "Brep"]; };
   const bool = (b) => `IFCBOOLEAN(${b ? ".T." : ".F."})`;
 
   for (const w of model.elements.filter((e) => e.kind === "wall")) {

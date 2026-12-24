@@ -41,6 +41,10 @@ const wall = ok(ex("wall", { start: [20000, 0], end: [26000, 0], height: 3000 })
 const pr = ok(ex("export_ifc", { model: "PR-NEW" }), "wall model"); assert.ok(/IFCDOOR\(/.test(pr) && /IFCOPENINGELEMENT\(/.test(pr)); assert.equal(ok(ex("federation", { by: "model" }), "federation").find((x) => x.model === "PR-NEW").elements, 2); ok(ex("delete", { ids: [wall.id] }), "delete wall");
 assert.equal(ex("export_ifc", { coordinates: "utm" }).ok, false, "UTM needs a map position"); assert.equal(ex("export_ifc", { coordinates: "wgs" }).ok, false, "unknown coordinates");
 
+// a leaning family or box is written as it leans, not upright
+ok(ex("family", { name: "Post", parts: [{ shape: "box", min: [0, 0, 0], max: [1000, 1000, 3000] }] }), "family"); const post = ok(ex("place", { family: "Post", at: [40000, 0], lean_deg: 30, lean_dir_deg: 0 }), "leaning post"), up = ok(ex("place", { family: "Post", at: [50000, 0] }), "upright post"); ok(ex("named_model", { code: "PR-NEW", ids: [post.id] }), "post into model");
+const lean = solidOf(bus.model.data.elements[post.id]); assert.ok(lean.xmax - lean.xmin > 2000); const leaning = ok(ex("export_ifc", { model: "PR-NEW" }), "leaning ifc"); assert.ok(/IFCFACETEDBREP\(/.test(leaning) && !/IFCEXTRUDEDAREASOLID\(/.test(leaning), "leaning family"); ok(ex("delete", { ids: [post.id, up.id] }), "delete posts");
+
 // UTM: the site carries eastings, northings and height, and the map conversion is then the identity
 ok(ex("geolocate", { lat: 51.5, lon: -0.1, height_m: 12 }), "geolocate"); const an = bus.extra.geo.anchor, loc = ok(ex("export_ifc", { model: "EX-STR" }), "local"), utm = ok(ex("export_ifc", { model: "EX-STR", coordinates: "utm" }), "utm");
 assert.ok(loc.includes(`IFCMAPCONVERSION(#6,#14,${an.easting}`) || /IFCMAPCONVERSION\(#\d+,#\d+,\d{5,}/.test(loc)); assert.match(utm, /IFCMAPCONVERSION\(#\d+,#\d+,0\.,0\.,0\.,1\.,0\.,1\.\)/); assert.ok(utm.includes(`IFCCARTESIANPOINT((${an.easting}`.replace(/\.0$/, "")) && !loc.includes(`IFCCARTESIANPOINT((${an.easting}`), "site placed at map coordinates");
