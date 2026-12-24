@@ -4,7 +4,6 @@ import { installGeoTwin } from "./app/geotwin-ui.js";
 import { installTime } from "./app/time-ui.js";
 import { installCostUI } from "./app/cost-ui.js";
 import { installDocsUI } from "./app/docs-ui.js";
-import { siteForIfc } from "./site/commands.js";
 import { installSiteUI } from "./app/site-ui.js";
 import { northOf } from "./app/north-ui.js";
 import { installSimUI } from "./app/sim-ui.js";
@@ -24,7 +23,6 @@ import { installCore, describeModel } from "./core/handlers.js";
 import { buildAuthored } from "./author/build3d.js";
 import { initSessionUI } from "./app/session-ui.js";
 import { initPlan } from "./app/plan.js";
-import { exportIFC } from "./author/ifc-export.js";
 import { authoredRecords } from "./author/records.js";
 import { installCoordination } from "./app/coord-ui.js";
 const kernelReady = import("./author/kernel.js").then((k) => k.loadKernel()).catch((e) => console.warn("geometry kernel unavailable:", e.message)); // booleans/arches; lazy, off the first paint
@@ -114,7 +112,8 @@ function selectAuthored(id, fly) {
   const kv = (o) => `<div class="kv">${Object.entries(o).map(([k, v]) => `<b>${esc(k)}</b><span>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</span>`).join("")}</div>`;
   const level = bus.model.data.levels.find((l) => l.id === e.level);
   box.innerHTML = `<span class="x" id="closeProps">✕</span><div class="cls">${esc(e.kind)} · authored</div><h3>${esc(e.name || e.mark || e.id)}</h3>
-    ${kv({ Id: e.id, Level: level ? level.name : e.level, ...(e.type ? { Type: e.type } : {}), ...(e.mark ? { Mark: e.mark } : {}), ...(e.host ? { Host: e.host } : {}), ...(e.number ? { Number: e.number } : {}) })}
+    ${kv({ Id: e.id, Level: level ? level.name : e.level, ...(e.type ? { Type: e.type } : {}), ...(e.mark ? { Mark: e.mark } : {}), ...(e.host ? { Host: e.host } : {}), ...(e.number ? { Number: e.number } : {}), ...(e.model ? { Model: bus.model.data.models?.[e.model]?.title || e.model } : {}), ...(e.ifc_class ? { Class: e.ifc_class } : {}), ...(e.type_name ? { Type: e.type_name } : {}), ...(e.material ? { Material: e.material } : {}) })}
+    ${e.params && Object.keys(e.params).length ? `<div class="set">Data</div>${kv(e.params)}` : ""}
     <div class="row"><button class="btn" id="propEdit">Edit (set)</button><button class="btn" id="propDelete">Delete</button></div>`;
   box.hidden = false;
   $("#closeProps").onclick = () => select(null);
@@ -254,14 +253,16 @@ bus.register("check_handover", (a) => {
   const authoredOnly = !state.model; const els = authoredOnly ? authoredRecords(bus.model) : state.model.index.elements;
   const res = runCheck(els, a.rules || DEFAULT_RULES); if (!authoredOnly) { state.check = res; renderCheck(); } else renderAuthoredCheck(res); return res;
 }, { kind: "read" });
-bus.register("export_ifc", () => {
-  if (Object.keys(bus.model.data.elements).length || !state.model) return exportIFC(bus.model, { geo: bus.extra.geo, site: siteForIfc(bus) });
+const exportAuthored = bus.handlers.get("export_ifc").run; // the core command: one named model, one discipline or everything
+bus.register("export_ifc", (a) => {
+  if (Object.keys(bus.model.data.elements).length || !state.model) return exportAuthored(a);
   return new TextDecoder().decode(state.api.SaveModel(state.model.modelID)); // re-save the open IFC unchanged
 }, { kind: "read" });
 bus.register("export_gltf", async () => {
   const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
   const edges = viewer.edgesOn; if (edges) viewer.setEdges(false); // outline helpers are a display aid, not model geometry
-  const glb = await new GLTFExporter().parseAsync(viewer.scene, { binary: true, onlyVisible: true }); if (edges) viewer.setEdges(true);
+  const batches = viewer.batch.group; batches.visible = false; let glb; // drawing copies of parts that are in the scene already
+  try { glb = await new GLTFExporter().parseAsync(viewer.scene, { binary: true, onlyVisible: true }); } finally { batches.visible = true; if (edges) viewer.setEdges(true); viewer.touch(); }
   let s = ""; const b = new Uint8Array(glb); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return { mime: "model/gltf-binary", bytes: b.length, base64: btoa(s) };
 }, { kind: "read" });
@@ -339,6 +340,7 @@ const setPlan = (on) => { plan.show(on); $("#viewMode").textContent = on ? "Back
 $("#viewMode").onclick = () => setPlan(!plan.on);
 $("#exportIfc").onclick = async () => { const r = await run("export_ifc", {}); if (r.ok) download(`${(bus.model.data.name || "bimja").replace(/[^\w.-]+/g, "_")}.ifc`, r.data, "application/x-step"); };
 $("#exportGlb").onclick = async () => { const r = await run("export_gltf", {}); if (r.ok) { const bin = Uint8Array.from(atob(r.data.base64), (c) => c.charCodeAt(0)); downloadBlob("bimja.glb", new Blob([bin], { type: "model/gltf-binary" })); } };
+$("#exportFbx").onclick = async () => { const r = await run("export_fbx", {}); if (!r.ok) return toast(r.refusals[0].message); downloadBlob(`${(bus.model.data.name || "bimja").replace(/[^\w.-]+/g, "_")}.fbx`, new Blob([Uint8Array.from(atob(r.data.base64), (c) => c.charCodeAt(0))])); };
 $("#checkAuthored").onclick = async () => { await run("check_handover", {}); document.querySelector('button[data-tab="check"]').click(); };
 $("#issues").addEventListener("click", (e) => { const it = e.target.closest("[data-aid]"); if (it) selectAuthored(it.dataset.aid, true); });
 
@@ -383,7 +385,7 @@ $("#clashModel").onclick = async () => { $("#cmSummary").textContent = "Intersec
 let windUI = null; const loadWind = () => (windUI ||= import("./app/wind-ui.js").then((m) => m.installWindUI({ bus, viewer, toast, download }))).catch((e) => { windUI = null; throw e; }); // the wind tunnel, off the first load
 $("#windBtn").onclick = () => loadWind().then((w) => w.toggle()).catch((e) => toast(e.message));
 bus.register("wind_tunnel", (a) => loadWind().then((w) => w.command(a)), { kind: "view" });
-const simUI = installSimUI({ bus, viewer, run, toast, rebuild: () => refreshAuthored(true), wind: (now) => loadWind().then((w) => w.live(now)).catch((e) => toast(e.message)) }); window.__bimjaSim = simUI;
+const simUI = installSimUI({ bus, viewer, run, toast, download, downloadBlob, rebuild: () => refreshAuthored(true), wind: (now) => loadWind().then((w) => w.live(now)).catch((e) => toast(e.message)) }); window.__bimjaSim = simUI;
 const teamUI = installTeamUI({ bus, run, toast }); window.__bimjaTeam = teamUI;
 installRevitUI({ bus, run, toast });
 installIMUI({ bus, run, toast, download, downloadBlob });

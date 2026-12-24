@@ -67,6 +67,9 @@ addEventListener("error", function (e) {
     <div data-pane="model" class="pane on">
       <h2 class="pane-title">Model</h2>
       <div class="meta" id="meta">No model loaded.</div>
+      <h4 class="sec" id="modelHead" hidden>Models</h4>
+      <div id="modelList"></div>
+      <div class="row" id="modelAll" hidden><button class="btn mini" data-all="1">All on</button><button class="btn mini" data-all="">All off</button></div>
       <h4 class="sec" id="layerHead" hidden>Layers</h4>
       <div id="layerList"></div>
       <div class="row"><input id="search" placeholder="Search name, class, GlobalId…"></div>
@@ -151,7 +154,7 @@ addEventListener("error", function (e) {
       </div>
       <h4 class="sec">Start from an example</h4>
       <h4 class="sec">Export and check</h4>
-      <div class="row"><button class="btn" id="exportIfc">Export IFC4</button><button class="btn" id="exportGlb">Export GLB</button><button class="btn" id="checkAuthored">Handover check</button></div>
+      <div class="row"><button class="btn" id="exportIfc">Export IFC4</button><button class="btn" id="exportGlb">Export GLB</button><button class="btn" id="exportFbx" title="For Navisworks, 3ds Max or Blender">Export FBX</button><button class="btn" id="checkAuthored">Handover check</button></div>
       <h4 class="sec">Schedules</h4>
       <div class="row"><select id="scheduleKind"><option value="wall">Wall schedule</option><option value="door">Door schedule</option><option value="window">Window schedule</option><option value="room">Room schedule</option><option value="floor">Floor schedule</option><option value="roof">Roof schedule</option><option value="column">Column schedule</option><option value="beam">Beam schedule</option><option value="stair">Stair schedule</option></select><button class="btn" id="scheduleCsv" title="Download this schedule as CSV">CSV</button></div>
       <div id="schedule"></div>

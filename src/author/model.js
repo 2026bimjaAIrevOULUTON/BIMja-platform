@@ -252,6 +252,7 @@ const massCommon = (m, c, e) => {
   if (c.type_name != null) { const t = String(c.type_name).trim(); if (!t || t.length > 60) fail("type_name: 1 to 60 characters, e.g. Steel pipe DN200 (exported as the IFC type, COBie Type)"); e.type_name = t; }
   if (c.layer != null) { if (!LAYER_RE.test(c.layer)) fail("layer like C-ROAD or P-SEWER: discipline role code, hyphen, upper-case name (BS EN ISO 13567 style)"); e.layer = c.layer; }
   if (c.discipline != null) { if (!/^[ASMEPCLF]$/.test(c.discipline)) fail("discipline must be one role code: A architecture, S structure, M mechanical, E electrical, P public health, C civil, L landscape, F fire"); e.discipline = c.discipline; }
+  if (c.model != null) { if (!m.data.models?.[c.model]) fail(`no model ${c.model}: add it first with named_model`); e.model = c.model; }
   let sol; try { sol = solidOf(e); } catch (err) { if (err.code === "unavailable") throw new CommandError(err.message, "unavailable"); fail(`bad geometry: ${err.message}`); } if (!(sol.volume > 1)) fail("the solid has no volume: check the outline/profile");
   const id = m.newId("M"); e.id = id; e.name = String(c.name || `${e.ifc_class.replace(/^Ifc/, "")} ${id}`); m.data.elements[id] = e;
   return { id, volume_m3: +(sol.volume / 1e9).toFixed(3), height_m: +((sol.zmax - sol.zmin) / 1000).toFixed(3) };
@@ -259,6 +260,7 @@ const massCommon = (m, c, e) => {
 def("mass", "Add a free-form solid by extruding an outline: {outline:[[x,y],...], height, level?, base?, top_scale?, top_shift?:[dx,dy], twist_deg?, segments?, lean_deg?, lean_dir_deg?, pivot?:[x,y,z], ifc_class?, type_name?, material?, color?:#rrggbb, name?}", (m, c) => {
   const e = { kind: "mass", shape: "extrude", outline: poly(c.outline, "outline"), height: num(c.height, "height", { min: 10, max: 1e6 }) };
   if (Math.abs(polygonArea(e.outline)) < 100) fail("outline area is too small");
+  if (c.holes != null) { if (!Array.isArray(c.holes)) fail("holes: a list of outlines"); const hs = c.holes.map((h, i) => poly(h, `holes[${i}]`)); hs.forEach((h, i) => { if (h.some((p) => !pointInPolygon(p, e.outline))) fail(`holes[${i}] must lie inside the outline`); }); if (hs.length) e.holes = hs; }
   if (c.top_scale != null) e.top_scale = num(c.top_scale, "top_scale", { min: 0.01, max: 10 });
   if (c.top_shift) e.top_shift = pt(c.top_shift, "top_shift");
   if (c.twist_deg) e.twist_deg = num(c.twist_deg, "twist_deg", { min: -720, max: 720 });
@@ -269,8 +271,24 @@ def("revolve", "Add a solid of revolution (dome, minaret, column, drum): {center
   const e = { kind: "mass", shape: "revolve", center: pt(c.center, "center"), profile: prof.map((q, i) => { const [r, z] = pt(q, `profile[${i}]`); if (r < 0) fail("profile radius must be ≥ 0"); return [r, z]; }) };
   return massCommon(m, c, e);
 });
+def("mesh", "Add a closed body from {verts:[[x,y,z],...] mm, faces:[[i,j,k,...],...]}: terrain, roads draped on it, any shape that is not an extrusion. Takes the same fields as mass", (m, c) => {
+  if (!Array.isArray(c.verts) || c.verts.length < 4 || !Array.isArray(c.faces) || c.faces.length < 4) fail("a mesh needs 4 or more verts and faces");
+  const verts = c.verts.map((p, i) => { if (!Array.isArray(p) || p.length !== 3) fail(`verts[${i}] must be [x, y, z]`); return p.map((v) => num(v, `verts[${i}]`)); });
+  return massCommon(m, c, { kind: "mass", shape: "mesh", verts, faces: c.faces.map((f) => { if (!Array.isArray(f)) fail("faces are lists of vertex numbers"); return f.slice(); }) });
+});
+/** The named model an element belongs to; a door or window without one of its own goes with its wall. */
+export const modelOf = (data, e) => e.model || (e.host && data.elements[e.host]?.model) || undefined;
+const MODEL_CODE = /^[A-Z0-9][A-Z0-9_-]{0,15}$/;
+def("named_model", "Add, rename or delete a named model of the federation (existing architecture, site, underground services): {code, title?, status?, ids?: elements to put in it} or {code, delete: true}. Each one is switched on and off and exported on its own", (m, c) => {
+  const code = String(c.code || "").toUpperCase(); if (!MODEL_CODE.test(code)) fail("code: 1 to 16 capital letters, digits, - or _, e.g. EX-ARC"); const all = (m.data.models ||= {});
+  if (c.delete) { if (!all[code]) fail(`no model ${code}`); const used = m.elements.filter((e) => e.model === code); for (const e of used) m.data.elements[e.id] = Object.fromEntries(Object.entries(e).filter(([k]) => k !== "model")); delete all[code]; return { deleted: code, released: used.length }; }
+  const ids = c.ids || []; if (!Array.isArray(ids)) fail("ids must be a list of element ids"); ids.forEach((id) => m.el(id));
+  all[code] = { ...all[code], title: String(c.title ?? all[code]?.title ?? code).slice(0, 80), ...(c.status != null ? { status: String(c.status).slice(0, 120) } : {}) };
+  for (const id of ids) m.data.elements[id] = { ...m.data.elements[id], model: code };
+  return { model: code, moved: ids.length };
+});
 // ---------- free-form modelling: sweep, booleans, openings, arrays, families ----------
-const GEOM_KEYS = ["shape", "outline", "height", "top_scale", "top_shift", "twist_deg", "segments", "lean_deg", "lean_dir_deg", "pivot", "center", "profile", "path", "closed", "min", "max", "at", "dir_deg", "width", "depth", "arch", "op", "a", "tools", "parts", "base", "sections", "segs", "w", "d", "normal", "offset"];
+const GEOM_KEYS = ["shape", "outline", "height", "top_scale", "top_shift", "twist_deg", "segments", "lean_deg", "lean_dir_deg", "pivot", "center", "profile", "path", "closed", "min", "max", "at", "dir_deg", "width", "depth", "arch", "op", "a", "tools", "parts", "base", "sections", "segs", "w", "d", "normal", "offset", "verts", "faces", "holes"];
 const geomOf = (e) => Object.fromEntries(GEOM_KEYS.filter((k) => e[k] !== undefined).map((k) => [k, clone(e[k])]));
 const checkSpec = (sp) => { let sol; try { sol = specSolid(sp); } catch (e) { if (e.code === "unavailable") throw new CommandError(e.message, "unavailable"); fail(`bad geometry: ${e.message}`); } if (!(sol.volume > 1)) fail("the solid has no volume"); return sol; };
 def("sweep", "Sweep a profile along a path: {profile:[[u,v],...] mm (CCW, in the plane across the path), path:[[x,y,z],...] mm, closed?, level?, base?, ifc_class?, type_name?, material?, color?, name?}. Cornices, mouldings, handrails, kerbs, pipes, ducts", (m, c) => {

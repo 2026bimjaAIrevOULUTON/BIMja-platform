@@ -1,7 +1,7 @@
 // Core handlers: authoring (the Model), session control. Viewer/IFC handlers are added by the app (src/main.js),
 // coordination/time/geo/cost by their modules. Everything here also runs headless in Node for the MCP server.
 import { REGISTRY } from "../commands/registry.js";
-import { COMMANDS as MODEL_COMMANDS } from "../author/model.js";
+import { COMMANDS as MODEL_COMMANDS, modelOf } from "../author/model.js";
 import { exportIFC } from "../author/ifc-export.js";
 import { authoredRecords } from "../author/records.js";
 import { runCheck } from "../rules.js";
@@ -28,8 +28,10 @@ import { installCode } from "../code/commands.js";
 import { installAnalytics } from "../analytics/commands.js";
 import { installPresent } from "../present/commands.js";
 
-const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "pitched_roof", "column", "beam", "stair", "copy", "rotate", "mass", "revolve", "sweep", "boolean", "opening", "array", "moulding", "loft", "eave", "jali", "inlay", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
+const AUTHOR = ["level", "wall", "walls", "door", "window", "floor", "room", "roof", "pitched_roof", "column", "beam", "stair", "copy", "rotate", "mass", "revolve", "sweep", "boolean", "opening", "array", "moulding", "loft", "eave", "jali", "inlay", "mesh", "named_model", "family", "place", "connect", "zone", "grid", "delete", "move", "set", "type"];
 
+const only = (model, keep) => Object.create(model, { elements: { value: model.elements.filter(keep) } });
+const toBase64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 export function installCore(bus) {
   const m = () => bus.model;
   for (const r of REGISTRY.filter((x) => x.status === "stub")) bus.register(r.name, () => { throw Object.assign(new Error(`${r.name} is not implemented yet (${r.milestone})`), { code: "not_implemented" }); }, { kind: "read" });
@@ -56,9 +58,19 @@ export function installCore(bus) {
   bus.register("describe", () => describeModel(bus), { kind: "read" });
   bus.register("export_ifc", (a = {}) => { // whole model, or one discipline's model for federation (ISO 19650: one container per task team)
     if (a.discipline != null && !/^[ASMEPCLF]$/.test(a.discipline)) throw Object.assign(new Error("discipline must be one role code: A, S, M, E, P, C, L or F"), { code: "bad_arg" });
+    if (a.coordinates != null && !["local", "utm"].includes(a.coordinates)) throw Object.assign(new Error("coordinates must be local or utm"), { code: "bad_arg" });
+    if (a.coordinates === "utm" && !bus.extra.geo?.crs) throw Object.assign(new Error("the project has no map position yet: set it with geolocate, then export at UTM"), { code: "bad_arg" });
+    if (a.model != null) { const md = bus.model.data.models?.[a.model]; if (!md) throw Object.assign(new Error(`no model ${a.model}`), { code: "bad_arg" });
+      if (a.discipline != null) throw Object.assign(new Error("give model or discipline, not both"), { code: "bad_arg" });
+      return exportIFC(only(bus.model, (e) => modelOf(bus.model.data, e) === a.model), { coordinates: a.coordinates, geo: bus.extra.geo, neutral: !!a.neutral, projectName: `${bus.model.data.name || "BIMja project"} – ${md.title}`, buildingName: md.title, seed: a.model }); }
     const m = a.discipline ? Object.create(bus.model, { elements: { value: bus.model.elements.filter((e) => disciplineOf(e) === a.discipline) } }) : bus.model;
-    return exportIFC(m, { geo: bus.extra.geo, site: siteForIfc(bus), ...(a.discipline ? { projectName: `${bus.model.data.name || "BIMja project"} – ${DISCIPLINES[a.discipline]} model` } : {}) }); }, { kind: "read" });
-  bus.register("federation", () => { // the discipline models this project splits into, with ISO 19650 container names
+    return exportIFC(m, { coordinates: a.coordinates, geo: bus.extra.geo, site: siteForIfc(bus), neutral: !!a.neutral, ...(a.discipline ? { projectName: `${bus.model.data.name || "BIMja project"} – ${DISCIPLINES[a.discipline]} model` } : {}) }); }, { kind: "read" });
+  bus.register("export_fbx", (a = {}) => { // one named model, or everything; the writer loads when first used
+    if (a.model != null && !bus.model.data.models?.[a.model]) throw Object.assign(new Error(`no model ${a.model}`), { code: "bad_arg" });
+    const m = a.model != null ? only(bus.model, (e) => modelOf(bus.model.data, e) === a.model) : bus.model;
+    return import("../author/fbx-export.js").then(({ exportFBX }) => { const bytes = exportFBX(m, { neutral: !!a.neutral }); return { bytes: bytes.length, base64: toBase64(bytes) }; }); }, { kind: "read" });
+  bus.register("federation", (a = {}) => {
+    if (a.by === "model") { const by = Object.entries(bus.model.data.models || {}).map(([code, md]) => ({ model: code, title: md.title, ...(md.status ? { status: md.status } : {}), elements: 0 })), at = Object.fromEntries(by.map((x) => [x.model, x])); let rest = 0; for (const e of bus.model.elements) { const x = at[modelOf(bus.model.data, e)]; if (x) x.elements++; else rest++; } return rest ? [...by, { model: null, title: "Not in a named model", elements: rest }] : by; } // the discipline models this project splits into, with ISO 19650 container names
     const code = bus.extra.docs?.project_code || "PRJ", orig = bus.extra.docs?.originator || "BJA"; const by = {};
     for (const e of bus.model.elements) { const d = disciplineOf(e); (by[d] ||= { discipline: d, title: `${DISCIPLINES[d]} model`, elements: 0 }).elements++; }
     return Object.values(by).sort((p, q) => "ASCLMEPF".indexOf(p.discipline) - "ASCLMEPF".indexOf(q.discipline)).map((x) => ({ ...x, container: `${code}-${orig}-ZZ-ZZ-M3-${x.discipline}-0001` })); }, { kind: "read" });

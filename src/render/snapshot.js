@@ -13,7 +13,7 @@ export function snapshotViewer(viewer,{includeHidden=false,lines=false}={}) {
   const copyMaterial=m=>{if(!materialCache.has(m)){const copy=m.clone();if(m.clippingPlanes)copy.clippingPlanes=m.clippingPlanes.map(p=>p.clone());materials.push(copy);materialCache.set(m,copy);}return materialCache.get(m);};
   viewer.scene[includeHidden?"traverse":"traverseVisible"](o=>{
     if(o.isLight){const light=o.clone();o.getWorldPosition(light.position);if(o.target&&light.target){o.target.getWorldPosition(light.target.position);scene.add(light.target);}scene.add(light);return;}
-    const line=lines&&isSiteLine(o);if(!line&&!o.isMesh||o.userData.isSpace)return;
+    const line=lines&&isSiteLine(o);if(!line&&!o.isMesh||o.userData.isSpace||o.userData.batch)return;
     if(!geometryCache.has(o.geometry)){const copy=o.geometry.clone();geometryCache.set(o.geometry,copy);geometries.push(copy);}
     const geometry=geometryCache.get(o.geometry),material=Array.isArray(o.material)?o.material.map(copyMaterial):copyMaterial(o.material);
     const mesh=line?new o.constructor(geometry,material):new THREE.Mesh(geometry,material);mesh.renderOrder=o.renderOrder;mesh.matrixAutoUpdate=false;mesh.matrix.copy(o.matrixWorld);mesh.matrixWorld.copy(o.matrixWorld);
@@ -28,7 +28,7 @@ export function snapshotViewer(viewer,{includeHidden=false,lines=false}={}) {
 export function resourceLedger(scene,width=1280,height=720) {
   const geometries=new Set(),textures=new Set(),materials=new Set();let geometryBytes=0,textureBytes=0,triangles=0;
   scene.traverseVisible(o=>{
-    if(!o.isMesh&&!isSiteLine(o))return;
+    if(o.userData.batch||!o.isMesh&&!isSiteLine(o))return;
     const g=o.geometry;
     if(o.isMesh)triangles+=(g.index?.count ?? g.attributes.position?.count ?? 0)/3;
     if(!geometries.has(g)){geometries.add(g);for(const a of Object.values(g.attributes))geometryBytes+=a.array.byteLength;geometryBytes+=g.index?.array.byteLength||0;}

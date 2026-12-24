@@ -3,6 +3,7 @@
 // (IfcFacetedBrep) and the quantities (exact volume and area), so all three always agree.
 // Units: mm. Coordinates: plan x, y and z up, relative to the element's level.
 
+import earcut from "three/src/extras/lib/earcut.js";
 const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -23,24 +24,31 @@ function lean(verts, deg, dirDeg, pivot) {
 /** Prism through rings: outline at the base, scaled/shifted/twisted at the top, `segments` rings in between. */
 export function massSolid(e) {
   let out = e.outline.map((p) => [p[0], p[1]]); if (signedArea2(out) < 0) out = out.reverse();
+  const holes = (e.holes || []).map((h) => { const r = h.map((p) => [p[0], p[1]]); return signedArea2(r) > 0 ? r.reverse() : r; }); // openings run the other way round
   const n = out.length, segs = Math.max(1, Math.min(64, e.segments || (e.twist_deg ? 8 : 1)));
   const cx = out.reduce((s, p) => s + p[0], 0) / n, cy = out.reduce((s, p) => s + p[1], 0) / n;
-  const verts = []; const z0 = e.base || 0;
+  const verts = []; const z0 = e.base || 0; const all = [...out, ...holes.flat()], N = all.length;
   for (let k = 0; k <= segs; k++) {
     const t = k / segs, sc = 1 + ((e.top_scale ?? 1) - 1) * t, tw = ((e.twist_deg || 0) * Math.PI * t) / 180;
     const sh = e.top_shift || [0, 0]; const c = Math.cos(tw), s = Math.sin(tw);
-    for (const [x, y] of out) {
+    for (const [x, y] of all) {
       const dx = (x - cx) * sc, dy = (y - cy) * sc;
       verts.push([cx + dx * c - dy * s + sh[0] * t, cy + dx * s + dy * c + sh[1] * t, z0 + e.height * t]);
     }
   }
   const faces = [];
-  faces.push([...Array(n).keys()].reverse()); // bottom, facing down
-  faces.push([...Array(n).keys()].map((i) => segs * n + i)); // top, facing up
-  for (let k = 0; k < segs; k++) for (let i = 0; i < n; i++) {
-    const a = k * n + i, b = k * n + ((i + 1) % n), c2 = (k + 1) * n + ((i + 1) % n), d = (k + 1) * n + i;
-    if (segs > 1 || e.twist_deg) { faces.push([a, b, c2]); faces.push([a, c2, d]); } else faces.push([a, b, c2, d]); // twisted sides are not planar: triangles
+  if (holes.length) { // caps with openings: triangles
+    const starts = []; let at = n; for (const h of holes) { starts.push(at); at += h.length; } const t = earcut(all.flat(), starts, 2);
+    for (let i = 0; i < t.length; i += 3) { const [a, b, c] = t.slice(i, i + 3), up = (all[b][0] - all[a][0]) * (all[c][1] - all[a][1]) - (all[b][1] - all[a][1]) * (all[c][0] - all[a][0]) > 0, f = up ? [a, b, c] : [a, c, b]; faces.push([...f].reverse(), f.map((v) => segs * N + v)); }
+  } else {
+    faces.push([...Array(n).keys()].reverse()); // bottom, facing down
+    faces.push([...Array(n).keys()].map((i) => segs * n + i)); // top, facing up
   }
+  let first = 0; for (const ring of [out, ...holes]) { const r = ring.length;
+    for (let k = 0; k < segs; k++) for (let i = 0; i < r; i++) {
+      const j = first + i, j2 = first + ((i + 1) % r), a = k * N + j, b = k * N + j2, c2 = (k + 1) * N + j2, d = (k + 1) * N + j;
+      if (segs > 1 || e.twist_deg) { faces.push([a, b, c2]); faces.push([a, c2, d]); } else faces.push([a, b, c2, d]); // twisted sides are not planar: triangles
+    } first += r; }
   return finish(lean(verts, e.lean_deg, e.lean_dir_deg || 0, e.pivot || [cx, cy, z0]), faces);
 }
 
@@ -100,6 +108,7 @@ export function specSolid(sp) {
     case "group": return groupSolid(sp);
     case "loft": return loftSolid(sp);
     case "bars": return barsSolid(sp);
+    case "mesh": return meshSolid(sp);
     default: throw Object.assign(new Error(`unknown shape ${sp.shape}`), { code: "bad_arg" });
   }
 }
@@ -160,6 +169,14 @@ export function groupSolid(sp) {
   return finish(verts, faces);
 }
 
+/** A closed body given as vertices [[x, y, z], ...] and faces [[i, j, k, ...], ...] (terrain, draped roads, scanned shapes). */
+export function meshSolid(sp) {
+  const n = sp.verts.length, b = sp.base || 0; for (const f of sp.faces) if (f.length < 3 || f.some((i) => !Number.isInteger(i) || i < 0 || i >= n)) throw Object.assign(new Error("mesh faces are lists of three or more vertex numbers from 0"), { code: "bad_arg" });
+  const once = new Map(); for (const f of sp.faces) for (let i = 0; i < f.length; i++) { const p = f[i], q = f[(i + 1) % f.length], k = p < q ? p * n + q : q * n + p; once.set(k, (once.get(k) || 0) + 1); }
+  for (const c of once.values()) if (c % 2) throw Object.assign(new Error("the mesh is open: every edge needs a face on both sides"), { code: "bad_arg" });
+  return finish(sp.verts.map(([x, y, z]) => [x, y, z + b]), sp.faces.map((f) => f.slice()));
+}
+
 /** Loft through horizontal sections [{z, outline:[[x,y],...]}] with equal point counts (balusters, finials, bases, lotus caps). */
 export function loftSolid(sp) {
   const secs = sp.sections, m = secs[0].outline.length, b = sp.base || 0; const verts = [], faces = [];
@@ -191,13 +208,14 @@ export function transformSpec(sp, { dx = 0, dy = 0, dz = 0, rot_deg = 0, cx = 0,
   const o = { ...sp };
   if (o.shape === "box") { if (rot_deg) { o.shape = "extrude"; o.outline = [[o.min[0], o.min[1]], [o.max[0], o.min[1]], [o.max[0], o.max[1]], [o.min[0], o.max[1]]].map(P); o.base = o.min[2] + dz; o.height = o.max[2] - o.min[2]; delete o.min; delete o.max; return o; }
     o.min = [o.min[0] + dx, o.min[1] + dy, o.min[2] + dz]; o.max = [o.max[0] + dx, o.max[1] + dy, o.max[2] + dz]; return o; }
-  if (o.outline) o.outline = o.outline.map(P); if (o.center) o.center = P(o.center); if (o.path) o.path = o.path.map((p) => P([p[0], p[1], p[2] || 0])); if (o.at) o.at = P(o.at);
+  if (o.outline) o.outline = o.outline.map(P); if (o.holes) o.holes = o.holes.map((h) => h.map(P)); if (o.center) o.center = P(o.center); if (o.path) o.path = o.path.map((p) => P([p[0], p[1], p[2] || 0])); if (o.at) o.at = P(o.at);
   if (o.sections) o.sections = o.sections.map((q) => ({ z: q.z + dz, outline: q.outline.map(P) }));
   if (o.segs) o.segs = o.segs.map((g) => g.map((p) => P([p[0], p[1], p[2] || 0]))); if (o.normal) o.normal = [...V(o.normal), o.normal[2] || 0];
+  if (o.verts) o.verts = o.verts.map(P);
   if (o.pivot) o.pivot = P(o.pivot); if (o.top_shift) o.top_shift = V(o.top_shift); if (o.dir_deg != null || o.shape === "opening") o.dir_deg = (o.dir_deg || 0) + rot_deg; if (o.lean_dir_deg != null) o.lean_dir_deg += rot_deg;
   if (["extrude", "revolve", "sweep"].includes(o.shape || "extrude") && !o.at) o.base = (o.base || 0) + (o.path ? 0 : dz);
   if (o.a) o.a = transformSpec(o.a, { dx, dy, dz, rot_deg, cx, cy }); if (o.tools) o.tools = o.tools.map((t) => transformSpec(t, { dx, dy, dz, rot_deg, cx, cy })); if (o.parts) o.parts = o.parts.map((t) => transformSpec(t, { dx, dy, dz, rot_deg, cx, cy }));
   return o;
 }
 
-export const MASS_CLASSES = ["IfcBuildingElementProxy", "IfcColumn", "IfcBeam", "IfcMember", "IfcSlab", "IfcRoof", "IfcWall", "IfcPlate", "IfcFooting", "IfcCovering", "IfcRailing", "IfcStair", "IfcRamp", "IfcCurtainWall", "IfcGeographicElement", "IfcFurniture", "IfcPipeSegment", "IfcDuctSegment", "IfcCableCarrierSegment", "IfcPump", "IfcFan", "IfcChiller", "IfcCoolingTower", "IfcUnitaryEquipment", "IfcElectricGenerator", "IfcTransformer", "IfcElectricDistributionBoard", "IfcElectricFlowStorageDevice", "IfcTank", "IfcHeatExchanger", "IfcSwitchingDevice", "IfcValve"];
+export const MASS_CLASSES = ["IfcBuildingElementProxy", "IfcColumn", "IfcBeam", "IfcMember", "IfcSlab", "IfcRoof", "IfcWall", "IfcPlate", "IfcFooting", "IfcCovering", "IfcRailing", "IfcStair", "IfcRamp", "IfcCurtainWall", "IfcGeographicElement", "IfcFurniture", "IfcPipeSegment", "IfcDuctSegment", "IfcCableCarrierSegment", "IfcPump", "IfcFan", "IfcChiller", "IfcCoolingTower", "IfcUnitaryEquipment", "IfcElectricGenerator", "IfcTransformer", "IfcElectricDistributionBoard", "IfcElectricFlowStorageDevice", "IfcTank", "IfcHeatExchanger", "IfcSwitchingDevice", "IfcValve", "IfcDoor"];
