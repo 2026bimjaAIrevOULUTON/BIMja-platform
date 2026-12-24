@@ -46,12 +46,12 @@ ok(ex("geolocate", { lat: 51.5, lon: -0.1, height_m: 12 }), "geolocate"); const 
 assert.ok(loc.includes(`IFCMAPCONVERSION(#6,#14,${an.easting}`) || /IFCMAPCONVERSION\(#\d+,#\d+,\d{5,}/.test(loc)); assert.match(utm, /IFCMAPCONVERSION\(#\d+,#\d+,0\.,0\.,0\.,1\.,0\.,1\.\)/); assert.ok(utm.includes(`IFCCARTESIANPOINT((${an.easting}`.replace(/\.0$/, "")) && !loc.includes(`IFCCARTESIANPOINT((${an.easting}`), "site placed at map coordinates");
 
 // FBX: every record ends where it says, and the tree reads project > model > level > type > element
-const u8 = Uint8Array.from(Buffer.from(ok(ex("export_fbx", { neutral: true }), "fbx").base64, "base64")), dv = new DataView(u8.buffer), names = [];
+const u8 = Uint8Array.from(Buffer.from((await ok(ex("export_fbx", { neutral: true }), "fbx")).base64, "base64")), dv = new DataView(u8.buffer), names = [];
 assert.equal(new TextDecoder().decode(u8.slice(0, 18)), "Kaydara FBX Binary"); assert.equal(dv.getUint32(23, true), 7400);
 const walk = (at, end, depth) => { while (at < end) { const stop = dv.getUint32(at, true); if (!stop) return at + 13; const n = dv.getUint32(at + 4, true), len = dv.getUint32(at + 8, true), nl = u8[at + 12], id = new TextDecoder().decode(u8.slice(at + 13, at + 13 + nl)), p = at + 13 + nl;
   if (id === "Model" && depth === 1) { const l = dv.getUint32(p + 10, true); names.push(new TextDecoder().decode(u8.slice(p + 14, p + 14 + l)).split("\0")[0]); } assert.ok(stop <= end && p + len <= stop, `record ${id}`); if (p + len < stop) assert.equal(walk(p + len, stop, depth + 1), stop, `${id} closes`); void n; at = stop; } return at; };
 walk(27, u8.length, 0); for (const n of ["Existing structure", "Existing architecture", "Level 1", "Column 400 x 400", "Column A1", "Ground"]) assert.ok(names.includes(n), `FBX has ${n}: ${names}`);
-assert.equal(ex("export_fbx", { model: "PR-NEW" }).ok, false, "an empty model has nothing to export"); if (process.env.FBX_OUT) fs.writeFileSync(process.env.FBX_OUT, u8);
+await assert.rejects(ex("export_fbx", { model: "PR-NEW" }).data, /nothing to export/, "an empty model"); assert.equal(ex("export_fbx", { model: "XX" }).ok, false); if (process.env.FBX_OUT) fs.writeFileSync(process.env.FBX_OUT, u8);
 
 ok(ex("named_model", { code: "EX-ARC", delete: true }), "delete"); assert.equal(bus.model.data.elements[door.id].model, undefined); ok(ex("undo", {}), "undo"); assert.equal(bus.model.data.elements[door.id].model, "EX-ARC"); void col;
 // the app wraps export_ifc for an open IFC file: it must hand on which model was asked for

@@ -3,7 +3,6 @@
 import { REGISTRY } from "../commands/registry.js";
 import { COMMANDS as MODEL_COMMANDS, modelOf } from "../author/model.js";
 import { exportIFC } from "../author/ifc-export.js";
-import { exportFBX } from "../author/fbx-export.js";
 import { authoredRecords } from "../author/records.js";
 import { runCheck } from "../rules.js";
 import { installTime } from "../time/commands.js";
@@ -66,9 +65,10 @@ export function installCore(bus) {
       return exportIFC(only(bus.model, (e) => modelOf(bus.model.data, e) === a.model), { coordinates: a.coordinates, geo: bus.extra.geo, neutral: !!a.neutral, projectName: `${bus.model.data.name || "BIMja project"} – ${md.title}`, buildingName: md.title, seed: a.model }); }
     const m = a.discipline ? Object.create(bus.model, { elements: { value: bus.model.elements.filter((e) => disciplineOf(e) === a.discipline) } }) : bus.model;
     return exportIFC(m, { coordinates: a.coordinates, geo: bus.extra.geo, site: siteForIfc(bus), neutral: !!a.neutral, ...(a.discipline ? { projectName: `${bus.model.data.name || "BIMja project"} – ${DISCIPLINES[a.discipline]} model` } : {}) }); }, { kind: "read" });
-  bus.register("export_fbx", (a = {}) => { // one named model, or everything
+  bus.register("export_fbx", (a = {}) => { // one named model, or everything; the writer loads when first used
     if (a.model != null && !bus.model.data.models?.[a.model]) throw Object.assign(new Error(`no model ${a.model}`), { code: "bad_arg" });
-    const bytes = exportFBX(a.model != null ? only(bus.model, (e) => modelOf(bus.model.data, e) === a.model) : bus.model, { neutral: !!a.neutral }); return { bytes: bytes.length, base64: toBase64(bytes) }; }, { kind: "read" });
+    const m = a.model != null ? only(bus.model, (e) => modelOf(bus.model.data, e) === a.model) : bus.model;
+    return import("../author/fbx-export.js").then(({ exportFBX }) => { const bytes = exportFBX(m, { neutral: !!a.neutral }); return { bytes: bytes.length, base64: toBase64(bytes) }; }); }, { kind: "read" });
   bus.register("federation", (a = {}) => {
     if (a.by === "model") { const by = Object.entries(bus.model.data.models || {}).map(([code, md]) => ({ model: code, title: md.title, ...(md.status ? { status: md.status } : {}), elements: 0 })), at = Object.fromEntries(by.map((x) => [x.model, x])); let rest = 0; for (const e of bus.model.elements) { const x = at[modelOf(bus.model.data, e)]; if (x) x.elements++; else rest++; } return rest ? [...by, { model: null, title: "Not in a named model", elements: rest }] : by; } // the discipline models this project splits into, with ISO 19650 container names
     const code = bus.extra.docs?.project_code || "PRJ", orig = bus.extra.docs?.originator || "BJA"; const by = {};
