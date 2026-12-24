@@ -36,6 +36,11 @@ const pick = (t, k) => t.match(new RegExp(`${k}\\('([^']+)'`))[1]; assert.notEqu
 const whole = ok(ex("export_ifc", {}), "whole"); assert.equal(pick(whole, "IFCSLAB"), pick(text, "IFCSLAB"), "an element keeps its id in every file"); assert.ok(/BIMja_Parameters/.test(whole) && /IFCTRIANGULATEDFACESET/.test(whole));
 assert.equal(ex("export_ifc", { model: "XX" }).ok, false); assert.equal(ex("export_ifc", { model: "EX-ARC", discipline: "A" }).ok, false);
 
+// a door goes with its wall: counted, exported and cut out of it
+const wall = ok(ex("wall", { start: [20000, 0], end: [26000, 0], height: 3000 }), "wall"); ok(ex("door", { host: wall.id, at: [23000, 0], width: 900, height: 2100 }), "hosted door"); ok(ex("named_model", { code: "PR-NEW", ids: [wall.id] }), "wall into model");
+const pr = ok(ex("export_ifc", { model: "PR-NEW" }), "wall model"); assert.ok(/IFCDOOR\(/.test(pr) && /IFCOPENINGELEMENT\(/.test(pr)); assert.equal(ok(ex("federation", { by: "model" }), "federation").find((x) => x.model === "PR-NEW").elements, 2); ok(ex("delete", { ids: [wall.id] }), "delete wall");
+assert.equal(ex("export_ifc", { coordinates: "utm" }).ok, false, "UTM needs a map position"); assert.equal(ex("export_ifc", { coordinates: "wgs" }).ok, false, "unknown coordinates");
+
 // UTM: the site carries eastings, northings and height, and the map conversion is then the identity
 ok(ex("geolocate", { lat: 51.5, lon: -0.1, height_m: 12 }), "geolocate"); const an = bus.extra.geo.anchor, loc = ok(ex("export_ifc", { model: "EX-STR" }), "local"), utm = ok(ex("export_ifc", { model: "EX-STR", coordinates: "utm" }), "utm");
 assert.ok(loc.includes(`IFCMAPCONVERSION(#6,#14,${an.easting}`) || /IFCMAPCONVERSION\(#\d+,#\d+,\d{5,}/.test(loc)); assert.match(utm, /IFCMAPCONVERSION\(#\d+,#\d+,0\.,0\.,0\.,1\.,0\.,1\.\)/); assert.ok(utm.includes(`IFCCARTESIANPOINT((${an.easting}`.replace(/\.0$/, "")) && !loc.includes(`IFCCARTESIANPOINT((${an.easting}`), "site placed at map coordinates");

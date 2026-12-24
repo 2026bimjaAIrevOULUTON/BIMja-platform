@@ -276,6 +276,8 @@ def("mesh", "Add a closed body from {verts:[[x,y,z],...] mm, faces:[[i,j,k,...],
   const verts = c.verts.map((p, i) => { if (!Array.isArray(p) || p.length !== 3) fail(`verts[${i}] must be [x, y, z]`); return p.map((v) => num(v, `verts[${i}]`)); });
   return massCommon(m, c, { kind: "mass", shape: "mesh", verts, faces: c.faces.map((f) => { if (!Array.isArray(f)) fail("faces are lists of vertex numbers"); return f.slice(); }) });
 });
+/** The named model an element belongs to; a door or window without one of its own goes with its wall. */
+export const modelOf = (data, e) => e.model || (e.host && data.elements[e.host]?.model) || undefined;
 const MODEL_CODE = /^[A-Z0-9][A-Z0-9_-]{0,15}$/;
 def("named_model", "Add, rename or delete a named model of the federation (existing architecture, site, underground services): {code, title?, status?, ids?: elements to put in it} or {code, delete: true}. Each one is switched on and off and exported on its own", (m, c) => {
   const code = String(c.code || "").toUpperCase(); if (!MODEL_CODE.test(code)) fail("code: 1 to 16 capital letters, digits, - or _, e.g. EX-ARC"); const all = (m.data.models ||= {});

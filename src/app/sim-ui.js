@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { tilesAround, sharperTiles, nasaDay, NASA_TILES, overpassQuery, osmBuildings } from "../geo/context.js";
 import { parseOSM, cityLayers } from "../geo/osm-city.js";
+import { modelOf } from "../author/model.js";
 import { installNorthUI } from "./north-ui.js";
 import { LIVE_SOURCES, weatherUrl, airUrl, quakesUrl, normalizeWeather, normalizeAir, normalizeQuakes } from "../twin/live.js";
 
@@ -139,10 +140,10 @@ export function installSimUI({ bus, viewer, run, toast, download, downloadBlob, 
 
   // ---------- layers ----------
   const hidden = new Set(), modelsOff = new Set();
-  function applyLayers() { const els = bus.model.data.elements; viewer.auth.traverse((o) => { if (o.isMesh && o.userData?.authoredId) { const e = els[o.userData.authoredId]; o.visible = !((e?.layer && hidden.has(e.layer)) || (e?.model && modelsOff.has(e.model))); } }); viewer.touch?.(); }
+  function applyLayers() { const els = bus.model.data.elements; viewer.auth.traverse((o) => { if (o.isMesh && o.userData?.authoredId) { const e = els[o.userData.authoredId]; o.visible = !((e?.layer && hidden.has(e.layer)) || (e && modelsOff.has(modelOf(bus.model.data, e)))); } }); viewer.touch?.(); }
   // named models: one switch each, with its own IFC and FBX file
   function renderModels() { const all = bus.model.data.models || {}, codes = Object.keys(all); $("#modelHead").hidden = $("#modelAll").hidden = !codes.length; if (!codes.length) { $("#modelList").innerHTML = ""; return; }
-    const mapped = !!bus.extra.geo?.crs, n = {}; for (const e of Object.values(bus.model.data.elements)) if (e.model) n[e.model] = (n[e.model] || 0) + 1;
+    const mapped = !!bus.extra.geo?.crs, n = {}; for (const e of Object.values(bus.model.data.elements)) { const k = modelOf(bus.model.data, e); if (k) n[k] = (n[k] || 0) + 1; }
     $("#modelList").innerHTML = codes.map((k) => `<div class="fmodel"><label class="chk lay" title="${esc(all[k].status || "")}"><input type="checkbox" data-model="${esc(k)}" ${modelsOff.has(k) ? "" : "checked"}> <b>${esc(all[k].title)}</b> <span class="num">${n[k] || "empty"}</span></label>${n[k] ? `<button class="btn mini" data-ifc="${esc(k)}" title="Export this model as IFC4, near the origin, with its map position inside (for Revit)">IFC</button>${mapped ? `<button class="btn mini" data-utm="${esc(k)}" title="Export this model as IFC4 placed at its map coordinates (for Navisworks)">UTM</button>` : ""}<button class="btn mini" data-fbx="${esc(k)}" title="Export this model as FBX">FBX</button>` : ""}</div>`).join(""); }
   const fileName = (code, ext) => `${code}_${bus.model.data.models[code].title.replace(/[^\w.-]+/g, "_")}.${ext}`;
   $("#modelList").addEventListener("change", (e) => { const k = e.target.dataset.model; if (k) run("model_visibility", { models: { [k]: e.target.checked } }); });
