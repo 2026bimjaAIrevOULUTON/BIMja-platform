@@ -1,6 +1,7 @@
 // three.js viewer: builds meshes from openModel() output, picking, isolate, x-ray, section, fit.
 import { withCredit } from "./app/credit.js";
 import * as THREE from "three";
+import { Batcher } from "./batch.js";
 import { drawLoop, sceneState } from "./draw-loop.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
@@ -22,10 +23,11 @@ export class Viewer {
     this.section = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.auth = new THREE.Group(); this.scene.add(this.auth);
+    this.batch = new Batcher(); this.scene.add(this.batch.group); this.scene.onBeforeRender = () => this.batch.sync(); // large models: one draw per material
     this.fed = new Map(); // federated models: fid -> group
     this.byId = new Map(); // expressID -> [mesh]
     this.hl = new THREE.MeshStandardMaterial({ color: 0x3aa0ff, emissive: 0x0b2a4a, side: THREE.DoubleSide, clippingPlanes: [this.section] });
-    this.ray = new THREE.Raycaster();
+    this.ray = new THREE.Raycaster(); this.ray.layers.enableAll();
     this.onPick = () => {};
     new ResizeObserver(() => this.resize()).observe(container);
     this.renderer.domElement.addEventListener("pointerdown", (e) => (this._down = [e.clientX, e.clientY]));
@@ -83,10 +85,11 @@ export class Viewer {
     this.camera.position.copy(p); this.controls.target.copy(p.clone().add(d.multiplyScalar(10))); this.camera.fov = c.fov || this.camera.fov; this.camera.updateProjectionMatrix();
   }
   setAuthored(group) {
+    this.batch?.clear();
     this.auth.children.slice().forEach((c) => { c.geometry.dispose(); this.auth.remove(c); });
     for (const [id, list] of [...this.byId]) if (typeof id === "string" && !id.includes("#")) this.byId.delete(id);
     for (const c of group.children.slice()) { for (const m of [].concat(c.userData.baseMat)) if (m && !m.clippingPlanes?.length) { m.clippingPlanes = [this.section]; m.needsUpdate = true; } c.material = c.userData.baseMat; this.auth.add(c); (this.byId.get(c.userData.authoredId) || this.byId.set(c.userData.authoredId, []).get(c.userData.authoredId)).push(c); }
-    this.highlight(this._hl || [], this._ghost); if (this.edgesOn) this.setEdges(true);
+    this.highlight(this._hl || [], this._ghost); this.batch?.set(this.auth.children); if (this.edgesOn) this.setEdges(true);
   }
   _inSection(p) { return this.section.distanceToPoint(p) >= -1e-6; }
   /** First-person walkthrough: WASD/arrows move, drag looks, Q/E up/down, Shift runs, Esc leaves. Stops 0.3 m short of geometry. */
@@ -104,7 +107,7 @@ export class Viewer {
     w.pm = (e) => { if (!(e.buttons & 1)) return; this.touch(); w.yaw -= e.movementX * 0.004; w.pitch = Math.max(-1.4, Math.min(1.4, w.pitch - e.movementY * 0.004)); };
     addEventListener("keydown", w.kd); addEventListener("keyup", w.ku); this.renderer.domElement.addEventListener("pointermove", w.pm);
     { // face the most open direction (longest view), so a walk never starts nose to a wall
-      const ray = (this._walkRay ||= new THREE.Raycaster()); let best = -1; const ms = this.meshes().filter((m) => m.visible);
+      const ray = (this._walkRay ||= pickRay()); let best = -1; const ms = this.meshes().filter((m) => m.visible);
       for (let i = 0; i < 16; i++) { const yaw = (i / 16) * Math.PI * 2; ray.set(start, new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))); ray.far = 200;
         const d = ray.intersectObjects(ms, false)[0]?.distance ?? 200; if (d > best + 0.01) { best = d; w.yaw = yaw; } } }
     this.walk = w; this._walkStep(0); this.onWalk?.(true); return true;
@@ -115,7 +118,7 @@ export class Viewer {
     if (k.has("w") || k.has("arrowup")) move.add(fwd); if (k.has("s") || k.has("arrowdown")) move.sub(fwd);
     if (k.has("d") || k.has("arrowright")) move.add(right); if (k.has("a") || k.has("arrowleft")) move.sub(right);
     const v = w.speed * (k.has("shift") ? 3 : 1) * dt;
-    if (move.lengthSq()) { move.normalize(); const ray = (this._walkRay ||= new THREE.Raycaster()); ray.set(this.camera.position, move); ray.far = v + 0.3;
+    if (move.lengthSq()) { move.normalize(); const ray = (this._walkRay ||= pickRay()); ray.set(this.camera.position, move); ray.far = v + 0.3;
       const hit = ray.intersectObjects(this.meshes().filter((m) => m.visible), false)[0]; if (!hit) this.camera.position.addScaledVector(move, v); }
     if (k.has("e")) this.camera.position.y += v; if (k.has("q")) this.camera.position.y -= v;
     const look = new THREE.Vector3(Math.cos(w.pitch) * -Math.sin(w.yaw), Math.sin(w.pitch), Math.cos(w.pitch) * -Math.cos(w.yaw));
@@ -203,7 +206,7 @@ export class Viewer {
   setEdges(on) { this.touch?.();
     this.edgesOn = !!on; this.edgeMat ||= new THREE.LineBasicMaterial({ color: 0x0c0d10, transparent: true, opacity: 0.55, clippingPlanes: [this.section] });
     let tris = 0; const ms = this.meshes(); for (const m of ms) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
-    const heavy = tris > 1.5e6;
+    const heavy = tris > 1.5e6 || !!this.batch?.on;
     for (const m of ms) { let l = m.children.find((c) => c.userData.isEdges);
       if (on && !heavy && !l && !m.userData.isSpace) { l = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), this.edgeMat); l.userData.isEdges = true; l.raycast = () => {}; m.add(l); }
       if (l) l.visible = !!on && !heavy; }
@@ -235,6 +238,7 @@ export class Viewer {
   }
 }
 
+const pickRay = () => { const r = new THREE.Raycaster(); r.layers.enableAll(); return r; };
 // Viewport backdrop: a soft vertical gradient (lighter at the horizon) so models read with depth instead of on flat grey.
 function backdrop() {
   if (typeof document === "undefined") return new THREE.Color("#1f2024");

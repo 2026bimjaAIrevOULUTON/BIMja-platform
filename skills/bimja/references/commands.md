@@ -1,7 +1,7 @@
 # BIMja command catalogue
 
 Generated from `src/commands/registry.js` by `node scripts/gen-skill-commands.mjs` — do not edit by hand.
-244 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
+248 commands. Each is an MCP tool of the same name and `window.bimja.run(name, args)` in the browser.
 Kinds: **read** (no change), **control** (session state), otherwise a **write** (logged, attributable, undoable; agents' writes become proposals unless applied).
 "needs viewer" = only in attached mode (a browser tab), not headless.
 
@@ -69,7 +69,7 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 | `window` | Add a window hosted in a wall | `wall`: id; `offset`: mm; `at`: [x,y]?; `type`: string?; `sill`: mm?<br>e.g. `{"at":[5000,0]}` | write |
 | `floor` | Add a floor from a boundary or the walls' outline | `boundary`: [[x,y],...]?; `from_walls`: boolean?; `level`: id?<br>e.g. `{"from_walls":true}` | write |
 | `room` | Add a room at a point inside walls | `name`: string; `at`: [x,y]; `number`: string?<br>e.g. `{"name":"Office","at":[2000,2000]}` | write |
-| `mass` | Free-form solid: extrude an outline with taper (top_scale), shift (setbacks, cantilevers), twist and lean. Towers, podiums, canopies, folded or angled volumes | `outline`: [[x,y],...] mm; `height`: mm; `level`: id?; `base`: mm?; `top_scale`: number?; `top_shift`: [dx,dy]?; `twist_deg`: deg?; `segments`: number?; `lean_deg`: deg?; `lean_dir_deg`: deg?; `pivot`: [x,y,z]?; `ifc_class`: IfcBuildingElementProxy\|IfcColumn\|IfcSlab\|IfcRoof\|IfcWall\|…?; `type_name`: string? (IFC type, COBie Type, e.g. Steel pipe OD 236 mm); `material`: string?; `color`: #rrggbb?; `name`: string?<br>e.g. `{"outline":[[0,0],[20000,0],[20000,20000],[0,20000]],"height":60000,"top_scale":0.6,"twist_deg":45,"material":"Glass"}` | write |
+| `mass` | Free-form solid: extrude an outline with taper (top_scale), shift (setbacks, cantilevers), twist and lean. Towers, podiums, canopies, folded or angled volumes | `outline`: [[x,y],...] mm; `holes`: [outline,...]? (openings right through); `height`: mm; `level`: id?; `base`: mm?; `top_scale`: number?; `top_shift`: [dx,dy]?; `twist_deg`: deg?; `segments`: number?; `lean_deg`: deg?; `lean_dir_deg`: deg?; `pivot`: [x,y,z]?; `ifc_class`: IfcBuildingElementProxy\|IfcColumn\|IfcSlab\|IfcRoof\|IfcWall\|…?; `type_name`: string? (IFC type, COBie Type, e.g. Steel pipe OD 236 mm); `material`: string?; `color`: #rrggbb?; `model`: string? (named model code); `name`: string?<br>e.g. `{"outline":[[0,0],[20000,0],[20000,20000],[0,20000]],"height":60000,"top_scale":0.6,"twist_deg":45,"material":"Glass"}` | write |
 | `revolve` | Solid of revolution: a [r, z] profile swept around a centre. Domes, minarets, drums, round columns, cooling towers | `center`: [x,y] mm; `profile`: [[r,z],...] mm, closed; r=0 on the axis; `level`: id?; `base`: mm?; `segments`: number?; `lean_deg`: deg?; `lean_dir_deg`: deg?; `pivot`: [x,y,z]?; `ifc_class`: string?; `type_name`: string? (IFC type, COBie Type, e.g. Steel pipe OD 236 mm); `material`: string?; `color`: #rrggbb?; `name`: string?<br>e.g. `{"center":[0,0],"profile":[[0,0],[6000,0],[6000,2000],[4200,6500],[0,9000]],"material":"Marble"}` | write |
 | `sweep` | Sweep a profile along a 3D path (mitred corners; closed paths make rings): cornices, mouldings, parapets, handrails, kerbs, pipes and ducts | `profile`: [[u,v],...] mm; `path`: [[x,y,z],...] mm; `closed`: boolean?; `level`: id?; `base`: mm?; `ifc_class`: string?; `type_name`: string? (IFC type, COBie Type, e.g. Steel pipe OD 236 mm); `material`: string?; `color`: #rrggbb?; `name`: string?<br>e.g. `{"profile":[[0,0],[300,0],[300,150],[150,300],[0,300]],"path":[[0,0,3000],[10000,0,3000],[10000,8000,3000],[0,8000,3000]],"closed":true,"material":"Stone"}` | write |
 | `boolean` | Geometry kernel booleans (Manifold): base minus/plus/intersect tools (element ids or geometry specs); the base keeps its id and data | `base`: id; `tools`: [id \| spec]; `op`: difference\|union\|intersect; `keep_tools`: boolean?<br>e.g. `{"base":"M1","tools":["M2"],"op":"difference"}` | write |
@@ -98,14 +98,17 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 | `set` | Change an element's fields (type, name, height, offset, sill, mark) | `id`: string | write |
 | `type` | Add or edit a type (wall, door, window, floor, roof) | `kind`: string; `name`: string | write |
 | `schedule` | Schedule of walls, doors, windows, rooms, floors or roofs | `kind`: wall\|door\|window\|room\|floor\|roof\|column\|beam\|stair<br>e.g. `{"kind":"door"}` | read |
-| `export_ifc` | Export the authored model as IFC4 (or re-save the open IFC); returns the file text. discipline: A\|S\|M\|E\|P\|C\|L\|F exports one discipline's model for federation | `discipline`: string? | read |
+| `export_ifc` | Export the authored model as IFC4 (or re-save the open IFC); returns the file text. discipline: A\|S\|M\|E\|P\|C\|L\|F exports one discipline's model for federation, model: a named model's code exports that one; neutral leaves the program's name out of the file header and property set names; coordinates: local (default, with IfcMapConversion, for Revit) or utm (the site placed at its map coordinates, for Navisworks) | `discipline`: string?; `model`: string?; `neutral`: boolean?; `coordinates`: local\|utm? | read |
+| `export_fbx` | Export the authored model, or one named model, as binary FBX 7.4 (base64) for Navisworks, 3ds Max or Blender: level, type and element names make the object tree | `model`: string?; `neutral`: boolean? | read |
+| `named_model` | Add, rename or delete a named model of the federation (existing architecture, site, underground services) and put elements in it; each is switched on and off and exported on its own | `code`: string; `title`: string?; `status`: string?; `ids`: string[]?; `delete`: boolean?<br>e.g. `{"code":"EX-ARC","title":"Existing architecture"}` | write |
+| `mesh` | Closed body from vertices and faces: terrain, roads draped on it, any shape that is not an extrusion | `verts`: [[x,y,z],...] mm; `faces`: [[i,j,k,...],...]; `level`: id?; `base`: mm?; `ifc_class`: string?; `type_name`: string?; `material`: string?; `color`: #rrggbb?; `name`: string?; `model`: string?<br>e.g. `{"verts":[[0,0,0],[4000,0,0],[0,4000,0],[0,0,3000]],"faces":[[0,2,1],[0,1,3],[1,2,3],[2,0,3]]}` | write |
 | `query` | Find authored elements by kind, level or type | `kind`: string?; `level`: string?; `type`: string? | read |
 
 ## coord
 
 | Command | What it does | Args | Kind |
 |---|---|---|---|
-| `federation` | The discipline models this project splits into (one IFC container per task team, ISO 19650 names) with element counts | —<br>e.g. `{}` | read |
+| `federation` | The discipline models this project splits into (one IFC container per task team, ISO 19650 names) with element counts; by model lists the named models instead | `by`: discipline\|model?<br>e.g. `{}` | read |
 | `clash_model` | Clash the authored model headlessly with the geometry kernel: exact intersection volumes between solids, by discipline (A, S, M, E, P, C, L, F), IFC class or id | `a`: discipline\|class\|id\|'all'?; `b`: same?; `min_volume_m3`: number?; `ignore_same_discipline`: boolean?; `ignore_same_class`: boolean?; `limit`: number?<br>e.g. `{"a":"S","b":"A","min_volume_m3":0.01}` | read |
 | `federate` | Add another IFC model to the scene (structure, MEP…) so it can be clashed and reviewed together *(needs viewer)* | `url`: string?; `bytes`: Uint8Array?; `name`: string? | view |
 | `clash` | Find clashes between sets (model name, IFC class, or 'all'); hard clashes deeper than tolerance, soft within clearance *(needs viewer)* | `a`: string\|string[]?; `b`: string\|string[]?; `tolerance`: m (0.01); `clearance`: m (0); `ignore_same_class`: boolean?<br>e.g. `{"a":"all","tolerance":0.01}` | read |
@@ -119,6 +122,7 @@ Domains: [logistics](#logistics) · [rendering](#rendering) · [session](#sessio
 
 | Command | What it does | Args | Kind |
 |---|---|---|---|
+| `model_visibility` | Show or hide named models in the 3D view *(needs viewer)* | `models`: {code: boolean}<br>e.g. `{"models":{"EX-ARC":false}}` | view |
 | `export_gltf` | Export the 3D view as binary glTF (GLB, base64) *(needs viewer)* | — | read |
 | `layer_visibility` | Show or hide model layers (C-ROAD, P-SEWER, A-INFILL, …) in the 3D view *(needs viewer)* | `layers`: {name: boolean}<br>e.g. `{"layers":{"A-INFILL":false}}` | view |
 | `select` | Select an element by express ID, GlobalId or authored id *(needs viewer)* | `id`: string\|number | view |

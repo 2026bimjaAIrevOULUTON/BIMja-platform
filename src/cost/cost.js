@@ -134,7 +134,7 @@ export function cobieSheets(records, ctx) {
     const resolved=refs.map(resolveSpace),sp=[...new Set(resolved.filter(Boolean))].join(",");
     const subject={...c,componentName:componentKeys.get(c.id)};
     if(!sp || resolved.some(x=>!x))exception(subject,"Missing or ambiguous equipment/element space relationship; no room has been invented.");
-    const assigned=a.system?[{name:a.system}]:c.systems?.length?c.systems:(c.psets?.BIMja_Coordination?.System?[{name:c.psets.BIMja_Coordination.System}]:[]);
+    const assigned=a.system?[{name:a.system}]:c.systems?.length?c.systems:((c.psets?.BIMja_Coordination||c.psets?.Element_Coordination)?.System?[{name:(c.psets.BIMja_Coordination||c.psets.Element_Coordination).System}]:[]);
     for(const raw of assigned){const sys=typeof raw==="string"?{name:raw}:raw;const key=String(sys.globalId||sys.id||sys.name);if(!systems.has(key))systems.set(key,{...sys,components:new Set()});systems.get(key).components.add(componentKeys.get(c.id));}
     if(!assigned.length && !/^Ifc(Door|Window|Furn)/i.test(c.ifcClass))exception(subject,"No system membership supplied for equipment; resolve against the AIR.");
     row("Component", { Name: componentKeys.get(c.id), CreatedBy: by, CreatedOn: on, TypeName: tname, Space: sp || undefined, Description: c.name || tname, ...ext(c), SerialNumber: a.serial, InstallationDate: a.installed, WarrantyStartDate: a.installed, TagNumber: a.tag, BarCode: a.barcode, AssetIdentifier: a.asset_id || c.globalId });
