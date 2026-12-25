@@ -22,3 +22,5 @@ artifacts/
 
 # Written by INSTALL-BIMJA-IN-CHATGPT.cmd: the form values for the folder it is in
 /CHATGPT-DESKTOP-VALUES.txt
+
+__pycache__/

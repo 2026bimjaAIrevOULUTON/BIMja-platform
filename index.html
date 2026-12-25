@@ -202,6 +202,13 @@ addEventListener("error", function (e) {
       <div class="row"><button class="btn primary" id="revitSync" title="Send the model to Revit: levels, grids, families, walls, floors, roofs, doors, windows, rooms, instances, sheets">Send model to Revit</button><button class="btn" id="revitStatus" title="Bridge status and the Revit model as last reported">Status</button></div>
       <div class="row"><select id="revitFamily"><option value="">Build a Revit family…</option></select><button class="btn" id="revitFamilyBuild">Build family</button></div>
       <div class="note" id="revitInfo">Not connected.</div>
+      <h4 class="sec">Revit handover (pyRevit)</h4>
+      <div class="note">When the design is approved, plan the Revit files, views and sheets here. The pyRevit buttons then build them in Revit.</div>
+      <div class="row"><select id="hoSplit"><option value="discipline">One file per discipline</option><option value="model">One file per named model</option><option value="single">One file</option></select><button class="btn" id="hoPlan">Plan Revit work</button></div>
+      <div id="hoList"></div>
+      <div class="row"><input id="hoBy" placeholder="Approved by (your name)" autocomplete="name"><button class="btn" id="hoApprove">Approve model</button></div>
+      <div class="row"><button class="btn primary" id="hoFile">Handover file</button><label class="btn">Load receipt<input type="file" id="hoReceipt" accept=".json" hidden></label></div>
+      <div class="note" id="hoInfo"></div>
       <h4 class="sec">Information management (ISO 19650)</h4>
       <div class="note">Requirements, BEP, responsibility matrix, TIDP/MIDP, naming and CDE status, level of information need with IDS checks, security triage and H&amp;S register. Every step is also a command (im_*) for agents.</div>
       <div class="row"><button class="btn primary" id="imSetup" title="Start: information standard, starter OIR/PIR/AIR/EIR, task teams">Start ISO 19650</button><button class="btn" id="imAudit" title="Audit the project's information management and model data">Audit project</button></div>

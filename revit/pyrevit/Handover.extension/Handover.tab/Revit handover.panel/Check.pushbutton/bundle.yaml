@@ -1,0 +1,3 @@
+title: Check file
+tooltip: Compares the open Revit file with the handover file - coordinates, grids, levels, missing elements. Changes nothing.
+context: doc-project

@@ -10,6 +10,8 @@ Agent ──MCP──▶ BIMja (proposal → a person applies) ──ws://127.0.
                   └──────────── hand edits in Revit come back as proposals ◀──────────────┘
 ```
 
+Handing over an approved model as separate Revit files with views and sheets, without the add-in: see [pyrevit/README.md](pyrevit/README.md).
+
 ## Install
 1. Download the zip for your Revit version from the repo's **Actions → Revit add-in** run (artifact `BIMja.Bridge-Revit2025`, `…2026` or `…2027`), or build it yourself (below).
 2. Unzip, right-click `install.ps1` → **Run with PowerShell** (or `powershell -ExecutionPolicy Bypass -File install.ps1 -Revit 2025`). No admin rights needed. It copies the add-in to `%AppData%\Autodesk\Revit\Addins\<version>\`.

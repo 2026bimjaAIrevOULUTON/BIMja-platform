@@ -91,6 +91,7 @@ There are 226 commands, and every one is reachable from the UI, from `window.bim
 | Information management (ISO 19650) | 25 | Standards, naming check and fix, TIDP/MIDP, LOIN, IDS, CDE states, BEP, audit |
 | Rendering | 18 | WebGL by default; optional realtime PBR, WebGPU raster and path tracing; OIDN denoising and FSR; one-call presets with physical sky, sun, ground and entourage; procedural materials with approvals; camera paths; frozen 4D renders; PNG, WebM and Blender/Cycles exchange; path-traced stills through the Cycles worker (`render_job`) |
 | Revit bridge | 17 | Two-way commands with the BIMja Bridge add-in (Revit 2025–2027 builds in CI); sheet-transform export; API search |
+| Revit handover (pyRevit) | 6 | After a person approves the model: plan the Revit files, coordinates, levels, grids, elements, views, schedules, sheets and links; pyRevit buttons build them; a receipt comes back. Run against a simulated Revit only |
 | Site and field | 16 | Survey import (CSV, DXF, LandXML, LAS, PLY), grading, site report; RFIs, submittals, inspections, NCRs and permits to work with FIDIC/NEC references; photos; QR codes; offline app |
 | Documents | 17 | Drafted sheets with QA, drawing packs, a full construction set and a UP 2026 submission set, Revit-style GA plans, elevations and sections, a drafting standards check, ISO 19650 publish (PDF with embedded fonts, DXF, register); sheets anchored to the model; PDF alignment from grid bubbles; plain-language check of site and drawing text (`ste_check`) |
 | Session and agents | 13 | describe, script (atomic batches), log, proposals, apply/reject, undo/redo, pause agents |
@@ -114,6 +115,7 @@ The **team server** (`server/`, Docker) adds:
 
 ### Not yet verified (needs real hardware or software)
 
+- The pyRevit handover buttons (`revit/pyrevit`) have not been run inside a real Revit or a real pyRevit; tests use a simulated Revit checked against the Revit API list.
 - The BIMja Bridge add-in has not been run inside a real Revit session; CI only builds it. This covers sheet export and the face-finish round trip.
 - Rendering on physical GPUs (integrated, discrete, mobile) and native iPhone Safari (tracked in #14). The presentation presets from #28 were checked only in headless Chrome.
 - The Blender Cycles worker does not run in CI. It was run end to end on a private 7-storey model (#30) and for the README gallery (#31).
