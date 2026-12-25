@@ -3,7 +3,7 @@ name: Revit add-in
 # (compile-time only; nothing from Autodesk is shipped) and uploads a ready-to-install zip per version.
 on:
   push: { branches: [main], paths: ["revit/**", ".github/workflows/revit-addin.yml"] }
-  pull_request: { paths: ["revit/**", "src/revit/**", "tests/revit.mjs", ".github/workflows/revit-addin.yml"] }
+  pull_request: { paths: ["revit/**", "src/revit/**", "tests/revit.mjs", "tests/revit-handover.mjs", "tests/pyrevit/**", ".github/workflows/revit-addin.yml"] }
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
@@ -39,3 +39,11 @@ jobs:
       - run: dotnet build revit/BIMja.Bridge.Harness -c Release --nologo
       - name: Bridge protocol end to end (Node link ↔ the add-in's C# WebSocket server)
         run: node tests/revit.mjs
+      # pyRevit's default engine is IronPython 2.7. Revit itself is simulated: this checks the calls, not real Revit.
+      - name: IronPython 2.7
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ipy.zip" https://github.com/IronLanguages/ironpython2/releases/download/ipy-2.7.12/IronPython.2.7.12.zip
+          echo "fe01eb6037411036f7f600736f9557b2eb44874cf1979252a4541349846505d7  $RUNNER_TEMP/ipy.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/ipy.zip" -d "$RUNNER_TEMP/ipy"
+      - name: Handover file to pyRevit buttons (Python 3 and IronPython 2.7, simulated Revit)
+        run: BIMJA_IPY="$RUNNER_TEMP/ipy/netcoreapp3.1/ipy.dll" node tests/revit-handover.mjs

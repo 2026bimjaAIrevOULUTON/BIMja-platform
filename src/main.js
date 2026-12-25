@@ -386,6 +386,7 @@ bus.register("wind_tunnel", (a) => loadWind().then((w) => w.command(a)), { kind:
 const simUI = installSimUI({ bus, viewer, run, toast, rebuild: () => refreshAuthored(true), wind: (now) => loadWind().then((w) => w.live(now)).catch((e) => toast(e.message)) }); window.__bimjaSim = simUI;
 const teamUI = installTeamUI({ bus, run, toast }); window.__bimjaTeam = teamUI;
 installRevitUI({ bus, run, toast });
+import("./app/handover-ui.js").then((m) => m.installHandoverUI({ bus, run, toast, download })).catch((e) => console.warn("Revit handover unavailable:", e.message)); // off the first load
 installIMUI({ bus, run, toast, download, downloadBlob });
 installControlsUI({ bus, run, toast, download, downloadBlob });
 installFieldUI({ bus, run, toast, downloadBlob });

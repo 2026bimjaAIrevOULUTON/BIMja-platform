@@ -96,6 +96,7 @@ Bring the disciplines together and resolve problems before they reach site.
 3. Save a problem as an issue with **Save viewpoint as issue**, and exchange issues with other tools through **Export BCF** (BCF 2.1).
 4. Press **Start ISO 19650** to set up information requirements, the BEP, naming and the CDE workflow. **Audit project** scores a project you have taken over.
 5. To keep Revit in step, press **Connect** under *Revit (BIMja Bridge add-in)*, then **Send model to Revit**.
+6. When the design is approved, use *Revit handover (pyRevit)*: **Plan Revit work**, review the tasks, **Approve model**, then **Handover file**. The pyRevit buttons build the Revit files, views and sheets from it. [Guide](revit/pyrevit/README.md)
 
 ### 5. Document
 
@@ -199,7 +200,7 @@ You can open a model straight from a link: `?model=https://…/file.ifc` (the se
 | Team server | Accounts, shared projects with roles (viewer, field, editor, manager, owner), every change run on the server and recorded in an audit log, live updates between browsers, photo storage and read-only Power BI keys; Docker image (see docs/SERVER.md) |
 | Scan to BIM | Point clouds in E57, LAS, LAZ, PLY, PTS, PTX, XYZ/CSV (Autodesk RCP/RCS through Revit); detects levels, slabs, walls with thickness, columns and pipes, models them with provenance and fit, and sends them to Revit |
 | Rendering | Realtime PBR in the app; path-traced client stills from the model (`render_job` + Blender Cycles worker: real sun, HDRI sky, physically based brick, glass and stone, trees and lighting); camera paths, 4D PNG/WebM exports; experimental WebGPU path tracing. [Guide](docs/RENDERING.md) |
-| Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back |
+| Revit | The BIMja Bridge add-in (Revit 2025-2027) rebuilds approved changes natively in Revit, builds families, and reports edits back; after approval, a handover file and pyRevit buttons make the separate Revit files, views, schedules, sheets and links |
 
 Core geometry, exchange and coordination capabilities are tested against independent references (IfcOpenShell, PROJ, BCF schema, real MQTT broker). The largest test builds a 120 MW data centre: 8 discipline models, about 5,800 elements and 34 drawing sheets with zero label overlaps.
 

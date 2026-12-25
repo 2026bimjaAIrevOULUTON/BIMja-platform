@@ -29,6 +29,41 @@ function queue(bus, ops) {
 const needs = (args, placement) => { for (const k of PLACEMENTS[placement].needs) if (args[k] == null) fail(`${placement} needs ${k}`); };
 const levelRef = (bus, v) => { if (v == null) return {}; const l = bus.model.level(v); return { level: `level:${l.id}`, level_name: l.name, level_elevation: l.elevation }; };
 
+const VIEW_KINDS = ["floor_plan", "ceiling_plan", "structural_plan", "area_plan", "section", "elevation", "3d", "drafting", "legend", "schedule"];
+/** A checked view operation from revit_view arguments. */
+export function viewOp(bus, a) {
+  const kind = a.kind || fail(`kind: ${VIEW_KINDS.join(", ")}`); if (!VIEW_KINDS.includes(kind)) fail(`kind must be one of ${VIEW_KINDS.join(", ")}`);
+  const op = { op: "view", kind, bimja_id: a.bimja_id ? target(a.bimja_id, "bimja_id") : `view:${txt(a.name, "name") || fail("name is required")}`, name: txt(a.name, "name") || fail("name is required") };
+  if (["floor_plan", "ceiling_plan", "structural_plan", "area_plan"].includes(kind)) Object.assign(op, levelRef(bus, a.level ?? fail(`${kind} needs level`)));
+  if (kind === "section") { if (!a.box?.min || !a.box?.max) fail("section needs box: {min:[x,y,z], max:[x,y,z]} and direction"); op.box = { min: p3(a.box.min, "box.min"), max: p3(a.box.max, "box.max") }; op.direction = p3(a.direction || [0, 1, 0], "direction"); }
+  if (kind === "elevation") { op.at = p3(a.at ?? fail("elevation needs at (the marker position)"), "at"); op.direction = p3(a.direction || [0, 1, 0], "direction"); }
+  if (kind.endsWith("plan") || kind === "elevation") if (a.box) op.box = { min: p3(a.box.min, "box.min"), max: p3(a.box.max, "box.max") }; // the crop
+  if (kind === "3d" && a.box) op.box = { min: p3(a.box.min, "box.min"), max: p3(a.box.max, "box.max") };
+  if (kind === "schedule") {
+    const s = a.schedule || fail("schedule needs schedule: {category, fields: [...], sort?: [...], filter?}"); const cat = catalogueOf(bus);
+    if (!cat.categories[s.category]) fail(`unknown Revit category ${s.category}`, "unknown_category"); if (!Array.isArray(s.fields) || !s.fields.length) fail("schedule.fields: the parameter names to list");
+    op.schedule = { category: s.category, fields: s.fields.map((f) => txt(f, "field", 80)), sort: (s.sort || []).map((f) => txt(f, "sort", 80)), ...(s.filter ? { filter: { field: txt(s.filter.field, "filter.field", 80), equals: s.filter.equals } } : {}) };
+  }
+  if (a.scale != null) op.scale = num(a.scale, "scale", { min: 1, max: 100000 }); if (a.detail_level != null) { if (!["coarse", "medium", "fine"].includes(a.detail_level)) fail("detail_level: coarse, medium or fine"); op.detail_level = a.detail_level; }
+  if (a.template != null) op.template = txt(a.template, "template"); if (a.hide_categories != null) op.hide_categories = a.hide_categories.map((c) => txt(c, "hide_categories"));
+  if (a.filters != null) op.filters = a.filters.map((f, i) => ({ name: txt(f.name, `filters[${i}].name`), categories: f.categories || [], parameter: txt(f.parameter, `filters[${i}].parameter`, 80), equals: f.equals, ...(f.color ? { color: f.color } : {}), ...(f.hide ? { hide: true } : {}) }));
+  return op;
+}
+/** A checked sheet operation from revit_sheet arguments. */
+export function sheetOp(a) {
+  const number = txt(a.number, "number", 40) || fail("number is required"); const op = { op: "sheet", bimja_id: `sheet:${number}`, number, name: txt(a.name, "name") || fail("name is required") };
+  if (a.titleblock != null) op.titleblock = txt(a.titleblock, "titleblock");
+  op.views = (a.views || []).map((v, i) => ({ view: target(v.view, `views[${i}].view`), at: p2(v.at || [420, 297], `views[${i}].at`) }));
+  op.schedules = (a.schedules || []).map((v, i) => ({ view: target(v.view, `schedules[${i}].view`), at: p2(v.at || [600, 500], `schedules[${i}].at`) }));
+  if (a.revision != null) op.revision = { description: txt(a.revision.description, "revision.description"), date: txt(a.revision.date, "revision.date", 20) };
+  if (a.params != null) op.params = params(a.params);
+  return op;
+}
+
+let handover = null;
+export const loadHandover = () => import("./handover.js").then((m) => (handover = m.HANDOVER));
+loadHandover().catch(() => {});
+
 export function installRevit(bus) {
   // the 3 MB API catalogue: at once in Node (agents, tests); in the browser a few seconds after the page settles
   const warm = () => loadApi().catch(() => { /* reported by revit_api when used */ });
@@ -109,34 +144,8 @@ export function installRevit(bus) {
     return queue(bus, [op]);
   });
 
-  const VIEW_KINDS = ["floor_plan", "ceiling_plan", "structural_plan", "area_plan", "section", "elevation", "3d", "drafting", "legend", "schedule"];
-  bus.register("revit_view", (a) => {
-    const kind = a.kind || fail(`kind: ${VIEW_KINDS.join(", ")}`); if (!VIEW_KINDS.includes(kind)) fail(`kind must be one of ${VIEW_KINDS.join(", ")}`);
-    const op = { op: "view", kind, bimja_id: a.bimja_id ? target(a.bimja_id, "bimja_id") : `view:${txt(a.name, "name") || fail("name is required")}`, name: txt(a.name, "name") || fail("name is required") };
-    if (["floor_plan", "ceiling_plan", "structural_plan", "area_plan"].includes(kind)) Object.assign(op, levelRef(bus, a.level ?? fail(`${kind} needs level`)));
-    if (kind === "section") { if (!a.box?.min || !a.box?.max) fail("section needs box: {min:[x,y,z], max:[x,y,z]} and direction"); op.box = { min: p3(a.box.min, "box.min"), max: p3(a.box.max, "box.max") }; op.direction = p3(a.direction || [0, 1, 0], "direction"); }
-    if (kind === "elevation") { op.at = p3(a.at ?? fail("elevation needs at (the marker position)"), "at"); op.direction = p3(a.direction || [0, 1, 0], "direction"); }
-    if (kind === "3d" && a.box) op.box = { min: p3(a.box.min, "box.min"), max: p3(a.box.max, "box.max") };
-    if (kind === "schedule") {
-      const s = a.schedule || fail("schedule needs schedule: {category, fields: [...], sort?: [...], filter?}"); const cat = catalogueOf(bus);
-      if (!cat.categories[s.category]) fail(`unknown Revit category ${s.category}`, "unknown_category"); if (!Array.isArray(s.fields) || !s.fields.length) fail("schedule.fields: the parameter names to list");
-      op.schedule = { category: s.category, fields: s.fields.map((f) => txt(f, "field", 80)), sort: (s.sort || []).map((f) => txt(f, "sort", 80)), ...(s.filter ? { filter: { field: txt(s.filter.field, "filter.field", 80), equals: s.filter.equals } } : {}) };
-    }
-    if (a.scale != null) op.scale = num(a.scale, "scale", { min: 1, max: 100000 }); if (a.detail_level != null) { if (!["coarse", "medium", "fine"].includes(a.detail_level)) fail("detail_level: coarse, medium or fine"); op.detail_level = a.detail_level; }
-    if (a.template != null) op.template = txt(a.template, "template"); if (a.hide_categories != null) op.hide_categories = a.hide_categories.map((c) => txt(c, "hide_categories"));
-    if (a.filters != null) op.filters = a.filters.map((f, i) => ({ name: txt(f.name, `filters[${i}].name`), categories: f.categories || [], parameter: txt(f.parameter, `filters[${i}].parameter`, 80), equals: f.equals, ...(f.color ? { color: f.color } : {}), ...(f.hide ? { hide: true } : {}) }));
-    return { ...queue(bus, [op]), bimja_id: op.bimja_id };
-  });
-
-  bus.register("revit_sheet", (a) => {
-    const number = txt(a.number, "number", 40) || fail("number is required"); const op = { op: "sheet", bimja_id: `sheet:${number}`, number, name: txt(a.name, "name") || fail("name is required") };
-    if (a.titleblock != null) op.titleblock = txt(a.titleblock, "titleblock");
-    op.views = (a.views || []).map((v, i) => ({ view: target(v.view, `views[${i}].view`), at: p2(v.at || [420, 297], `views[${i}].at`) }));
-    op.schedules = (a.schedules || []).map((v, i) => ({ view: target(v.view, `schedules[${i}].view`), at: p2(v.at || [600, 500], `schedules[${i}].at`) }));
-    if (a.revision != null) op.revision = { description: txt(a.revision.description, "revision.description"), date: txt(a.revision.date, "revision.date", 20) };
-    if (a.params != null) op.params = params(a.params);
-    return { ...queue(bus, [op]), bimja_id: op.bimja_id };
-  });
+  bus.register("revit_view", (a) => { const op = viewOp(bus, a); return { ...queue(bus, [op]), bimja_id: op.bimja_id }; });
+  bus.register("revit_sheet", (a) => { const op = sheetOp(a); return { ...queue(bus, [op]), bimja_id: op.bimja_id }; });
 
   const SYS = { duct: "OST_DuctCurves", pipe: "OST_PipeCurves", cable_tray: "OST_CableTray", conduit: "OST_Conduit" };
   bus.register("revit_system", (a) => {
@@ -233,6 +242,11 @@ export function installRevit(bus) {
     }
     return { applied, noted };
   });
+  // The handover planner loads after the first paint: it is only needed once a model is approved.
+  for (const name of ["approve", "plan", "task", "file", "receipt", "status"].map((n) => `revit_handover_${n}`)) {
+    bus.register(name, (a, cmd) => (handover || fail("the Revit handover is still loading; try again in a moment", "unavailable"))[name](bus, a, cmd), { kind: /file|status/.test(name) ? "read" : "write" });
+    (bus.prepare ||= {})[name] = loadHandover;
+  }
   return bus;
 }
 

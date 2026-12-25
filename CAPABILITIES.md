@@ -64,6 +64,7 @@ These capabilities have commands but no runnable example here, because they need
 | P6 and MS Project schedules | `schedule_import` | `tests/time.mjs`, `tests/calendars.mjs` |
 | Sheets on the model, PDF alignment | `sheet_transform`, `sheet_locate`, `sheet_import`, `sheet_align` | `tests/sheets.mjs` |
 | Revit | `revit_*` (17 commands) through the BIMja Bridge add-in | `revit/README.md`, `tests/revit.mjs` |
+| Revit handover | `revit_handover_*` (6 commands): approve, plan, handover file, receipt; pyRevit buttons run it | `revit/pyrevit/README.md`, `tests/revit-handover.mjs` |
 | Rendering and 4D video | `render_profile`, `material_assign`, `camera_path`, `render_4d`, `render_manifest` | `docs/RENDERING.md`, `tests/render.mjs` |
 | City context, live sensors | `city_plan`, `sensor`, `feed`, `live_data` | `tests/city.mjs`, `tests/mqtt.mjs` |
 | Large projects | a data hall (710 elements, 10 drafted sheets) | `tests/data-hall.mjs` |
